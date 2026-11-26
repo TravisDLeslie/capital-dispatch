@@ -7,12 +7,15 @@ import {
   LocateFixed,
   Minus,
   Navigation,
+  Play,
   Plus,
   RefreshCw,
+  RotateCcw,
   Route,
   Timer,
   Truck,
   Warehouse,
+  X,
 } from "lucide-react";
 import Breadcrumbs from "../components/Breadcrumbs";
 import PageContainer from "../components/PageContainer";
@@ -41,6 +44,45 @@ const MAP_WIDTH = 1100;
 const MAP_HEIGHT = 640;
 const DEFAULT_MAP_CENTER = { latitude: 43.615, longitude: -116.39 };
 const REFRESH_INTERVAL_MS = 30000;
+const LIVE_STATUS_TEST_STEP_MS = 2800;
+
+const LIVE_STATUS_TEST_STEPS = [
+  {
+    key: "yard",
+    operationalState: "parked",
+    title: "Parked at the yard",
+    description: "The selected truck is inside the Capital Lumber yard geofence.",
+    detail: "Ready for dispatch",
+  },
+  {
+    key: "departed",
+    operationalState: "moving",
+    title: "Left the yard",
+    description: "The truck crossed the yard boundary and has started its route.",
+    detail: "Departure detected",
+  },
+  {
+    key: "enroute",
+    operationalState: "moving",
+    title: "En route to delivery",
+    description: "The truck is moving toward its assigned delivery address.",
+    detail: "Live route in progress",
+  },
+  {
+    key: "idle",
+    operationalState: "idle",
+    title: "Stopped / idle",
+    description: "The truck is stopped away from both the yard and delivery address.",
+    detail: "Watching for movement",
+  },
+  {
+    key: "arrived",
+    operationalState: "arrived",
+    title: "At delivery",
+    description: "The truck entered the 150-foot arrival zone and remained for 75 seconds.",
+    detail: "Arrival confirmed",
+  },
+];
 
 const TRUCK_STATE_STYLES = {
   idle: {
@@ -66,6 +108,14 @@ const TRUCK_STATE_STYLES = {
     marker: "bg-red-600",
     markerBadge: "bg-red-800",
     text: "text-red-800",
+  },
+  arrived: {
+    badge: "bg-blue-100 text-blue-800",
+    card: "border-blue-200 bg-blue-50/70 hover:border-blue-300",
+    icon: "bg-blue-600",
+    marker: "bg-blue-600",
+    markerBadge: "bg-blue-800",
+    text: "text-blue-800",
   },
   unknown: {
     badge: "bg-slate-100 text-slate-700",
@@ -606,6 +656,8 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
   const [selectedTripId, setSelectedTripId] = useState("");
   const [isHistoryLoading, setIsHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState("");
+  const [liveStatusTestStepIndex, setLiveStatusTestStepIndex] = useState(null);
+  const [isLiveStatusTestRunning, setIsLiveStatusTestRunning] = useState(false);
   const {
     activities: yardActivities,
     idleCount: idleTruckCount,
@@ -731,6 +783,16 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
   const selectedTruck = truckRows.find(
     (truckRow) => truckRow.id === selectedVehicleId,
   );
+  const liveStatusTestTruck = selectedTruck || truckRows[0] || null;
+  const liveStatusTestStep = Number.isInteger(liveStatusTestStepIndex)
+    ? LIVE_STATUS_TEST_STEPS[liveStatusTestStepIndex]
+    : null;
+  const liveStatusTestStyles = getTruckStateStyles(
+    liveStatusTestStep?.operationalState,
+  );
+  const liveStatusTestDeliveryDetails = getDeliveryActivityDetails(
+    liveStatusTestTruck?.yardActivity?.assignedDelivery,
+  );
   const selectedTruckImei = getVehicleImei(selectedTruck?.vehicle);
   const normalizedDailyTrips = useMemo(
     () =>
@@ -841,6 +903,25 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
 
     return () => window.clearInterval(refreshTimer);
   }, []);
+
+  useEffect(() => {
+    if (!isLiveStatusTestRunning || !Number.isInteger(liveStatusTestStepIndex)) {
+      return undefined;
+    }
+
+    const isLastStep =
+      liveStatusTestStepIndex >= LIVE_STATUS_TEST_STEPS.length - 1;
+    const stepTimer = window.setTimeout(() => {
+      if (isLastStep) {
+        setIsLiveStatusTestRunning(false);
+        return;
+      }
+
+      setLiveStatusTestStepIndex((currentStepIndex) => currentStepIndex + 1);
+    }, LIVE_STATUS_TEST_STEP_MS);
+
+    return () => window.clearTimeout(stepTimer);
+  }, [isLiveStatusTestRunning, liveStatusTestStepIndex]);
 
   useEffect(
     () =>
@@ -960,6 +1041,16 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
     setMapZoom(focus.zoom);
   }
 
+  function startLiveStatusTest() {
+    setLiveStatusTestStepIndex(0);
+    setIsLiveStatusTestRunning(true);
+  }
+
+  function closeLiveStatusTest() {
+    setIsLiveStatusTestRunning(false);
+    setLiveStatusTestStepIndex(null);
+  }
+
   function selectTruck(truckRow) {
     setSelectedTripId("");
     setSelectedVehicleId(truckRow.id);
@@ -1063,6 +1154,19 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={startLiveStatusTest}
+            disabled={truckRows.length === 0}
+            className="inline-flex min-h-12 items-center gap-2 rounded-2xl border border-blue-200 bg-blue-50 px-4 text-sm font-black text-blue-800 shadow-sm transition hover:border-blue-300 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            {liveStatusTestStep ? (
+              <RotateCcw className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Play className="h-4 w-4" aria-hidden="true" />
+            )}
+            {liveStatusTestStep ? "Restart live test" : "Test live states"}
+          </button>
           <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
             <p className="text-[10px] font-black uppercase tracking-[0.14em] text-slate-500">
               Last refreshed
@@ -1090,6 +1194,118 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
         <div className="mb-5 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-black text-red-700">
           {error} Ask an admin to check the Bouncie connection under Fleet if this continues.
         </div>
+      ) : null}
+
+      {liveStatusTestStep ? (
+        <section className={`mb-5 overflow-hidden rounded-3xl border shadow-sm ${liveStatusTestStyles.card}`}>
+          <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className={`flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-2 border-white text-white shadow-sm ${liveStatusTestStyles.icon}`}>
+                {liveStatusTestTruck?.photoDataUrl ? (
+                  <img
+                    src={liveStatusTestTruck.photoDataUrl}
+                    alt=""
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <Truck className="h-6 w-6" aria-hidden="true" />
+                )}
+              </span>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-[10px] font-black uppercase tracking-[0.14em] text-blue-700">
+                    Live status test · not saved
+                  </p>
+                  {isLiveStatusTestRunning ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-white/80 px-2 py-1 text-[9px] font-black uppercase tracking-[0.08em] text-blue-700">
+                      <span className="h-2 w-2 animate-pulse rounded-full bg-blue-600" />
+                      Running
+                    </span>
+                  ) : (
+                    <span className="rounded-full bg-white/80 px-2 py-1 text-[9px] font-black uppercase tracking-[0.08em] text-slate-600">
+                      Complete
+                    </span>
+                  )}
+                </div>
+                <h2 className="mt-1 truncate text-xl font-black text-slate-950">
+                  {liveStatusTestTruck?.title || "Selected truck"} · {liveStatusTestStep.title}
+                </h2>
+                <p className="mt-1 text-sm font-semibold text-slate-600">
+                  {liveStatusTestStep.description}
+                </p>
+                {liveStatusTestDeliveryDetails ? (
+                  <p className="mt-1 text-xs font-black text-slate-700">
+                    Order {liveStatusTestDeliveryDetails.orderNumber || "—"} · {liveStatusTestDeliveryDetails.customer}
+                    {liveStatusTestDeliveryDetails.address
+                      ? ` · ${liveStatusTestDeliveryDetails.address}`
+                      : ""}
+                  </p>
+                ) : (
+                  <p className="mt-1 text-xs font-bold text-slate-500">
+                    Select a truck with today&apos;s assigned delivery to preview its real order details.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2">
+              <span className={`rounded-full px-3 py-2 text-[10px] font-black uppercase tracking-[0.08em] ${liveStatusTestStyles.badge}`}>
+                {liveStatusTestStep.detail}
+              </span>
+              {!isLiveStatusTestRunning ? (
+                <button
+                  type="button"
+                  onClick={startLiveStatusTest}
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-blue-200 bg-white text-blue-700 transition hover:bg-blue-50"
+                  aria-label="Run live status test again"
+                  title="Run test again"
+                >
+                  <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={closeLiveStatusTest}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50"
+                aria-label="Close live status test"
+                title="Close test"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-5 border-t border-white/70 bg-white/60">
+            {LIVE_STATUS_TEST_STEPS.map((testStep, stepIndex) => {
+              const isCurrentStep = stepIndex === liveStatusTestStepIndex;
+              const isCompletedStep = stepIndex < liveStatusTestStepIndex;
+
+              return (
+                <div
+                  key={testStep.key}
+                  className={`border-r border-slate-200 px-2 py-3 text-center last:border-r-0 ${
+                    isCurrentStep
+                      ? "bg-blue-50 text-blue-800"
+                      : isCompletedStep
+                        ? "text-emerald-700"
+                        : "text-slate-400"
+                  }`}
+                >
+                  <span className={`mx-auto block h-2.5 w-2.5 rounded-full ${
+                    isCurrentStep
+                      ? "animate-pulse bg-blue-600"
+                      : isCompletedStep
+                        ? "bg-emerald-500"
+                        : "bg-slate-300"
+                  }`} />
+                  <span className="mt-1.5 block truncate text-[9px] font-black uppercase tracking-[0.06em]">
+                    {testStep.title}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </section>
       ) : null}
 
       <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
