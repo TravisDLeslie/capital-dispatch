@@ -6,7 +6,9 @@ import {
   Clock3,
   ExternalLink,
   LocateFixed,
+  Maximize2,
   Minus,
+  Minimize2,
   Navigation,
   Play,
   Plus,
@@ -649,6 +651,7 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
   const [mapCenter, setMapCenter] = useState(DEFAULT_MAP_CENTER);
   const [mapZoom, setMapZoom] = useState(10);
   const [isPanning, setIsPanning] = useState(false);
+  const [isMapExpanded, setIsMapExpanded] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
   const [lastRefreshedAt, setLastRefreshedAt] = useState("");
@@ -698,7 +701,9 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
         return {
           alias: alias !== title ? alias : "",
           badgeSource: setting?.badge || alias || title,
-          mapBadgeIconUrl: String(setting?.mapBadgeIconUrl || "").trim(),
+          mapBadgeIconUrl: String(
+            setting?.mapBadgeIconUrl || setting?.mapBadgeIconDataUrl || "",
+          ).trim(),
           photoDataUrl: String(setting?.photoDataUrl || "").trim(),
           setting,
           title,
@@ -941,6 +946,23 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
       ),
     [],
   );
+
+  useEffect(() => {
+    if (!isMapExpanded) return undefined;
+
+    const previousOverflow = document.body.style.overflow;
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") setIsMapExpanded(false);
+    };
+
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isMapExpanded]);
 
   useEffect(() => {
     if (didFitInitialVehiclesRef.current || trucksWithLocations.length === 0) {
@@ -1509,11 +1531,19 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
                     >
                       <div className="flex items-start gap-3">
                         <span className={`relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-2 border-white text-xs font-black text-white shadow-sm ${stateStyles.icon}`}>
-                          {truckRow.photoDataUrl ? (
+                          {truckRow.mapBadgeIconUrl ||
+                          truckRow.photoDataUrl ? (
                             <img
-                              src={truckRow.photoDataUrl}
+                              src={
+                                truckRow.mapBadgeIconUrl ||
+                                truckRow.photoDataUrl
+                              }
                               alt=""
-                              className="h-full w-full object-cover"
+                              className={`h-full w-full ${
+                                truckRow.mapBadgeIconUrl
+                                  ? "bg-white object-contain p-1"
+                                  : "object-cover"
+                              }`}
                             />
                           ) : (
                             <Truck className="h-6 w-6" aria-hidden="true" />
@@ -1573,7 +1603,13 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
           </div>
         </aside>
 
-        <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+        <section
+          className={`overflow-hidden border border-slate-200 bg-white shadow-sm ${
+            isMapExpanded
+              ? "fixed inset-0 z-[100] flex flex-col rounded-none"
+              : "rounded-3xl"
+          }`}
+        >
           <div className="flex flex-col gap-3 border-b border-slate-200 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex min-w-0 items-center gap-3">
               {selectedTruck ? (
@@ -1663,12 +1699,117 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
                 <LocateFixed className="h-4 w-4" aria-hidden="true" />
                 Fit trucks
               </button>
+              <button
+                type="button"
+                onClick={() => setIsMapExpanded((currentValue) => !currentValue)}
+                className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 text-xs font-black text-blue-800 transition hover:bg-blue-100"
+              >
+                {isMapExpanded ? (
+                  <Minimize2 className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Maximize2 className="h-4 w-4" aria-hidden="true" />
+                )}
+                {isMapExpanded ? "Exit full screen" : "Full screen map"}
+              </button>
             </div>
           </div>
 
+          <div className={isMapExpanded ? "flex min-h-0 flex-1" : ""}>
+            {isMapExpanded ? (
+              <aside className="w-[22rem] shrink-0 overflow-y-auto border-r border-slate-200 bg-slate-50 p-3">
+                <div className="mb-3 px-1">
+                  <p className="text-[10px] font-black uppercase tracking-[0.14em] text-[#FC2C38]">
+                    Live fleet details
+                  </p>
+                  <p className="mt-1 text-sm font-bold text-slate-500">
+                    Select a truck to focus it and view its current assignment.
+                  </p>
+                </div>
+                <div className="space-y-2">
+                  {truckRows.map((truckRow) => {
+                    const isSelected = selectedVehicleId === truckRow.id;
+                    const stateStyles = getTruckStateStyles(
+                      truckRow.operationalState,
+                    );
+
+                    return (
+                      <button
+                        key={truckRow.id}
+                        type="button"
+                        onClick={() => selectTruck(truckRow)}
+                        className={`w-full rounded-2xl border p-3 text-left transition ${
+                          isSelected
+                            ? "border-blue-500 bg-white ring-2 ring-blue-100"
+                            : "border-slate-200 bg-white hover:border-slate-300"
+                        }`}
+                      >
+                        <span className="flex items-start gap-3">
+                          <span
+                            className={`relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-2 border-white text-white shadow-sm ${stateStyles.icon}`}
+                          >
+                            {truckRow.mapBadgeIconUrl ||
+                            truckRow.photoDataUrl ? (
+                              <img
+                                src={
+                                  truckRow.mapBadgeIconUrl ||
+                                  truckRow.photoDataUrl
+                                }
+                                alt=""
+                                className={`h-full w-full ${
+                                  truckRow.mapBadgeIconUrl
+                                    ? "bg-white object-contain p-1"
+                                    : "object-cover"
+                                }`}
+                              />
+                            ) : (
+                              <Truck className="h-6 w-6" aria-hidden="true" />
+                            )}
+                            <span
+                              className={`absolute bottom-0.5 right-0.5 rounded-md px-1.5 py-0.5 text-[8px] font-black text-white ${stateStyles.markerBadge}`}
+                            >
+                              {truckRow.badge}
+                            </span>
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="flex items-start justify-between gap-2">
+                              <span className="truncate text-sm font-black text-slate-950">
+                                {truckRow.title}
+                              </span>
+                              <span
+                                className={`shrink-0 rounded-full px-2 py-1 text-[8px] font-black uppercase tracking-[0.06em] ${stateStyles.badge}`}
+                              >
+                                {getTruckOperationalLabel(
+                                  truckRow.operationalState,
+                                )}
+                              </span>
+                            </span>
+                            <span className="mt-1 block text-xs font-semibold leading-4 text-slate-500">
+                              {truckRow.location || "Location not reported"}
+                            </span>
+                            {truckRow.yardActivity?.message ? (
+                              <span className="mt-2 block rounded-xl bg-slate-50 px-2 py-2 text-[10px] font-bold leading-4 text-slate-700">
+                                {truckRow.yardActivity.message}
+                              </span>
+                            ) : null}
+                            <span className="mt-2 flex items-center gap-1 text-[9px] font-black uppercase tracking-[0.06em] text-slate-400">
+                              <Clock3 className="h-3 w-3" aria-hidden="true" />
+                              {truckRow.lastUpdated || "No report time"}
+                            </span>
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </aside>
+            ) : null}
+
+            <div className={isMapExpanded ? "flex min-w-0 flex-1 flex-col" : ""}>
           <div
             ref={mapFrameRef}
-            className={`relative aspect-[11/6.4] min-h-[32rem] select-none overflow-hidden bg-slate-100 ${isPanning ? "cursor-grabbing" : "cursor-grab"}`}
+            className={`relative select-none overflow-hidden bg-slate-100 ${
+              isMapExpanded ? "min-h-0 flex-1" : "aspect-[11/6.4] min-h-[32rem]"
+            } ${isPanning ? "cursor-grabbing" : "cursor-grab"}`}
             onPointerDown={handleMapPointerDown}
             onPointerMove={handleMapPointerMove}
             onPointerUp={handleMapPointerUp}
@@ -1843,6 +1984,9 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
           <div className="flex flex-col gap-2 border-t border-slate-200 bg-slate-50 px-4 py-3 text-xs font-semibold text-slate-500 sm:flex-row sm:items-center sm:justify-between">
             <span>Truck positions refresh every 30 seconds. Times shown are the last report received from Bouncie.</span>
             <span className="shrink-0 font-black text-slate-700">Zoom {mapZoom}</span>
+          </div>
+
+            </div>
           </div>
 
         </section>
