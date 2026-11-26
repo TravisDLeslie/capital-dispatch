@@ -1787,16 +1787,16 @@ export default function SalesConverterPage({
               </h1>
               <button
                 type="button"
-                onClick={() => onPageChange?.("order-builds")}
-                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-black text-slate-700 shadow-sm transition hover:border-red-200 hover:bg-red-50 hover:text-[#FC2C38] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-slate-200"
+                onClick={() => onPageChange?.("order-flow")}
+                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[#FC2C38] px-4 text-sm font-black text-white shadow-sm transition hover:bg-red-600 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-red-200"
               >
-                <Package aria-hidden="true" className="h-4 w-4" strokeWidth={2.5} />
-                View Orders
+                <ClipboardList aria-hidden="true" className="h-4 w-4" strokeWidth={2.5} />
+                New Order
               </button>
             </div>
           </div>
 
-          <div className="flex w-full flex-col-reverse gap-2 sm:w-auto sm:flex-row sm:items-center">
+          <div className="flex w-full gap-2 sm:w-auto sm:items-center">
             <button
               type="button"
               onClick={() => onPageChange?.("deliveries-calendar")}
@@ -1804,15 +1804,6 @@ export default function SalesConverterPage({
             >
               <CalendarDays aria-hidden="true" className="h-5 w-5" strokeWidth={2.5} />
               View Calendar
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onPageChange?.("order-flow")}
-              className="inline-flex min-h-12 w-full shrink-0 items-center justify-center gap-2 rounded-2xl bg-[#FC2C38] px-5 text-sm font-black text-white shadow-sm transition hover:bg-red-600 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-red-200 sm:w-auto"
-            >
-              <ClipboardList aria-hidden="true" className="h-5 w-5" strokeWidth={2.5} />
-              New Order
             </button>
           </div>
         </div>
