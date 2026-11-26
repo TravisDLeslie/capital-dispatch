@@ -13,6 +13,7 @@ import {
   findAssignedDeliveryForTruck,
   findLatestYardDeparture,
   getLocalDayWindow,
+  getTruckOperationalState,
   isInsideCapitalLumberYard,
   normalizeTruckIdentifier,
 } from "../utils/truckYardActivity";
@@ -84,6 +85,32 @@ function normalizeCoordinates(vehicle) {
 
 function getVehicleImei(vehicle) {
   return getFirstVehicleValue(vehicle, ["imei", "device.imei", "stats.imei"]);
+}
+
+function getVehicleMotion(vehicle) {
+  const speed = Number(
+    getFirstVehicleValue(vehicle, [
+      "stats.speed",
+      "stats.location.speed",
+      "speed",
+      "currentSpeed",
+      "location.speed",
+    ]),
+  );
+  const engineValue = getFirstVehicleValue(vehicle, [
+    "stats.isRunning",
+    "stats.engineRunning",
+    "stats.ignition",
+    "isRunning",
+    "engineRunning",
+    "ignition",
+  ]).toLowerCase();
+
+  return {
+    engineRunning: ["true", "on", "running", "1"].includes(engineValue),
+    isMoving: Number.isFinite(speed) && speed > 1,
+    speed: Number.isFinite(speed) ? Math.max(0, speed) : 0,
+  };
 }
 
 export default function useTruckYardActivity({
@@ -265,17 +292,28 @@ export default function useTruckYardActivity({
           .map(normalizeTruckIdentifier)
           .filter(Boolean);
         const departure = departuresByVehicleId[id] || null;
+        const atYard = coordinates
+          ? isInsideCapitalLumberYard(coordinates)
+          : null;
+        const motion = getVehicleMotion(vehicle);
         const activity = {
           alias: alias !== title ? alias : "",
           assignedDelivery: findAssignedDeliveryForTruck(
             deliveries,
             identifiers,
           ),
-          atYard: coordinates ? isInsideCapitalLumberYard(coordinates) : null,
+          atYard,
           coordinates,
           departedAt: departure?.startTime || "",
+          engineRunning: motion.engineRunning,
           id,
+          isMoving: motion.isMoving,
+          operationalState: getTruckOperationalState({
+            atYard,
+            isMoving: motion.isMoving,
+          }),
           photoDataUrl: String(setting?.photoDataUrl || "").trim(),
+          speed: motion.speed,
           title,
           vehicle,
         };
@@ -292,7 +330,16 @@ export default function useTruckYardActivity({
     activities,
     awayCount: activities.filter((activity) => activity.atYard === false).length,
     error,
+    idleCount: activities.filter(
+      (activity) => activity.operationalState === "idle",
+    ).length,
     isLoading,
+    movingCount: activities.filter(
+      (activity) => activity.operationalState === "moving",
+    ).length,
+    parkedCount: activities.filter(
+      (activity) => activity.operationalState === "parked",
+    ).length,
     yardCount: activities.filter((activity) => activity.atYard === true).length,
   };
 }

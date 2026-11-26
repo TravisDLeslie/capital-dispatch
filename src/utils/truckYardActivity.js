@@ -2,10 +2,33 @@ import { isDeliveryComplete } from "./deliveryStatus";
 
 export const CAPITAL_LUMBER_YARD = Object.freeze({
   address: "3105 W. State St, Boise, ID 83703",
-  latitude: 43.635014,
-  longitude: -116.227325,
-  radiusMeters: 220,
+  latitude: 43.63272,
+  longitude: -116.22625,
+  radiusMeters: 180,
 });
+
+export const TRUCK_OPERATIONAL_STATES = Object.freeze({
+  IDLE: "idle",
+  MOVING: "moving",
+  PARKED: "parked",
+  UNKNOWN: "unknown",
+});
+
+export function getTruckOperationalState({ atYard, isMoving } = {}) {
+  if (atYard === true) return TRUCK_OPERATIONAL_STATES.PARKED;
+  if (isMoving) return TRUCK_OPERATIONAL_STATES.MOVING;
+  if (atYard === false) return TRUCK_OPERATIONAL_STATES.IDLE;
+
+  return TRUCK_OPERATIONAL_STATES.UNKNOWN;
+}
+
+export function getTruckOperationalLabel(state) {
+  if (state === TRUCK_OPERATIONAL_STATES.MOVING) return "Out / moving";
+  if (state === TRUCK_OPERATIONAL_STATES.IDLE) return "Stopped / idle";
+  if (state === TRUCK_OPERATIONAL_STATES.PARKED) return "Parked at yard";
+
+  return "Status unknown";
+}
 
 function toRadians(value) {
   return (Number(value) * Math.PI) / 180;

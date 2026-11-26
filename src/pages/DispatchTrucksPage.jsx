@@ -4,9 +4,7 @@ import {
   CalendarDays,
   Clock3,
   ExternalLink,
-  LogOut,
   LocateFixed,
-  MapPin,
   Minus,
   Navigation,
   Plus,
@@ -35,12 +33,53 @@ import {
   CAPITAL_LUMBER_YARD,
   formatYardDepartureTime,
   getDeliveryActivityDetails,
+  getTruckOperationalLabel,
+  getTruckOperationalState,
 } from "../utils/truckYardActivity";
 
 const MAP_WIDTH = 1100;
 const MAP_HEIGHT = 640;
 const DEFAULT_MAP_CENTER = { latitude: 43.615, longitude: -116.39 };
 const REFRESH_INTERVAL_MS = 30000;
+
+const TRUCK_STATE_STYLES = {
+  idle: {
+    badge: "bg-amber-100 text-amber-800",
+    card: "border-amber-200 bg-amber-50/70 hover:border-amber-300",
+    icon: "bg-amber-500",
+    marker: "bg-amber-500",
+    markerBadge: "bg-amber-700",
+    text: "text-amber-800",
+  },
+  moving: {
+    badge: "bg-emerald-100 text-emerald-800",
+    card: "border-emerald-200 bg-emerald-50/70 hover:border-emerald-300",
+    icon: "bg-emerald-600",
+    marker: "bg-emerald-600",
+    markerBadge: "bg-emerald-700",
+    text: "text-emerald-800",
+  },
+  parked: {
+    badge: "bg-red-100 text-red-800",
+    card: "border-red-200 bg-red-50/60 hover:border-red-300",
+    icon: "bg-red-600",
+    marker: "bg-red-600",
+    markerBadge: "bg-red-800",
+    text: "text-red-800",
+  },
+  unknown: {
+    badge: "bg-slate-100 text-slate-700",
+    card: "border-slate-200 bg-slate-50/70 hover:border-slate-300",
+    icon: "bg-slate-700",
+    marker: "bg-slate-800",
+    markerBadge: "bg-slate-950",
+    text: "text-slate-600",
+  },
+};
+
+function getTruckStateStyles(state) {
+  return TRUCK_STATE_STYLES[state] || TRUCK_STATE_STYLES.unknown;
+}
 
 function clampLatitude(latitude) {
   return Math.max(-85.05112878, Math.min(85.05112878, latitude));
@@ -569,8 +608,9 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
   const [historyError, setHistoryError] = useState("");
   const {
     activities: yardActivities,
-    awayCount: trucksAwayFromYard,
-    yardCount: trucksAtYard,
+    idleCount: idleTruckCount,
+    movingCount: movingTruckCount,
+    parkedCount: parkedTruckCount,
   } = useTruckYardActivity({
     deliveries,
     providedVehicleSettings: vehicleSettings,
@@ -640,14 +680,17 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
         .map((vehicle, index) => {
           const coordinates = normalizeCoordinates(vehicle);
           const speed = getVehicleSpeed(vehicle);
-          const isMoving = speed > 1 || getVehicleEngineRunning(vehicle);
+          const isMoving = speed > 1;
           const displayDetail = vehicleDisplayDetails[index];
+          const id = getVehicleKey(vehicle, index);
+          const yardActivity = yardActivityByVehicleId.get(id);
 
           return {
             alias: displayDetail.alias,
             badge: vehicleBadges[index],
             coordinates,
-            id: getVehicleKey(vehicle, index),
+            id,
+            isEngineRunning: getVehicleEngineRunning(vehicle),
             isMoving,
             lastUpdated: getVehicleLastUpdated(vehicle),
             location: getVehicleLocationLabel(vehicle),
@@ -656,9 +699,13 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
             title: vehicleTitles[index],
             vehicle,
             yearMakeModel: displayDetail.yearMakeModel,
-            yardActivity: yardActivityByVehicleId.get(
-              getVehicleKey(vehicle, index),
-            ),
+            operationalState:
+              yardActivity?.operationalState ||
+              getTruckOperationalState({
+                atYard: yardActivity?.atYard,
+                isMoving,
+              }),
+            yardActivity,
           };
         })
         .sort((firstTruck, secondTruck) => {
@@ -993,8 +1040,6 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
     setIsPanning(false);
   }
 
-  const movingTruckCount = truckRows.filter((truckRow) => truckRow.isMoving).length;
-
   return (
     <PageContainer className="max-w-[104rem]">
       <Breadcrumbs
@@ -1070,25 +1115,25 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
             </div>
           </div>
         </div>
-        <div className="rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3 shadow-sm">
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 shadow-sm">
           <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-white">
-              <MapPin className="h-5 w-5" aria-hidden="true" />
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500 text-white">
+              <Timer className="h-5 w-5" aria-hidden="true" />
             </span>
             <div>
-              <p className="text-[10px] font-black uppercase tracking-[0.14em] text-blue-700">On map</p>
-              <p className="text-2xl font-black text-blue-950">{trucksWithLocations.length}</p>
+              <p className="text-[10px] font-black uppercase tracking-[0.14em] text-amber-700">Stopped / idle</p>
+              <p className="text-2xl font-black text-amber-950">{idleTruckCount}</p>
             </div>
           </div>
         </div>
-        <div className="rounded-2xl border border-violet-200 bg-violet-50 px-4 py-3 shadow-sm">
+        <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 shadow-sm">
           <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-600 text-white">
-              <LogOut className="h-5 w-5" aria-hidden="true" />
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-red-600 text-white">
+              <Warehouse className="h-5 w-5" aria-hidden="true" />
             </span>
             <div>
-              <p className="text-[10px] font-black uppercase tracking-[0.14em] text-violet-700">Away from yard</p>
-              <p className="text-2xl font-black text-violet-950">{trucksAwayFromYard}</p>
+              <p className="text-[10px] font-black uppercase tracking-[0.14em] text-red-700">Parked at yard</p>
+              <p className="text-2xl font-black text-red-950">{parkedTruckCount}</p>
             </div>
           </div>
         </div>
@@ -1112,12 +1157,15 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-full bg-emerald-100 px-3 py-1 text-[10px] font-black uppercase tracking-[0.08em] text-emerald-800">
-              {trucksAtYard} at yard
+              {movingTruckCount} moving
             </span>
-            <span className="rounded-full bg-blue-100 px-3 py-1 text-[10px] font-black uppercase tracking-[0.08em] text-blue-800">
-              {trucksAwayFromYard} away
+            <span className="rounded-full bg-amber-100 px-3 py-1 text-[10px] font-black uppercase tracking-[0.08em] text-amber-800">
+              {idleTruckCount} idle
+            </span>
+            <span className="rounded-full bg-red-100 px-3 py-1 text-[10px] font-black uppercase tracking-[0.08em] text-red-800">
+              {parkedTruckCount} parked
             </span>
           </div>
         </div>
@@ -1126,6 +1174,9 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
           <div className="grid gap-3 p-3 md:grid-cols-2 2xl:grid-cols-4">
             {yardActivities.map((activity) => {
               const atYard = activity.atYard === true;
+              const stateStyles = getTruckStateStyles(
+                activity.operationalState,
+              );
               const deliveryDetails = getDeliveryActivityDetails(
                 activity.assignedDelivery,
               );
@@ -1141,14 +1192,10 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
                     );
                     if (truckRow) selectTruck(truckRow);
                   }}
-                  className={`rounded-2xl border p-3 text-left transition hover:-translate-y-0.5 hover:shadow-md ${
-                    atYard
-                      ? "border-emerald-200 bg-emerald-50/70 hover:border-emerald-300"
-                      : "border-blue-200 bg-blue-50/70 hover:border-blue-300"
-                  }`}
+                  className={`rounded-2xl border p-3 text-left transition hover:-translate-y-0.5 hover:shadow-md ${stateStyles.card}`}
                 >
                   <span className="flex items-center gap-3">
-                    <span className={`flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl text-white ${atYard ? "bg-emerald-600" : "bg-blue-600"}`}>
+                    <span className={`flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl text-white ${stateStyles.icon}`}>
                       {activity.photoDataUrl ? (
                         <img
                           src={activity.photoDataUrl}
@@ -1164,8 +1211,10 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
                         <span className="truncate text-sm font-black text-slate-950">
                           {activity.title}
                         </span>
-                        <span className={`shrink-0 text-[9px] font-black uppercase tracking-[0.08em] ${atYard ? "text-emerald-800" : "text-blue-800"}`}>
-                          {atYard ? "At yard" : "Away"}
+                        <span className={`shrink-0 text-[9px] font-black uppercase tracking-[0.08em] ${stateStyles.text}`}>
+                          {getTruckOperationalLabel(
+                            activity.operationalState,
+                          )}
                         </span>
                       </span>
                       {departureTime ? (
@@ -1216,7 +1265,9 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
               truckRows.map((truckRow) => {
                 const isSelected = selectedVehicleId === truckRow.id;
                 const yardActivity = truckRow.yardActivity;
-                const isAtYard = yardActivity?.atYard === true;
+                const stateStyles = getTruckStateStyles(
+                  truckRow.operationalState,
+                );
 
                 return (
                   <div key={truckRow.id}>
@@ -1236,7 +1287,7 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
                       }`}
                     >
                       <div className="flex items-start gap-3">
-                        <span className={`relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-2 border-white text-xs font-black text-white shadow-sm ${truckRow.isMoving ? "bg-emerald-600" : "bg-slate-800"}`}>
+                        <span className={`relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-2 border-white text-xs font-black text-white shadow-sm ${stateStyles.icon}`}>
                           {truckRow.photoDataUrl ? (
                             <img
                               src={truckRow.photoDataUrl}
@@ -1246,15 +1297,17 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
                           ) : (
                             <Truck className="h-6 w-6" aria-hidden="true" />
                           )}
-                          <span className={`absolute bottom-0.5 right-0.5 rounded-md px-1.5 py-0.5 text-[8px] font-black text-white shadow-sm ${truckRow.isMoving ? "bg-emerald-700" : "bg-slate-950"}`}>
+                          <span className={`absolute bottom-0.5 right-0.5 rounded-md px-1.5 py-0.5 text-[8px] font-black text-white shadow-sm ${stateStyles.markerBadge}`}>
                             {truckRow.badge}
                           </span>
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="flex items-center justify-between gap-2">
                             <span className="truncate text-sm font-black text-slate-950">{truckRow.title}</span>
-                            <span className={`shrink-0 rounded-full px-2 py-1 text-[9px] font-black uppercase tracking-[0.08em] ${isAtYard ? "bg-emerald-100 text-emerald-800" : "bg-blue-100 text-blue-800"}`}>
-                              {isAtYard ? "At yard" : yardActivity?.atYard === false ? "Away" : truckRow.isMoving ? "Moving" : "Parked"}
+                            <span className={`shrink-0 rounded-full px-2 py-1 text-[9px] font-black uppercase tracking-[0.08em] ${stateStyles.badge}`}>
+                              {getTruckOperationalLabel(
+                                truckRow.operationalState,
+                              )}
                             </span>
                           </span>
                           {truckRow.alias || truckRow.yearMakeModel ? (
@@ -1419,6 +1472,9 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
 
             {renderedTruckMarkers.map((truckRow) => {
               const isSelected = selectedVehicleId === truckRow.id;
+              const stateStyles = getTruckStateStyles(
+                truckRow.operationalState,
+              );
 
               return (
                 <button
@@ -1437,9 +1493,9 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
                     left: `${(truckRow.pixel.x / MAP_WIDTH) * 100}%`,
                     top: `${(truckRow.pixel.y / MAP_HEIGHT) * 100}%`,
                   }}
-                  title={`${truckRow.title} — ${truckRow.location || "location reported"}`}
+                  title={`${truckRow.title} — ${getTruckOperationalLabel(truckRow.operationalState)} — ${truckRow.location || "location reported"}`}
                 >
-                  <span className={`relative flex h-12 w-12 items-center justify-center overflow-hidden rounded-2xl border-4 border-white text-xs font-black text-white shadow-xl transition ${truckRow.isMoving ? "bg-emerald-600" : "bg-slate-900"} ${isSelected ? "scale-125 ring-4 ring-blue-400/50" : "hover:scale-110"}`}>
+                  <span className={`relative flex h-12 w-12 items-center justify-center overflow-hidden rounded-2xl border-4 border-white text-xs font-black text-white shadow-xl transition ${stateStyles.marker} ${isSelected ? "scale-125 ring-4 ring-blue-400/50" : "hover:scale-110"}`}>
                     {truckRow.photoDataUrl ? (
                       <img
                         src={truckRow.photoDataUrl}
@@ -1449,11 +1505,11 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
                     ) : (
                       <Truck className="h-5 w-5" aria-hidden="true" />
                     )}
-                    <span className={`absolute bottom-0 right-0 rounded-tl-md px-1 py-0.5 text-[7px] font-black text-white ${truckRow.isMoving ? "bg-emerald-700" : "bg-slate-950"}`}>
+                    <span className={`absolute bottom-0 right-0 rounded-tl-md px-1 py-0.5 text-[7px] font-black text-white ${stateStyles.markerBadge}`}>
                       {truckRow.badge}
                     </span>
                   </span>
-                  <span className={`mx-auto block h-3 w-3 -translate-y-1 rotate-45 border-b-2 border-r-2 border-white ${truckRow.isMoving ? "bg-emerald-600" : "bg-slate-900"}`} />
+                  <span className={`mx-auto block h-3 w-3 -translate-y-1 rotate-45 border-b-2 border-r-2 border-white ${stateStyles.marker}`} />
                 </button>
               );
             })}

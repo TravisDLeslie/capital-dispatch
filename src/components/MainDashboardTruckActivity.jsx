@@ -4,14 +4,48 @@ import {
   CAPITAL_LUMBER_YARD,
   formatYardDepartureTime,
   getDeliveryActivityDetails,
+  getTruckOperationalLabel,
 } from "../utils/truckYardActivity";
+
+const TRUCK_STATE_STYLES = {
+  idle: {
+    badge: "bg-amber-100 text-amber-800",
+    card: "border-amber-200 bg-amber-50/70 hover:border-amber-300",
+    icon: "bg-amber-500",
+    label: "text-amber-800",
+  },
+  moving: {
+    badge: "bg-emerald-100 text-emerald-800",
+    card: "border-emerald-200 bg-emerald-50/70 hover:border-emerald-300",
+    icon: "bg-emerald-600",
+    label: "text-emerald-800",
+  },
+  parked: {
+    badge: "bg-red-100 text-red-800",
+    card: "border-red-200 bg-red-50/60 hover:border-red-300",
+    icon: "bg-red-600",
+    label: "text-red-800",
+  },
+  unknown: {
+    badge: "bg-slate-100 text-slate-700",
+    card: "border-slate-200 bg-slate-50/70 hover:border-slate-300",
+    icon: "bg-slate-700",
+    label: "text-slate-600",
+  },
+};
 
 export default function MainDashboardTruckActivity({
   deliveries = [],
   onPageChange,
 }) {
-  const { activities, awayCount, error, isLoading, yardCount } =
-    useTruckYardActivity({ deliveries });
+  const {
+    activities,
+    error,
+    idleCount,
+    isLoading,
+    movingCount,
+    parkedCount,
+  } = useTruckYardActivity({ deliveries });
 
   return (
     <section className="mb-5 overflow-hidden rounded-[2rem] border border-slate-200 bg-white shadow-sm">
@@ -35,10 +69,13 @@ export default function MainDashboardTruckActivity({
 
         <div className="flex flex-wrap items-center gap-2">
           <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.08em] text-emerald-800">
-            {yardCount} at yard
+            {movingCount} moving
           </span>
-          <span className="rounded-full bg-blue-100 px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.08em] text-blue-800">
-            {awayCount} away
+          <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.08em] text-amber-800">
+            {idleCount} idle
+          </span>
+          <span className="rounded-full bg-red-100 px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.08em] text-red-800">
+            {parkedCount} parked
           </span>
           <button
             type="button"
@@ -72,20 +109,19 @@ export default function MainDashboardTruckActivity({
             );
             const departureTime = formatYardDepartureTime(activity.departedAt);
             const atYard = activity.atYard === true;
+            const stateStyles =
+              TRUCK_STATE_STYLES[activity.operationalState] ||
+              TRUCK_STATE_STYLES.unknown;
 
             return (
               <button
                 key={activity.id}
                 type="button"
                 onClick={() => onPageChange?.("dispatch-trucks")}
-                className={`min-w-0 rounded-2xl border p-3 text-left transition hover:-translate-y-0.5 hover:shadow-md ${
-                  atYard
-                    ? "border-emerald-200 bg-emerald-50/70 hover:border-emerald-300"
-                    : "border-blue-200 bg-blue-50/70 hover:border-blue-300"
-                }`}
+                className={`min-w-0 rounded-2xl border p-3 text-left transition hover:-translate-y-0.5 hover:shadow-md ${stateStyles.card}`}
               >
                 <span className="flex items-start gap-3">
-                  <span className={`flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl text-white ${atYard ? "bg-emerald-600" : "bg-blue-600"}`}>
+                  <span className={`flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl text-white ${stateStyles.icon}`}>
                     {activity.photoDataUrl ? (
                       <img
                         src={activity.photoDataUrl}
@@ -101,8 +137,8 @@ export default function MainDashboardTruckActivity({
                       <span className="truncate text-sm font-black text-slate-950">
                         {activity.title}
                       </span>
-                      <span className={`shrink-0 text-[9px] font-black uppercase tracking-[0.08em] ${atYard ? "text-emerald-800" : "text-blue-800"}`}>
-                        {atYard ? "At yard" : "Away"}
+                      <span className={`shrink-0 text-[9px] font-black uppercase tracking-[0.08em] ${stateStyles.label}`}>
+                        {getTruckOperationalLabel(activity.operationalState)}
                       </span>
                     </span>
                     {departureTime ? (
