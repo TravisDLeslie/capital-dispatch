@@ -697,6 +697,7 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
         return {
           alias: alias !== title ? alias : "",
           badgeSource: setting?.badge || alias || title,
+          mapBadgeIconUrl: String(setting?.mapBadgeIconUrl || "").trim(),
           photoDataUrl: String(setting?.photoDataUrl || "").trim(),
           setting,
           title,
@@ -746,6 +747,7 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
             isMoving,
             lastUpdated: getVehicleLastUpdated(vehicle),
             location: getVehicleLocationLabel(vehicle),
+            mapBadgeIconUrl: displayDetail.mapBadgeIconUrl,
             photoDataUrl: displayDetail.photoDataUrl,
             speed,
             title: vehicleTitles[index],
@@ -1712,11 +1714,17 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
                   title={`${truckRow.title} — ${getTruckOperationalLabel(truckRow.operationalState)} — ${truckRow.location || "location reported"}`}
                 >
                   <span className={`relative flex h-12 w-12 items-center justify-center overflow-hidden rounded-2xl border-4 border-white text-xs font-black text-white shadow-xl transition ${stateStyles.marker} ${isSelected ? "scale-125 ring-4 ring-blue-400/50" : "hover:scale-110"}`}>
-                    {truckRow.photoDataUrl ? (
+                    {truckRow.mapBadgeIconUrl || truckRow.photoDataUrl ? (
                       <img
-                        src={truckRow.photoDataUrl}
+                        src={
+                          truckRow.mapBadgeIconUrl || truckRow.photoDataUrl
+                        }
                         alt=""
-                        className="h-full w-full object-cover"
+                        className={`h-full w-full ${
+                          truckRow.mapBadgeIconUrl
+                            ? "bg-white object-contain p-1"
+                            : "object-cover"
+                        }`}
                       />
                     ) : (
                       <Truck className="h-5 w-5" aria-hidden="true" />

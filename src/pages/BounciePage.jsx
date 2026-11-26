@@ -1,4 +1,5 @@
 import {
+  Box,
   Building2,
   CalendarDays,
   Car,
@@ -33,6 +34,11 @@ import {
   getVehicleYearMakeModel,
   getUniqueVehicleBadgeTexts,
 } from "../utils/bouncieVehicleFormatters";
+import {
+  deleteVehicleAsset,
+  uploadVehicleGlbModel,
+  uploadVehicleMapBadgeIcon,
+} from "../utils/vehicleAssetStorage";
 
 function createEmptyServiceDraft() {
   return {
@@ -53,6 +59,16 @@ function createEmptyVehicleDraft() {
     model: "",
     vin: "",
     photoDataUrl: "",
+    mapBadgeIconFile: null,
+    mapBadgeIconName: "",
+    mapBadgeIconPath: "",
+    mapBadgeIconPreviewDataUrl: "",
+    mapBadgeIconUrl: "",
+    vehicleModelFile: null,
+    vehicleModelName: "",
+    vehicleModelPath: "",
+    vehicleModelSize: 0,
+    vehicleModelUrl: "",
     lastServiceDate: "",
     lastServiceDescription: "",
     lastServiceProvider: "",
@@ -324,6 +340,16 @@ export default function BounciePage({ onPageChange }) {
       model: vehicleSetting.model || "",
       vin: vehicleSetting.vin || "",
       photoDataUrl: vehicleSetting.photoDataUrl || "",
+      mapBadgeIconFile: null,
+      mapBadgeIconName: vehicleSetting.mapBadgeIconName || "",
+      mapBadgeIconPath: vehicleSetting.mapBadgeIconPath || "",
+      mapBadgeIconPreviewDataUrl: "",
+      mapBadgeIconUrl: vehicleSetting.mapBadgeIconUrl || "",
+      vehicleModelFile: null,
+      vehicleModelName: vehicleSetting.vehicleModelName || "",
+      vehicleModelPath: vehicleSetting.vehicleModelPath || "",
+      vehicleModelSize: Number(vehicleSetting.vehicleModelSize) || 0,
+      vehicleModelUrl: vehicleSetting.vehicleModelUrl || "",
       lastServiceDate: vehicleSetting.lastServiceDate || "",
       lastServiceDescription: vehicleSetting.lastServiceDescription || "",
       lastServiceProvider: vehicleSetting.lastServiceProvider || "",
@@ -392,6 +418,53 @@ export default function BounciePage({ onPageChange }) {
     }
   }
 
+  async function handleMapBadgeIconChange(file) {
+    if (!file) {
+      return;
+    }
+
+    if (
+      file.type !== "image/png" &&
+      !String(file.name || "").toLowerCase().endsWith(".png")
+    ) {
+      setError("Choose a PNG file for the map badge icon.");
+      return;
+    }
+
+    try {
+      const previewDataUrl = await readImageAsDataUrl(file);
+      setError("");
+      setVehicleDraft((currentDraft) => ({
+        ...currentDraft,
+        mapBadgeIconFile: file,
+        mapBadgeIconName: file.name,
+        mapBadgeIconPreviewDataUrl: previewDataUrl,
+      }));
+    } catch (iconError) {
+      console.error("Unable to load map badge icon:", iconError);
+      setError("Unable to load that map badge icon. Try a different PNG.");
+    }
+  }
+
+  function handleVehicleModelChange(file) {
+    if (!file) {
+      return;
+    }
+
+    if (!String(file.name || "").toLowerCase().endsWith(".glb")) {
+      setError("Choose a .glb file for the 3D vehicle model.");
+      return;
+    }
+
+    setError("");
+    setVehicleDraft((currentDraft) => ({
+      ...currentDraft,
+      vehicleModelFile: file,
+      vehicleModelName: file.name,
+      vehicleModelSize: file.size,
+    }));
+  }
+
   async function handleSaveVehicleDetails(event) {
     event.preventDefault();
 
@@ -441,6 +514,32 @@ export default function BounciePage({ onPageChange }) {
     setError("");
 
     try {
+      let mapBadgeIconAsset = {
+        name: vehicleDraft.mapBadgeIconName,
+        path: vehicleDraft.mapBadgeIconPath,
+        url: vehicleDraft.mapBadgeIconUrl,
+      };
+      let vehicleModelAsset = {
+        name: vehicleDraft.vehicleModelName,
+        path: vehicleDraft.vehicleModelPath,
+        size: vehicleDraft.vehicleModelSize,
+        url: vehicleDraft.vehicleModelUrl,
+      };
+
+      if (vehicleDraft.mapBadgeIconFile) {
+        mapBadgeIconAsset = await uploadVehicleMapBadgeIcon({
+          vehicleId,
+          file: vehicleDraft.mapBadgeIconFile,
+        });
+      }
+
+      if (vehicleDraft.vehicleModelFile) {
+        vehicleModelAsset = await uploadVehicleGlbModel({
+          vehicleId,
+          file: vehicleDraft.vehicleModelFile,
+        });
+      }
+
       const updatedSettings = await saveBouncieVehicleSetting({
         id: vehicleId,
         isManual: true,
@@ -453,6 +552,13 @@ export default function BounciePage({ onPageChange }) {
         yearMakeModel,
         vin: vehicleDraft.vin.trim(),
         photoDataUrl: vehicleDraft.photoDataUrl,
+        mapBadgeIconName: mapBadgeIconAsset.name || "",
+        mapBadgeIconPath: mapBadgeIconAsset.path || "",
+        mapBadgeIconUrl: mapBadgeIconAsset.url || "",
+        vehicleModelName: vehicleModelAsset.name || "",
+        vehicleModelPath: vehicleModelAsset.path || "",
+        vehicleModelSize: Number(vehicleModelAsset.size) || 0,
+        vehicleModelUrl: vehicleModelAsset.url || "",
         serviceItems,
         lastServiceDate: latestService.serviceDate,
         lastServiceDescription: latestService.serviceDescription,
@@ -460,12 +566,34 @@ export default function BounciePage({ onPageChange }) {
       });
 
       setVehicleSettings(updatedSettings);
+
+      if (
+        vehicleDraft.mapBadgeIconFile &&
+        vehicleDraft.mapBadgeIconPath &&
+        vehicleDraft.mapBadgeIconPath !== mapBadgeIconAsset.path
+      ) {
+        deleteVehicleAsset(vehicleDraft.mapBadgeIconPath).catch((deleteError) =>
+          console.warn("Unable to remove replaced map badge icon:", deleteError),
+        );
+      }
+
+      if (
+        vehicleDraft.vehicleModelFile &&
+        vehicleDraft.vehicleModelPath &&
+        vehicleDraft.vehicleModelPath !== vehicleModelAsset.path
+      ) {
+        deleteVehicleAsset(vehicleDraft.vehicleModelPath).catch((deleteError) =>
+          console.warn("Unable to remove replaced vehicle model:", deleteError),
+        );
+      }
+
       setVehicleDraft(createEmptyVehicleDraft());
       setIsVehicleFormOpen(false);
     } catch (saveError) {
       console.error("Unable to save vehicle:", saveError);
       setError(
-        "Unable to save vehicle. Publish Firestore rules for Bouncie vehicle settings.",
+        saveError.message ||
+          "Unable to save vehicle. Publish Firebase rules for vehicle assets.",
       );
     } finally {
       setSavingVehicleId("");
@@ -566,8 +694,11 @@ export default function BounciePage({ onPageChange }) {
               </button>
             </div>
 
-            <div className="grid gap-4 lg:grid-cols-[220px_1fr]">
+            <div className="grid gap-4 lg:grid-cols-[220px_220px_1fr]">
               <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-3">
+                <p className="mb-2 text-[10px] font-black uppercase tracking-[0.14em] text-slate-500">
+                  Vehicle photo
+                </p>
                 <div className="flex aspect-[4/3] items-center justify-center overflow-hidden rounded-xl bg-slate-100">
                   {vehicleDraft.photoDataUrl ? (
                     <img
@@ -595,6 +726,59 @@ export default function BounciePage({ onPageChange }) {
                     }
                   />
                 </label>
+              </div>
+
+              <div className="rounded-2xl border border-dashed border-blue-300 bg-blue-50/60 p-3">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <p className="text-[10px] font-black uppercase tracking-[0.14em] text-blue-700">
+                    Map badge icon
+                  </p>
+                  <span className="rounded-full bg-white px-2 py-1 text-[9px] font-black uppercase tracking-[0.08em] text-blue-700">
+                    PNG
+                  </span>
+                </div>
+                <div className="flex aspect-[4/3] items-center justify-center overflow-hidden rounded-xl border border-blue-100 bg-white p-4">
+                  {vehicleDraft.mapBadgeIconPreviewDataUrl ||
+                  vehicleDraft.mapBadgeIconUrl ? (
+                    <img
+                      src={
+                        vehicleDraft.mapBadgeIconPreviewDataUrl ||
+                        vehicleDraft.mapBadgeIconUrl
+                      }
+                      alt="Map badge icon preview"
+                      className="h-full w-full object-contain"
+                    />
+                  ) : (
+                    <div className="text-center text-blue-300">
+                      <ImageIcon
+                        className="mx-auto h-9 w-9"
+                        aria-hidden="true"
+                      />
+                      <span className="mt-2 block text-[10px] font-black uppercase tracking-[0.08em]">
+                        Map marker
+                      </span>
+                    </div>
+                  )}
+                </div>
+                <label className="mt-3 flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-blue-200 bg-white px-3 py-3 text-sm font-black text-blue-800 shadow-sm transition hover:bg-blue-50">
+                  <Upload className="h-4 w-4" aria-hidden="true" />
+                  {vehicleDraft.mapBadgeIconUrl ||
+                  vehicleDraft.mapBadgeIconPreviewDataUrl
+                    ? "Replace Icon"
+                    : "Upload Icon"}
+                  <input
+                    type="file"
+                    accept="image/png,.png"
+                    className="sr-only"
+                    onChange={(event) =>
+                      handleMapBadgeIconChange(event.target.files?.[0])
+                    }
+                  />
+                </label>
+                <p className="mt-2 truncate text-center text-[10px] font-bold text-slate-500">
+                  {vehicleDraft.mapBadgeIconName ||
+                    "Transparent PNG recommended"}
+                </p>
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -692,6 +876,61 @@ export default function BounciePage({ onPageChange }) {
 
               </div>
             </div>
+
+            <section className="mt-5 rounded-[22px] border border-violet-200 bg-violet-50/60 p-4">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-violet-600 text-white shadow-sm">
+                    <Box className="h-6 w-6" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-xs font-black uppercase tracking-[0.14em] text-violet-800">
+                        3D vehicle model
+                      </p>
+                      <span className="rounded-full bg-white px-2 py-1 text-[9px] font-black uppercase tracking-[0.08em] text-violet-700">
+                        GLB
+                      </span>
+                    </div>
+                    <p className="mt-1 truncate text-sm font-black text-slate-900">
+                      {vehicleDraft.vehicleModelName || "No 3D model uploaded"}
+                    </p>
+                    <p className="mt-0.5 text-xs font-semibold text-slate-500">
+                      Stored with this truck for the interactive vehicle view.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  {vehicleDraft.vehicleModelUrl &&
+                  !vehicleDraft.vehicleModelFile ? (
+                    <a
+                      href={vehicleDraft.vehicleModelUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-violet-200 bg-white px-4 text-sm font-black text-violet-800 shadow-sm transition hover:bg-violet-50"
+                    >
+                      <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                      Open Model
+                    </a>
+                  ) : null}
+                  <label className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-xl bg-violet-700 px-4 text-sm font-black text-white shadow-sm transition hover:bg-violet-800">
+                    <Upload className="h-4 w-4" aria-hidden="true" />
+                    {vehicleDraft.vehicleModelName
+                      ? "Replace GLB"
+                      : "Upload GLB"}
+                    <input
+                      type="file"
+                      accept=".glb,model/gltf-binary"
+                      className="sr-only"
+                      onChange={(event) =>
+                        handleVehicleModelChange(event.target.files?.[0])
+                      }
+                    />
+                  </label>
+                </div>
+              </div>
+            </section>
 
             <section className="mt-5 rounded-[22px] border border-slate-200 bg-white p-4">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -814,7 +1053,7 @@ export default function BounciePage({ onPageChange }) {
                 className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-slate-950 px-5 text-sm font-black text-white shadow-sm transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-300"
               >
                 <Save className="h-4 w-4" aria-hidden="true" />
-                Save Vehicle
+                {savingVehicleId ? "Uploading & Saving…" : "Save Vehicle"}
               </button>
             </div>
           </form>
@@ -868,6 +1107,24 @@ export default function BounciePage({ onPageChange }) {
                           <p className="mt-1 text-base font-extrabold text-slate-600">
                             {yearMakeModel || "Year make model not entered"}
                           </p>
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            {vehicleSetting.mapBadgeIconUrl ? (
+                              <span className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.08em] text-blue-800">
+                                <img
+                                  src={vehicleSetting.mapBadgeIconUrl}
+                                  alt=""
+                                  className="h-5 w-5 rounded-md bg-white object-contain p-0.5"
+                                />
+                                Map icon
+                              </span>
+                            ) : null}
+                            {vehicleSetting.vehicleModelUrl ? (
+                              <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-200 bg-violet-50 px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.08em] text-violet-800">
+                                <Box className="h-3.5 w-3.5" aria-hidden="true" />
+                                3D model
+                              </span>
+                            ) : null}
+                          </div>
                         </div>
 
                         <div className="flex shrink-0 gap-2">

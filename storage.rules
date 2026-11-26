@@ -123,6 +123,13 @@ service firebase.storage {
         );
     }
 
+    function isAllowedVehicleAsset() {
+      return request.resource.size <= 30 * 1024 * 1024 &&
+        request.resource.contentType.matches(
+          "(image/png|model/gltf-binary|application/octet-stream)"
+        );
+    }
+
     match /deliveries/{deliveryId}/delivery-orders/{fileName} {
       allow read: if isApproved();
       allow create, update: if canManageDeliveryOrders() &&
@@ -146,6 +153,12 @@ service firebase.storage {
       allow create, update: if isAdmin() &&
         request.resource.size <= 2 * 1024 * 1024 &&
         request.resource.contentType.matches("image/.*");
+      allow delete: if isAdmin();
+    }
+
+    match /fleet/{vehicleId}/{assetType}/{fileName} {
+      allow read: if isApproved();
+      allow create, update: if isAdmin() && isAllowedVehicleAsset();
       allow delete: if isAdmin();
     }
 

@@ -79,11 +79,20 @@ export function subscribeToBouncieVehicleSettings(onSettings, onError) {
 
 export async function saveBouncieVehicleSetting(vehicleSetting) {
   const currentSettings = getLocalVehicleSettings();
+  const existingSetting =
+    currentSettings.find(
+      (savedSetting) => savedSetting.id === vehicleSetting.id,
+    ) || {};
   const updatedAt = new Date().toISOString();
   const setting = {
+    ...existingSetting,
     ...vehicleSetting,
-    title: String(vehicleSetting.title || "").trim(),
-    badge: String(vehicleSetting.badge || "").trim(),
+    title: String(
+      vehicleSetting.title ?? existingSetting.title ?? "",
+    ).trim(),
+    badge: String(
+      vehicleSetting.badge ?? existingSetting.badge ?? "",
+    ).trim(),
     updatedAt,
   };
   const updatedSettings = sortVehicleSettings([
@@ -94,7 +103,9 @@ export async function saveBouncieVehicleSetting(vehicleSetting) {
   ]);
 
   if (db) {
-    await setDoc(doc(db, VEHICLE_SETTINGS_COLLECTION, setting.id), setting);
+    await setDoc(doc(db, VEHICLE_SETTINGS_COLLECTION, setting.id), setting, {
+      merge: true,
+    });
   }
 
   saveLocalVehicleSettings(updatedSettings);
