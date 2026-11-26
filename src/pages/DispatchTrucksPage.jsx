@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import "@google/model-viewer";
 import {
   Activity,
   CalendarDays,
@@ -701,6 +702,7 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
           photoDataUrl: String(setting?.photoDataUrl || "").trim(),
           setting,
           title,
+          vehicleModelUrl: String(setting?.vehicleModelUrl || "").trim(),
           yearMakeModel:
             setting?.yearMakeModel ||
             [setting?.year, setting?.make, setting?.model]
@@ -752,6 +754,7 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
             speed,
             title: vehicleTitles[index],
             vehicle,
+            vehicleModelUrl: displayDetail.vehicleModelUrl,
             yearMakeModel: displayDetail.yearMakeModel,
             operationalState:
               yardActivity?.operationalState ||
@@ -1574,15 +1577,42 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
           <div className="flex flex-col gap-3 border-b border-slate-200 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex min-w-0 items-center gap-3">
               {selectedTruck ? (
-                <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-slate-900 text-white shadow-sm">
-                  {selectedTruck.photoDataUrl ? (
+                <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-white text-white shadow-sm">
+                  {selectedTruck.vehicleModelUrl ? (
+                    <model-viewer
+                      src={selectedTruck.vehicleModelUrl}
+                      poster={
+                        selectedTruck.mapBadgeIconUrl ||
+                        selectedTruck.photoDataUrl ||
+                        ""
+                      }
+                      alt={`${selectedTruck.title} 3D model`}
+                      auto-rotate
+                      interaction-prompt="none"
+                      camera-orbit="45deg 70deg auto"
+                      environment-image="neutral"
+                      shadow-intensity="0"
+                      className="pointer-events-none h-full w-full"
+                    />
+                  ) : selectedTruck.mapBadgeIconUrl ||
+                    selectedTruck.photoDataUrl ? (
                     <img
-                      src={selectedTruck.photoDataUrl}
+                      src={
+                        selectedTruck.mapBadgeIconUrl ||
+                        selectedTruck.photoDataUrl
+                      }
                       alt=""
-                      className="h-full w-full object-cover"
+                      className={`h-full w-full ${
+                        selectedTruck.mapBadgeIconUrl
+                          ? "object-contain p-1.5"
+                          : "object-cover"
+                      }`}
                     />
                   ) : (
-                    <Truck className="h-6 w-6" aria-hidden="true" />
+                    <Truck
+                      className="h-6 w-6 text-slate-700"
+                      aria-hidden="true"
+                    />
                   )}
                 </span>
               ) : null}
@@ -1714,17 +1744,33 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
                   title={`${truckRow.title} — ${getTruckOperationalLabel(truckRow.operationalState)} — ${truckRow.location || "location reported"}`}
                 >
                   <span className={`relative flex h-12 w-12 items-center justify-center overflow-hidden rounded-2xl border-4 border-white text-xs font-black text-white shadow-xl transition ${stateStyles.marker} ${isSelected ? "scale-125 ring-4 ring-blue-400/50" : "hover:scale-110"}`}>
-                    {truckRow.mapBadgeIconUrl || truckRow.photoDataUrl ? (
+                    {truckRow.mapBadgeIconUrl ? (
                       <img
-                        src={
-                          truckRow.mapBadgeIconUrl || truckRow.photoDataUrl
+                        src={truckRow.mapBadgeIconUrl}
+                        alt={`${truckRow.title} map badge`}
+                        className="h-full w-full bg-white object-contain p-1"
+                      />
+                    ) : truckRow.vehicleModelUrl ? (
+                      <model-viewer
+                        src={truckRow.vehicleModelUrl}
+                        poster={
+                          truckRow.mapBadgeIconUrl ||
+                          truckRow.photoDataUrl ||
+                          ""
                         }
+                        alt={`${truckRow.title} 3D model`}
+                        auto-rotate
+                        interaction-prompt="none"
+                        camera-orbit="45deg 70deg auto"
+                        environment-image="neutral"
+                        shadow-intensity="0"
+                        className="pointer-events-none h-full w-full bg-white"
+                      />
+                    ) : truckRow.photoDataUrl ? (
+                      <img
+                        src={truckRow.photoDataUrl}
                         alt=""
-                        className={`h-full w-full ${
-                          truckRow.mapBadgeIconUrl
-                            ? "bg-white object-contain p-1"
-                            : "object-cover"
-                        }`}
+                        className="h-full w-full object-cover"
                       />
                     ) : (
                       <Truck className="h-5 w-5" aria-hidden="true" />
@@ -1737,6 +1783,38 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
                 </button>
               );
             })}
+
+            {selectedTruck?.vehicleModelUrl ? (
+              <section
+                data-map-control
+                className="absolute left-4 top-4 z-30 w-52 overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-xl backdrop-blur"
+              >
+                <div className="border-b border-slate-100 px-3 py-2">
+                  <p className="truncate text-[10px] font-black uppercase tracking-[0.12em] text-blue-700">
+                    {selectedTruck.title} · 3D truck
+                  </p>
+                  <p className="mt-0.5 text-[9px] font-bold text-slate-400">
+                    Drag to rotate
+                  </p>
+                </div>
+                <model-viewer
+                  src={selectedTruck.vehicleModelUrl}
+                  poster={
+                    selectedTruck.mapBadgeIconUrl ||
+                    selectedTruck.photoDataUrl ||
+                    ""
+                  }
+                  alt={`${selectedTruck.title} interactive 3D model`}
+                  camera-controls
+                  auto-rotate
+                  interaction-prompt="none"
+                  camera-orbit="45deg 70deg auto"
+                  environment-image="neutral"
+                  shadow-intensity="0.45"
+                  className="h-36 w-full bg-gradient-to-b from-slate-50 to-slate-100"
+                />
+              </section>
+            ) : null}
 
             <div data-map-control className="absolute right-4 top-4 z-30 grid overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
               <button
