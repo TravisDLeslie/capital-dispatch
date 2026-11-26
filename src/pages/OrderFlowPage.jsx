@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
+  AlertTriangle,
   ArrowLeft,
   Building2,
   CalendarDays,
@@ -117,6 +118,96 @@ function getProcessOrderButtonTone(isProcessing, stage) {
   }
 
   return "bg-[#FC2C38] disabled:bg-[#FC2C38]";
+}
+
+function MissingOrderInformationModal({ issues = [], onClose, onEditOrder }) {
+  if (!issues.length || typeof document === "undefined") {
+    return null;
+  }
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[120] flex items-end bg-slate-950/65 p-0 backdrop-blur-sm sm:items-center sm:p-6"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) {
+          onClose?.();
+        }
+      }}
+    >
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="missing-order-information-title"
+        className="mx-auto w-full max-w-xl rounded-t-[2rem] bg-white p-5 shadow-2xl sm:rounded-[2rem] sm:p-7"
+      >
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex min-w-0 items-start gap-4">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-amber-700">
+              <AlertTriangle className="h-6 w-6" aria-hidden="true" />
+            </span>
+            <div>
+              <p className="text-xs font-black uppercase tracking-[0.18em] text-amber-700">
+                More information needed
+              </p>
+              <h2
+                id="missing-order-information-title"
+                className="mt-1 text-2xl font-black text-slate-950"
+              >
+                Finish these details before processing
+              </h2>
+              <p className="mt-2 text-sm font-bold leading-6 text-slate-600">
+                Nothing has been saved or sent yet. Complete the items below,
+                then process the order again.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-50"
+            aria-label="Close missing information alert"
+          >
+            <X className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="mt-6 overflow-hidden rounded-2xl border border-amber-200 bg-amber-50/60">
+          {issues.map((issue, index) => (
+            <div
+              key={`${issue}-${index}`}
+              className="flex items-start gap-3 border-b border-amber-200 px-4 py-3.5 last:border-b-0"
+            >
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amber-600 text-xs font-black text-white">
+                {index + 1}
+              </span>
+              <p className="pt-0.5 text-sm font-black leading-6 text-amber-950">
+                {issue}
+              </p>
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-6 grid gap-3 sm:grid-cols-[1fr_auto]">
+          <button
+            type="button"
+            onClick={onEditOrder}
+            className="inline-flex min-h-14 items-center justify-center rounded-2xl bg-[#FC2C38] px-5 text-base font-black text-white transition hover:bg-red-600"
+          >
+            Go back and complete order
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex min-h-14 items-center justify-center rounded-2xl border border-slate-300 bg-white px-5 text-base font-black text-slate-700 transition hover:bg-slate-50"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
 }
 
 const normalizeInventorySearch = (value) =>
@@ -1250,6 +1341,7 @@ export default function OrderFlowPage({
   const [orderSummaryPreviewError, setOrderSummaryPreviewError] = useState("");
   const orderSummaryPreviewUrlRef = useRef("");
   const [processError, setProcessError] = useState("");
+  const [processValidationIssues, setProcessValidationIssues] = useState([]);
   const [processSummary, setProcessSummary] = useState(null);
   const [isDuplicateOrderPromptOpen, setIsDuplicateOrderPromptOpen] =
     useState(false);
@@ -1532,21 +1624,107 @@ export default function OrderFlowPage({
   );
   const hasValidCustomerTextPhone =
     phoneNumber.replace(/\D/g, "").length >= 10;
-  const canProcessOrder = Boolean(
-    (isReturnOrder ? /^R\d{6}$/.test(orderNumber) : orderNumber) &&
-      orderedBy &&
-      (isVendorReturnOrder
-        ? vendorReturnVendor && vendorReturnPoNumber
-        : customerName) &&
-      savedItems.length > 0 &&
-      (!isReturnWorkflow || deliveryDate) &&
-      (isReturnWorkflow ||
-        !customerTextUpdatesEnabled ||
-        hasValidCustomerTextPhone) &&
-      !isSelectedDeliveryDateBlocked &&
-      (!["delivery", "return", "vendorReturn"].includes(orderMethod) ||
-        deliveryAddress),
-  );
+  const orderProcessRequirements = useMemo(() => {
+    const issues = [];
+
+    if (
+      isReturnOrder
+        ? !/^R\d{6}$/.test(orderNumber)
+        : !String(orderNumber || "").trim()
+    ) {
+      issues.push(
+        isReturnOrder
+          ? "Enter a valid return number in the R123456 format."
+          : "Enter the order number.",
+      );
+    }
+
+    if (!String(orderedBy || "").trim()) {
+      issues.push("Choose who the order was placed with in Ordered By.");
+    }
+
+    if (isVendorReturnOrder) {
+      if (!String(vendorReturnVendor || "").trim()) {
+        issues.push("Choose the vendor receiving this return.");
+      }
+      if (!String(vendorReturnPoNumber || "").trim()) {
+        issues.push("Enter the vendor return PO number.");
+      }
+    } else if (!String(customerName || "").trim()) {
+      issues.push("Enter or select the customer/contact name.");
+    }
+
+    if (savedItems.length === 0) {
+      const hasUnsavedItem = items.some(
+        (item) =>
+          String(item.quantity || "").trim() ||
+          String(item.itemNumber || "").trim() ||
+          String(item.description || "").trim() ||
+          String(item.poNumber || "").trim(),
+      );
+      issues.push(
+        hasUnsavedItem
+          ? "Save at least one material item before processing."
+          : "Add and save at least one material item.",
+      );
+    }
+
+    if (isReturnWorkflow && !deliveryDate) {
+      issues.push(
+        isVendorReturnOrder
+          ? "Choose the vendor return date."
+          : "Choose the return pickup date.",
+      );
+    }
+
+    if (
+      ["delivery", "return", "vendorReturn"].includes(orderMethod) &&
+      !String(deliveryAddress || "").trim()
+    ) {
+      issues.push(
+        isVendorReturnOrder
+          ? "Enter the vendor return address."
+          : isReturnOrder
+            ? "Enter the return pickup address."
+            : "Enter the delivery address.",
+      );
+    }
+
+    if (
+      !isReturnWorkflow &&
+      customerTextUpdatesEnabled &&
+      !hasValidCustomerTextPhone
+    ) {
+      issues.push(
+        "Enter a valid 10-digit customer phone number or turn off text updates.",
+      );
+    }
+
+    if (isSelectedDeliveryDateBlocked) {
+      issues.push(selectedDeliveryDateBlockMessage);
+    }
+
+    return issues;
+  }, [
+    customerName,
+    customerTextUpdatesEnabled,
+    deliveryAddress,
+    deliveryDate,
+    hasValidCustomerTextPhone,
+    isReturnOrder,
+    isReturnWorkflow,
+    isSelectedDeliveryDateBlocked,
+    isVendorReturnOrder,
+    items,
+    orderMethod,
+    orderNumber,
+    orderedBy,
+    savedItems.length,
+    selectedDeliveryDateBlockMessage,
+    vendorReturnPoNumber,
+    vendorReturnVendor,
+  ]);
+  const canProcessOrder = orderProcessRequirements.length === 0;
   const validStockItems = useMemo(
     () =>
       stockItems.filter((item) => String(item.description || "").trim()),
@@ -2266,12 +2444,13 @@ export default function OrderFlowPage({
   }
 
   async function processOrder({ allowDuplicateOrder = false } = {}) {
-    if (isSelectedDeliveryDateBlocked) {
-      setProcessError(selectedDeliveryDateBlockMessage);
+    if (isProcessingOrder) {
       return;
     }
 
-    if (!canProcessOrder || isProcessingOrder) {
+    if (orderProcessRequirements.length > 0) {
+      setProcessError("");
+      setProcessValidationIssues(orderProcessRequirements);
       return;
     }
 
@@ -2286,6 +2465,7 @@ export default function OrderFlowPage({
     }
 
     setIsProcessingOrder(true);
+    setProcessValidationIssues([]);
     setOrderProcessStage("saving");
     setProcessError("");
     setProcessSummary(null);
@@ -2717,7 +2897,7 @@ export default function OrderFlowPage({
             <button
               type="button"
               onClick={() => processOrder()}
-              disabled={!canProcessOrder || isProcessingOrder || isPreviewingOrderSummary}
+              disabled={isProcessingOrder || isPreviewingOrderSummary}
               className={`inline-flex min-h-[64px] w-full items-center justify-center rounded-[1.5rem] px-6 py-3 text-xl font-black text-white shadow-sm transition disabled:cursor-not-allowed ${getProcessOrderButtonTone(
                 isProcessingOrder,
                 orderProcessStage,
@@ -2784,6 +2964,15 @@ export default function OrderFlowPage({
             </div>
           ) : null}
         </section>
+
+        <MissingOrderInformationModal
+          issues={processValidationIssues}
+          onClose={() => setProcessValidationIssues([])}
+          onEditOrder={() => {
+            setProcessValidationIssues([]);
+            setIsReviewing(false);
+          }}
+        />
 
         {orderSummaryPreviewUrl ? (
           <div className="fixed inset-0 z-[90] flex items-end bg-slate-950/70 p-0 backdrop-blur-sm sm:items-center sm:p-6">
