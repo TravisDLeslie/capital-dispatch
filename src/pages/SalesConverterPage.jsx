@@ -1781,9 +1781,19 @@ export default function SalesConverterPage({
             <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#FC2C38]">
               Main Dashboard
             </p>
-            <h1 className="mt-2 text-4xl font-black tracking-tight text-slate-900">
-              Main
-            </h1>
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              <h1 className="text-4xl font-black tracking-tight text-slate-900">
+                Main
+              </h1>
+              <button
+                type="button"
+                onClick={() => onPageChange?.("order-builds")}
+                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-black text-slate-700 shadow-sm transition hover:border-red-200 hover:bg-red-50 hover:text-[#FC2C38] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-slate-200"
+              >
+                <Package aria-hidden="true" className="h-4 w-4" strokeWidth={2.5} />
+                View Orders
+              </button>
+            </div>
           </div>
 
           <div className="flex w-full flex-col-reverse gap-2 sm:w-auto sm:flex-row sm:items-center">
