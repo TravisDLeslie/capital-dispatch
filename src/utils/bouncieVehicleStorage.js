@@ -12,6 +12,16 @@ import { db } from "./firebase";
 const STORAGE_KEY = "dispatch-cl-bouncie-vehicle-settings";
 const VEHICLE_SETTINGS_COLLECTION = "bouncieVehicleSettings";
 
+export function isManualFleetSetting(vehicleSetting) {
+  const vehicleSettingId = String(vehicleSetting?.id || "");
+
+  return (
+    vehicleSetting?.isManual === true ||
+    vehicleSetting?.equipmentType === "forklift" ||
+    vehicleSettingId.startsWith("manual-")
+  );
+}
+
 function getLocalVehicleSettings() {
   try {
     const savedSettings = localStorage.getItem(STORAGE_KEY);

@@ -157,7 +157,10 @@ import {
   subscribeToYardTasks,
   updateYardTask,
 } from "./utils/yardTaskStorage";
-import { subscribeToBouncieVehicleSettings } from "./utils/bouncieVehicleStorage";
+import {
+  isManualFleetSetting,
+  subscribeToBouncieVehicleSettings,
+} from "./utils/bouncieVehicleStorage";
 import {
   defaultDeliveryScheduleSettings,
 } from "./utils/deliverySchedule";
@@ -2825,6 +2828,7 @@ export default function App() {
     chargeSales: Number(currentSalesReport?.chargeSales) || 0,
   };
   const southVehicleOptions = vehicleSettings
+    .filter((vehicleSetting) => !isManualFleetSetting(vehicleSetting))
     .map((vehicleSetting) => ({
       id: vehicleSetting.id,
       title:

@@ -22,6 +22,7 @@ import Breadcrumbs from "../components/Breadcrumbs";
 import PageContainer from "../components/PageContainer";
 import {
   deleteBouncieVehicleSetting,
+  isManualFleetSetting,
   saveBouncieVehicleSetting,
   subscribeToBouncieVehicleSettings,
 } from "../utils/bouncieVehicleStorage";
@@ -53,6 +54,7 @@ function createEmptyVehicleDraft() {
   return {
     id: "",
     isManual: true,
+    equipmentType: "forklift",
     bouncieName: "",
     imei: "",
     nickname: "",
@@ -238,6 +240,14 @@ export default function BounciePage({ onPageChange }) {
     }),
     {},
   );
+  const connectedVehicleIds = new Set(
+    vehicles.map((vehicle, index) => getVehicleKey(vehicle, index)),
+  );
+  const forkliftSettings = vehicleSettings.filter(
+    (vehicleSetting) =>
+      isManualFleetSetting(vehicleSetting) &&
+      !connectedVehicleIds.has(vehicleSetting.id),
+  );
   const vehicleTitles = vehicles.map((vehicle, index) => {
     const vehicleId = getVehicleKey(vehicle, index);
     const savedSetting = vehicleSettingsById[vehicleId];
@@ -343,6 +353,8 @@ export default function BounciePage({ onPageChange }) {
     try {
       const updatedSettings = await saveBouncieVehicleSetting({
         id: vehicleId,
+        isManual: false,
+        equipmentType: "truck",
         title,
         badge: editingBadge.trim(),
         bouncieName: getVehicleName(vehicle),
@@ -375,6 +387,9 @@ export default function BounciePage({ onPageChange }) {
     setVehicleDraft({
       id: vehicleSetting.id || "",
       isManual: vehicleSetting.isManual !== false,
+      equipmentType:
+        vehicleSetting.equipmentType ||
+        (vehicleSetting.isManual === false ? "truck" : "forklift"),
       bouncieName: vehicleSetting.bouncieName || "",
       imei: vehicleSetting.imei || "",
       nickname:
@@ -431,6 +446,7 @@ export default function BounciePage({ onPageChange }) {
       ...savedSetting,
       id: vehicleId,
       isManual: false,
+      equipmentType: "truck",
       bouncieName: getVehicleName(vehicle),
       imei: getFirstVehicleValue(vehicle, ["imei", "device.imei"]),
       nickname:
@@ -652,6 +668,8 @@ export default function BounciePage({ onPageChange }) {
       const updatedSettings = await saveBouncieVehicleSetting({
         id: vehicleId,
         isManual: vehicleDraft.isManual !== false,
+        equipmentType:
+          vehicleDraft.isManual === false ? "truck" : "forklift",
         bouncieName: vehicleDraft.bouncieName || "",
         imei: vehicleDraft.imei || "",
         title,
@@ -752,8 +770,8 @@ export default function BounciePage({ onPageChange }) {
         </h1>
 
         <p className="mt-2 max-w-3xl text-lg text-slate-500">
-          Manage the trucks and equipment Capital Dispatch uses today. Bouncie
-          can be connected later for live vehicle data.
+          Manage manually entered forklifts and the delivery trucks connected
+          through Bouncie.
         </p>
       </div>
 
@@ -761,15 +779,15 @@ export default function BounciePage({ onPageChange }) {
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <p className="text-xs font-black uppercase tracking-[0.16em] text-[#FC2C38]">
-              Manual Fleet
+              Forklift Fleet
             </p>
             <h2 className="mt-1 text-2xl font-black text-slate-900">
-              {vehicleSettings.length}{" "}
-              {vehicleSettings.length === 1 ? "Vehicle" : "Vehicles"}
+              {forkliftSettings.length}{" "}
+              {forkliftSettings.length === 1 ? "Forklift" : "Forklifts"}
             </h2>
             <p className="mt-1 text-sm font-semibold text-slate-500">
-              Add nickname, VIN, service info, and a photo. These vehicles are
-              available for South and delivery truck assignment.
+              Manually track each forklift's photo, serial number, and service
+              history. Forklifts stay separate from delivery truck assignment.
             </p>
           </div>
 
@@ -779,7 +797,7 @@ export default function BounciePage({ onPageChange }) {
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#FC2C38] px-5 py-3 text-sm font-black text-white shadow-sm transition hover:bg-red-600"
           >
             <Plus className="h-4 w-4" aria-hidden="true" strokeWidth={2.5} />
-            Add Vehicle
+            Add Forklift
           </button>
         </div>
 
@@ -791,10 +809,16 @@ export default function BounciePage({ onPageChange }) {
             <div className="mb-4 flex items-start justify-between gap-4">
               <div>
                 <p className="text-xs font-black uppercase tracking-[0.16em] text-[#FC2C38]">
-                  Vehicle Details
+                  {vehicleDraft.isManual === false
+                    ? "Bouncie Truck Details"
+                    : "Forklift Details"}
                 </p>
                 <h3 className="mt-1 text-xl font-black text-slate-900">
-                  {vehicleDraft.id ? "Edit Vehicle" : "Add Vehicle"}
+                  {vehicleDraft.isManual === false
+                    ? "Customize Delivery Truck"
+                    : vehicleDraft.id
+                      ? "Edit Forklift"
+                      : "Add Forklift"}
                 </h3>
               </div>
               <button
@@ -813,13 +837,19 @@ export default function BounciePage({ onPageChange }) {
             <div className="grid gap-4 lg:grid-cols-[220px_220px_1fr]">
               <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-3">
                 <p className="mb-2 text-[10px] font-black uppercase tracking-[0.14em] text-slate-500">
-                  Vehicle photo
+                  {vehicleDraft.isManual === false
+                    ? "Truck photo"
+                    : "Forklift photo"}
                 </p>
                 <div className="flex aspect-[4/3] items-center justify-center overflow-hidden rounded-xl bg-slate-100">
                   {vehicleDraft.photoDataUrl ? (
                     <img
                       src={vehicleDraft.photoDataUrl}
-                      alt="Vehicle preview"
+                      alt={
+                        vehicleDraft.isManual === false
+                          ? "Truck preview"
+                          : "Forklift preview"
+                      }
                       className="h-full w-full object-cover"
                     />
                   ) : (
@@ -903,7 +933,9 @@ export default function BounciePage({ onPageChange }) {
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 <label className="block">
                   <span className="mb-1 block text-xs font-black uppercase tracking-[0.12em] text-slate-500">
-                    Nickname
+                    {vehicleDraft.isManual === false
+                      ? "Truck Name"
+                      : "Forklift Name"}
                   </span>
                   <input
                     type="text"
@@ -912,13 +944,15 @@ export default function BounciePage({ onPageChange }) {
                       updateVehicleDraft("nickname", event.target.value)
                     }
                     className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-base font-black text-slate-950 outline-none transition focus:border-[#FC2C38] focus:ring-4 focus:ring-red-100"
-                    placeholder="R45"
+                    placeholder="Yard Forklift 1"
                   />
                 </label>
 
                 <label className="block">
                   <span className="mb-1 block text-xs font-black uppercase tracking-[0.12em] text-slate-500">
-                    Map Badge
+                    {vehicleDraft.isManual === false
+                      ? "Map Badge"
+                      : "Equipment Badge"}
                   </span>
                   <input
                     type="text"
@@ -927,7 +961,7 @@ export default function BounciePage({ onPageChange }) {
                       updateVehicleDraft("badge", event.target.value)
                     }
                     className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-base font-black text-slate-950 outline-none transition focus:border-[#FC2C38] focus:ring-4 focus:ring-red-100"
-                    placeholder="R45"
+                    placeholder="FL1"
                     maxLength={8}
                   />
                 </label>
@@ -980,7 +1014,7 @@ export default function BounciePage({ onPageChange }) {
 
                 <label className="block">
                   <span className="mb-1 block text-xs font-black uppercase tracking-[0.12em] text-slate-500">
-                    VIN
+                    Serial / VIN
                   </span>
                   <input
                     type="text"
@@ -989,7 +1023,7 @@ export default function BounciePage({ onPageChange }) {
                       updateVehicleDraft("vin", event.target.value)
                     }
                     className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3 text-base font-black text-slate-950 outline-none transition focus:border-[#FC2C38] focus:ring-4 focus:ring-red-100"
-                    placeholder="Last 6 or full VIN"
+                    placeholder="Forklift serial number"
                   />
                 </label>
 
@@ -1172,15 +1206,19 @@ export default function BounciePage({ onPageChange }) {
                 className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-slate-950 px-5 text-sm font-black text-white shadow-sm transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-300"
               >
                 <Save className="h-4 w-4" aria-hidden="true" />
-                {savingVehicleId ? "Uploading & Saving…" : "Save Vehicle"}
+                {savingVehicleId
+                  ? "Uploading & Saving…"
+                  : vehicleDraft.isManual === false
+                    ? "Save Truck"
+                    : "Save Forklift"}
               </button>
             </div>
           </form>
         ) : null}
 
         <div className="mt-5 grid gap-4 xl:grid-cols-2">
-          {vehicleSettings.length > 0 ? (
-            vehicleSettings.map((vehicleSetting) => {
+          {forkliftSettings.length > 0 ? (
+            forkliftSettings.map((vehicleSetting) => {
               const vehicleTitle = getManualVehicleTitle(vehicleSetting);
               const yearMakeModel =
                 getManualVehicleYearMakeModel(vehicleSetting);
@@ -1277,7 +1315,7 @@ export default function BounciePage({ onPageChange }) {
                         <div className="rounded-2xl bg-slate-50 px-3 py-3">
                           <p className="flex items-center gap-2 text-xs font-black uppercase tracking-[0.14em] text-slate-400">
                             <Hash className="h-3.5 w-3.5" aria-hidden="true" />
-                            VIN
+                            Serial / VIN
                           </p>
                           <p className="mt-1 break-words text-sm font-black text-slate-800">
                             {vehicleSetting.vin || "Not entered"}
@@ -1355,10 +1393,11 @@ export default function BounciePage({ onPageChange }) {
                 strokeWidth={2.2}
               />
               <p className="mt-3 text-base font-black text-slate-900">
-                No manual vehicles yet
+                No forklifts added yet
               </p>
               <p className="mt-1 text-sm font-semibold text-slate-500">
-                Add your trucks here now, then connect Bouncie later if needed.
+                Add a forklift to track its serial number, photo, and service
+                history.
               </p>
             </div>
           )}
