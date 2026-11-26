@@ -9535,7 +9535,10 @@ export default function App() {
 
       case "dispatch-trucks":
         return canReadDispatch ? (
-          <DispatchTrucksPage onPageChange={navigateToPage} />
+          <DispatchTrucksPage
+            deliveries={deliveries}
+            onPageChange={navigateToPage}
+          />
         ) : null;
 
       case "today":

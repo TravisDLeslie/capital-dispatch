@@ -1,0 +1,298 @@
+import { useEffect, useMemo, useState } from "react";
+import {
+  getFirstVehicleValue,
+  getVehicleCoordinates,
+  getVehicleDefaultAppTitle,
+  getVehicleKey,
+  getVehicleName,
+  getVehicleYearMakeModel,
+} from "../utils/bouncieVehicleFormatters";
+import { subscribeToBouncieVehicleSettings } from "../utils/bouncieVehicleStorage";
+import {
+  buildTruckYardActivityMessage,
+  findAssignedDeliveryForTruck,
+  findLatestYardDeparture,
+  getLocalDayWindow,
+  isInsideCapitalLumberYard,
+  normalizeTruckIdentifier,
+} from "../utils/truckYardActivity";
+
+const DEFAULT_REFRESH_INTERVAL_MS = 60000;
+
+async function readApiJson(response, routeName) {
+  const contentType = response.headers.get("content-type") || "";
+
+  if (contentType.includes("application/json")) return response.json();
+
+  const responseText = await response.text();
+  throw new Error(
+    `${routeName} returned ${response.status} instead of JSON. ${responseText.slice(0, 120)}`,
+  );
+}
+
+function normalizeVehicleIdentifier(value) {
+  return String(value || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+}
+
+function findVehicleSetting(vehicle, vehicleId, vehicleSettings) {
+  const vehicleVin = normalizeVehicleIdentifier(
+    getFirstVehicleValue(vehicle, ["vin", "vehicle.vin"]),
+  );
+  const vehicleImei = normalizeVehicleIdentifier(
+    getFirstVehicleValue(vehicle, ["imei", "device.imei"]),
+  );
+  const vehicleName = normalizeVehicleIdentifier(getVehicleName(vehicle));
+
+  return (
+    vehicleSettings.find((setting) => setting.id === vehicleId) ||
+    vehicleSettings.find((setting) => {
+      const settingVin = normalizeVehicleIdentifier(setting.vin);
+      const settingImei = normalizeVehicleIdentifier(setting.imei);
+      const settingName = normalizeVehicleIdentifier(
+        setting.bouncieName || setting.nickname || setting.title,
+      );
+
+      return (
+        (vehicleVin && settingVin === vehicleVin) ||
+        (vehicleImei && settingImei === vehicleImei) ||
+        (vehicleName && settingName === vehicleName)
+      );
+    }) ||
+    null
+  );
+}
+
+function normalizeCoordinates(vehicle) {
+  const coordinates = getVehicleCoordinates(vehicle);
+  const latitude = Number(coordinates?.latitude);
+  const longitude = Number(coordinates?.longitude);
+
+  if (
+    !Number.isFinite(latitude) ||
+    !Number.isFinite(longitude) ||
+    Math.abs(latitude) > 90 ||
+    Math.abs(longitude) > 180
+  ) {
+    return null;
+  }
+
+  return { latitude, longitude };
+}
+
+function getVehicleImei(vehicle) {
+  return getFirstVehicleValue(vehicle, ["imei", "device.imei", "stats.imei"]);
+}
+
+export default function useTruckYardActivity({
+  deliveries = [],
+  providedVehicleSettings,
+  providedVehicles,
+  refreshIntervalMs = DEFAULT_REFRESH_INTERVAL_MS,
+} = {}) {
+  const [internalVehicles, setInternalVehicles] = useState([]);
+  const [internalVehicleSettings, setInternalVehicleSettings] = useState([]);
+  const [departuresByVehicleId, setDeparturesByVehicleId] = useState({});
+  const [refreshTick, setRefreshTick] = useState(0);
+  const [isLoading, setIsLoading] = useState(providedVehicles == null);
+  const [error, setError] = useState("");
+
+  const vehicles = providedVehicles ?? internalVehicles;
+  const vehicleSettings = providedVehicleSettings ?? internalVehicleSettings;
+
+  useEffect(() => {
+    if (providedVehicleSettings != null) return undefined;
+
+    return subscribeToBouncieVehicleSettings(
+      setInternalVehicleSettings,
+      (settingsError) => {
+        console.error("Unable to sync Bouncie vehicle settings:", settingsError);
+      },
+    );
+  }, [providedVehicleSettings]);
+
+  useEffect(() => {
+    if (providedVehicles != null) return undefined;
+
+    let isMounted = true;
+
+    async function loadVehicles() {
+      try {
+        const [statusResponse, vehiclesResponse] = await Promise.all([
+          fetch("/api/bouncie/status"),
+          fetch("/api/bouncie/vehicles"),
+        ]);
+        const statusData = await readApiJson(
+          statusResponse,
+          "Bouncie status route",
+        );
+        const vehiclesData = await readApiJson(
+          vehiclesResponse,
+          "Bouncie vehicles route",
+        );
+
+        if (!statusResponse.ok || !statusData.connected) {
+          throw new Error(statusData.error || "Bouncie is not connected.");
+        }
+        if (!vehiclesResponse.ok) {
+          throw new Error(vehiclesData.error || "Unable to load truck locations.");
+        }
+
+        if (isMounted) {
+          setInternalVehicles(
+            Array.isArray(vehiclesData.vehicles) ? vehiclesData.vehicles : [],
+          );
+          setError("");
+        }
+      } catch (loadError) {
+        console.error("Unable to load truck yard activity:", loadError);
+        if (isMounted) setError(loadError.message || "Unable to load truck activity.");
+      } finally {
+        if (isMounted) setIsLoading(false);
+      }
+    }
+
+    loadVehicles();
+    const refreshTimer = window.setInterval(loadVehicles, refreshIntervalMs);
+
+    return () => {
+      isMounted = false;
+      window.clearInterval(refreshTimer);
+    };
+  }, [providedVehicles, refreshIntervalMs]);
+
+  useEffect(() => {
+    const refreshTimer = window.setInterval(
+      () => setRefreshTick((currentTick) => currentTick + 1),
+      refreshIntervalMs,
+    );
+
+    return () => window.clearInterval(refreshTimer);
+  }, [refreshIntervalMs]);
+
+  const vehicleSignature = useMemo(
+    () =>
+      vehicles
+        .map((vehicle, index) => `${getVehicleKey(vehicle, index)}:${getVehicleImei(vehicle)}`)
+        .join("|"),
+    [vehicles],
+  );
+
+  useEffect(() => {
+    if (vehicles.length === 0) {
+      setDeparturesByVehicleId({});
+      return undefined;
+    }
+
+    const abortController = new AbortController();
+    const dayWindow = getLocalDayWindow();
+
+    async function loadDepartures() {
+      const departureEntries = await Promise.all(
+        vehicles.map(async (vehicle, index) => {
+          const vehicleId = getVehicleKey(vehicle, index);
+          const imei = getVehicleImei(vehicle);
+
+          if (!imei) return [vehicleId, null];
+
+          try {
+            const searchParams = new URLSearchParams({
+              imei,
+              "starts-after": dayWindow.startsAfter,
+              "ends-before": dayWindow.endsBefore,
+            });
+            const response = await fetch(
+              `/api/bouncie/trips?${searchParams.toString()}`,
+              { signal: abortController.signal },
+            );
+            const data = await readApiJson(response, "Bouncie trips route");
+
+            if (!response.ok) return [vehicleId, null];
+
+            return [
+              vehicleId,
+              findLatestYardDeparture(
+                Array.isArray(data.trips) ? data.trips : [],
+              ),
+            ];
+          } catch (loadError) {
+            if (loadError.name !== "AbortError") {
+              console.error("Unable to load a truck's yard departure:", loadError);
+            }
+            return [vehicleId, null];
+          }
+        }),
+      );
+
+      if (!abortController.signal.aborted) {
+        setDeparturesByVehicleId(Object.fromEntries(departureEntries));
+      }
+    }
+
+    loadDepartures();
+
+    return () => abortController.abort();
+  }, [refreshTick, vehicleSignature, vehicles]);
+
+  const activities = useMemo(
+    () =>
+      vehicles.map((vehicle, index) => {
+        const id = getVehicleKey(vehicle, index);
+        const setting = findVehicleSetting(vehicle, id, vehicleSettings);
+        const bouncieName = getVehicleName(vehicle);
+        const title =
+          setting?.nickname ||
+          bouncieName ||
+          setting?.title ||
+          getVehicleDefaultAppTitle(vehicle) ||
+          "Bouncie Vehicle";
+        const alias = setting?.title || getVehicleDefaultAppTitle(vehicle) || "";
+        const coordinates = normalizeCoordinates(vehicle);
+        const identifiers = [
+          id,
+          title,
+          alias,
+          setting?.id,
+          setting?.badge,
+          setting?.bouncieName,
+          setting?.nickname,
+          setting?.title,
+          getVehicleYearMakeModel(vehicle),
+          getFirstVehicleValue(vehicle, ["vin", "vehicle.vin"]),
+        ]
+          .map(normalizeTruckIdentifier)
+          .filter(Boolean);
+        const departure = departuresByVehicleId[id] || null;
+        const activity = {
+          alias: alias !== title ? alias : "",
+          assignedDelivery: findAssignedDeliveryForTruck(
+            deliveries,
+            identifiers,
+          ),
+          atYard: coordinates ? isInsideCapitalLumberYard(coordinates) : null,
+          coordinates,
+          departedAt: departure?.startTime || "",
+          id,
+          photoDataUrl: String(setting?.photoDataUrl || "").trim(),
+          title,
+          vehicle,
+        };
+
+        return {
+          ...activity,
+          message: buildTruckYardActivityMessage(activity),
+        };
+      }),
+    [deliveries, departuresByVehicleId, vehicleSettings, vehicles],
+  );
+
+  return {
+    activities,
+    awayCount: activities.filter((activity) => activity.atYard === false).length,
+    error,
+    isLoading,
+    yardCount: activities.filter((activity) => activity.atYard === true).length,
+  };
+}

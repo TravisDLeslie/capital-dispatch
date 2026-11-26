@@ -4,6 +4,7 @@ import {
   CalendarDays,
   Clock3,
   ExternalLink,
+  LogOut,
   LocateFixed,
   MapPin,
   Minus,
@@ -13,9 +14,11 @@ import {
   Route,
   Timer,
   Truck,
+  Warehouse,
 } from "lucide-react";
 import Breadcrumbs from "../components/Breadcrumbs";
 import PageContainer from "../components/PageContainer";
+import useTruckYardActivity from "../hooks/useTruckYardActivity";
 import {
   getFirstVehicleValue,
   getUniqueVehicleBadgeTexts,
@@ -28,6 +31,11 @@ import {
   getVehicleYearMakeModel,
 } from "../utils/bouncieVehicleFormatters";
 import { subscribeToBouncieVehicleSettings } from "../utils/bouncieVehicleStorage";
+import {
+  CAPITAL_LUMBER_YARD,
+  formatYardDepartureTime,
+  getDeliveryActivityDetails,
+} from "../utils/truckYardActivity";
 
 const MAP_WIDTH = 1100;
 const MAP_HEIGHT = 640;
@@ -535,7 +543,13 @@ function DailyTruckHistoryPanel({
   );
 }
 
-export default function DispatchTrucksPage({ onPageChange }) {
+/**
+ * @param {{
+ *   deliveries?: Array<Record<string, any>>;
+ *   onPageChange?: (pageId: string) => void;
+ * }} props
+ */
+export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
   const mapFrameRef = useRef(null);
   const mapPanRef = useRef(null);
   const didFitInitialVehiclesRef = useRef(false);
@@ -553,6 +567,22 @@ export default function DispatchTrucksPage({ onPageChange }) {
   const [selectedTripId, setSelectedTripId] = useState("");
   const [isHistoryLoading, setIsHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState("");
+  const {
+    activities: yardActivities,
+    awayCount: trucksAwayFromYard,
+    yardCount: trucksAtYard,
+  } = useTruckYardActivity({
+    deliveries,
+    providedVehicleSettings: vehicleSettings,
+    providedVehicles: vehicles,
+  });
+  const yardActivityByVehicleId = useMemo(
+    () =>
+      new Map(
+        yardActivities.map((yardActivity) => [yardActivity.id, yardActivity]),
+      ),
+    [yardActivities],
+  );
 
   const vehicleDisplayDetails = useMemo(
     () =>
@@ -626,6 +656,9 @@ export default function DispatchTrucksPage({ onPageChange }) {
             title: vehicleTitles[index],
             vehicle,
             yearMakeModel: displayDetail.yearMakeModel,
+            yardActivity: yardActivityByVehicleId.get(
+              getVehicleKey(vehicle, index),
+            ),
           };
         })
         .sort((firstTruck, secondTruck) => {
@@ -635,7 +668,13 @@ export default function DispatchTrucksPage({ onPageChange }) {
 
           return firstTruck.title.localeCompare(secondTruck.title);
         }),
-    [vehicleBadges, vehicleDisplayDetails, vehicleTitles, vehicles],
+    [
+      vehicleBadges,
+      vehicleDisplayDetails,
+      vehicleTitles,
+      vehicles,
+      yardActivityByVehicleId,
+    ],
   );
 
   const trucksWithLocations = useMemo(
@@ -1008,7 +1047,7 @@ export default function DispatchTrucksPage({ onPageChange }) {
         </div>
       ) : null}
 
-      <div className="mb-5 grid gap-3 sm:grid-cols-3">
+      <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
           <div className="flex items-center gap-3">
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
@@ -1042,7 +1081,119 @@ export default function DispatchTrucksPage({ onPageChange }) {
             </div>
           </div>
         </div>
+        <div className="rounded-2xl border border-violet-200 bg-violet-50 px-4 py-3 shadow-sm">
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-600 text-white">
+              <LogOut className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div>
+              <p className="text-[10px] font-black uppercase tracking-[0.14em] text-violet-700">Away from yard</p>
+              <p className="text-2xl font-black text-violet-950">{trucksAwayFromYard}</p>
+            </div>
+          </div>
+        </div>
       </div>
+
+      <section className="mb-5 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex flex-col gap-3 border-b border-slate-200 bg-slate-50/80 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-slate-950 text-white">
+              <Warehouse className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div>
+              <p className="text-xs font-black uppercase tracking-[0.15em] text-[#FC2C38]">
+                Today from Capital Lumber
+              </p>
+              <h2 className="mt-0.5 text-xl font-black text-slate-950">
+                Yard departures
+              </h2>
+              <p className="mt-0.5 text-xs font-semibold text-slate-500">
+                {CAPITAL_LUMBER_YARD.address}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="rounded-full bg-emerald-100 px-3 py-1 text-[10px] font-black uppercase tracking-[0.08em] text-emerald-800">
+              {trucksAtYard} at yard
+            </span>
+            <span className="rounded-full bg-blue-100 px-3 py-1 text-[10px] font-black uppercase tracking-[0.08em] text-blue-800">
+              {trucksAwayFromYard} away
+            </span>
+          </div>
+        </div>
+
+        {yardActivities.length > 0 ? (
+          <div className="grid gap-3 p-3 md:grid-cols-2 2xl:grid-cols-4">
+            {yardActivities.map((activity) => {
+              const atYard = activity.atYard === true;
+              const deliveryDetails = getDeliveryActivityDetails(
+                activity.assignedDelivery,
+              );
+              const departureTime = formatYardDepartureTime(activity.departedAt);
+
+              return (
+                <button
+                  key={activity.id}
+                  type="button"
+                  onClick={() => {
+                    const truckRow = truckRows.find(
+                      (row) => row.id === activity.id,
+                    );
+                    if (truckRow) selectTruck(truckRow);
+                  }}
+                  className={`rounded-2xl border p-3 text-left transition hover:-translate-y-0.5 hover:shadow-md ${
+                    atYard
+                      ? "border-emerald-200 bg-emerald-50/70 hover:border-emerald-300"
+                      : "border-blue-200 bg-blue-50/70 hover:border-blue-300"
+                  }`}
+                >
+                  <span className="flex items-center gap-3">
+                    <span className={`flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl text-white ${atYard ? "bg-emerald-600" : "bg-blue-600"}`}>
+                      {activity.photoDataUrl ? (
+                        <img
+                          src={activity.photoDataUrl}
+                          alt=""
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <Truck className="h-5 w-5" aria-hidden="true" />
+                      )}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="truncate text-sm font-black text-slate-950">
+                          {activity.title}
+                        </span>
+                        <span className={`shrink-0 text-[9px] font-black uppercase tracking-[0.08em] ${atYard ? "text-emerald-800" : "text-blue-800"}`}>
+                          {atYard ? "At yard" : "Away"}
+                        </span>
+                      </span>
+                      {departureTime ? (
+                        <span className="mt-1 flex items-center gap-1 text-[10px] font-black uppercase tracking-[0.06em] text-slate-500">
+                          <Clock3 className="h-3 w-3" aria-hidden="true" />
+                          Left {departureTime}
+                        </span>
+                      ) : null}
+                    </span>
+                  </span>
+                  <span className="mt-3 block text-xs font-bold leading-5 text-slate-700">
+                    {activity.message}
+                  </span>
+                  {deliveryDetails?.orderNumber && !atYard ? (
+                    <span className="mt-2 inline-flex rounded-full bg-white px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.06em] text-blue-800 shadow-sm">
+                      Assigned delivery #{deliveryDetails.orderNumber}
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="px-4 py-6 text-sm font-bold text-slate-500">
+            Waiting for connected trucks to report their location.
+          </div>
+        )}
+      </section>
 
       <div className="grid items-start gap-5 xl:grid-cols-[28rem_minmax(0,1fr)]">
         <aside className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
@@ -1064,6 +1215,8 @@ export default function DispatchTrucksPage({ onPageChange }) {
             ) : (
               truckRows.map((truckRow) => {
                 const isSelected = selectedVehicleId === truckRow.id;
+                const yardActivity = truckRow.yardActivity;
+                const isAtYard = yardActivity?.atYard === true;
 
                 return (
                   <div key={truckRow.id}>
@@ -1100,8 +1253,8 @@ export default function DispatchTrucksPage({ onPageChange }) {
                         <span className="min-w-0 flex-1">
                           <span className="flex items-center justify-between gap-2">
                             <span className="truncate text-sm font-black text-slate-950">{truckRow.title}</span>
-                            <span className={`shrink-0 rounded-full px-2 py-1 text-[9px] font-black uppercase tracking-[0.08em] ${truckRow.isMoving ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-600"}`}>
-                              {truckRow.isMoving ? "Moving" : "Parked"}
+                            <span className={`shrink-0 rounded-full px-2 py-1 text-[9px] font-black uppercase tracking-[0.08em] ${isAtYard ? "bg-emerald-100 text-emerald-800" : "bg-blue-100 text-blue-800"}`}>
+                              {isAtYard ? "At yard" : yardActivity?.atYard === false ? "Away" : truckRow.isMoving ? "Moving" : "Parked"}
                             </span>
                           </span>
                           {truckRow.alias || truckRow.yearMakeModel ? (
@@ -1114,6 +1267,11 @@ export default function DispatchTrucksPage({ onPageChange }) {
                           <span className="mt-1 block truncate text-xs font-semibold text-slate-500">
                             {truckRow.location || "Location not reported"}
                           </span>
+                          {yardActivity ? (
+                            <span className="mt-1.5 block line-clamp-2 text-[10px] font-bold leading-4 text-slate-700">
+                              {yardActivity.message}
+                            </span>
+                          ) : null}
                           <span className="mt-2 flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.08em] text-slate-400">
                             <Clock3 className="h-3.5 w-3.5" aria-hidden="true" />
                             {truckRow.lastUpdated || "Report time unavailable"}

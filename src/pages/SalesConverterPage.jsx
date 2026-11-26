@@ -19,6 +19,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import AddressAutocompleteInput from "../components/AddressAutocompleteInput";
 import Breadcrumbs from "../components/Breadcrumbs";
 import DeliveryDetailsModal from "../components/DeliveryDetailsModal";
+import MainDashboardTruckActivity from "../components/MainDashboardTruckActivity";
 import OrderDetailsModal from "../components/OrderDetailsModal";
 import PageContainer from "../components/PageContainer";
 import ReceivingLocationPhotosModal from "../components/ReceivingLocationPhotosModal";
@@ -2354,6 +2355,11 @@ export default function SalesConverterPage({
           deliveries={searchSources?.deliveries}
           onPageChange={onPageChange}
           onViewOrder={setViewingOrderNumber}
+        />
+
+        <MainDashboardTruckActivity
+          deliveries={searchSources?.deliveries}
+          onPageChange={onPageChange}
         />
 
         <section className="mb-5 overflow-visible rounded-[2rem] border border-blue-200 bg-blue-50/50 p-4 shadow-sm sm:p-5">

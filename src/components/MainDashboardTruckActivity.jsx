@@ -1,0 +1,145 @@
+import { ArrowRight, Clock3, MapPin, Navigation, Truck } from "lucide-react";
+import useTruckYardActivity from "../hooks/useTruckYardActivity";
+import {
+  CAPITAL_LUMBER_YARD,
+  formatYardDepartureTime,
+  getDeliveryActivityDetails,
+} from "../utils/truckYardActivity";
+
+export default function MainDashboardTruckActivity({
+  deliveries = [],
+  onPageChange,
+}) {
+  const { activities, awayCount, error, isLoading, yardCount } =
+    useTruckYardActivity({ deliveries });
+
+  return (
+    <section className="mb-5 overflow-hidden rounded-[2rem] border border-slate-200 bg-white shadow-sm">
+      <div className="flex flex-col gap-3 border-b border-slate-100 bg-slate-50/80 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-slate-950 text-white shadow-sm">
+            <Navigation className="h-5 w-5" aria-hidden="true" strokeWidth={2.7} />
+          </span>
+          <div>
+            <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[#FC2C38]">
+              Live yard activity
+            </p>
+            <h2 className="text-xl font-black tracking-tight text-slate-950">
+              Truck departures
+            </h2>
+            <p className="mt-0.5 text-xs font-semibold text-slate-500">
+              {CAPITAL_LUMBER_YARD.address}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.08em] text-emerald-800">
+            {yardCount} at yard
+          </span>
+          <span className="rounded-full bg-blue-100 px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.08em] text-blue-800">
+            {awayCount} away
+          </span>
+          <button
+            type="button"
+            onClick={() => onPageChange?.("dispatch-trucks")}
+            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-black text-slate-700 transition hover:border-blue-200 hover:text-blue-700"
+          >
+            View trucks
+            <ArrowRight className="h-4 w-4" aria-hidden="true" strokeWidth={2.7} />
+          </button>
+        </div>
+      </div>
+
+      {error && activities.length === 0 ? (
+        <div className="px-5 py-5 text-sm font-bold text-slate-500">
+          Truck activity is temporarily unavailable. Open the Truck Map to refresh the Bouncie connection.
+        </div>
+      ) : isLoading && activities.length === 0 ? (
+        <div className="grid gap-2 p-3 sm:grid-cols-2 xl:grid-cols-4">
+          {[0, 1, 2, 3].map((placeholder) => (
+            <div
+              key={placeholder}
+              className="h-28 animate-pulse rounded-2xl bg-slate-100"
+            />
+          ))}
+        </div>
+      ) : activities.length > 0 ? (
+        <div className="grid gap-2 p-3 sm:grid-cols-2 xl:grid-cols-4">
+          {activities.map((activity) => {
+            const deliveryDetails = getDeliveryActivityDetails(
+              activity.assignedDelivery,
+            );
+            const departureTime = formatYardDepartureTime(activity.departedAt);
+            const atYard = activity.atYard === true;
+
+            return (
+              <button
+                key={activity.id}
+                type="button"
+                onClick={() => onPageChange?.("dispatch-trucks")}
+                className={`min-w-0 rounded-2xl border p-3 text-left transition hover:-translate-y-0.5 hover:shadow-md ${
+                  atYard
+                    ? "border-emerald-200 bg-emerald-50/70 hover:border-emerald-300"
+                    : "border-blue-200 bg-blue-50/70 hover:border-blue-300"
+                }`}
+              >
+                <span className="flex items-start gap-3">
+                  <span className={`flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl text-white ${atYard ? "bg-emerald-600" : "bg-blue-600"}`}>
+                    {activity.photoDataUrl ? (
+                      <img
+                        src={activity.photoDataUrl}
+                        alt=""
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <Truck className="h-5 w-5" aria-hidden="true" />
+                    )}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="truncate text-sm font-black text-slate-950">
+                        {activity.title}
+                      </span>
+                      <span className={`shrink-0 text-[9px] font-black uppercase tracking-[0.08em] ${atYard ? "text-emerald-800" : "text-blue-800"}`}>
+                        {atYard ? "At yard" : "Away"}
+                      </span>
+                    </span>
+                    {departureTime ? (
+                      <span className="mt-1 flex items-center gap-1 text-[10px] font-black uppercase tracking-[0.06em] text-slate-500">
+                        <Clock3 className="h-3 w-3" aria-hidden="true" />
+                        Left {departureTime}
+                      </span>
+                    ) : null}
+                  </span>
+                </span>
+
+                <span className="mt-3 block text-xs font-bold leading-5 text-slate-700">
+                  {deliveryDetails && !atYard ? (
+                    <>
+                      Delivering {deliveryDetails.orderNumber ? `#${deliveryDetails.orderNumber}` : "order"} for {deliveryDetails.customer}
+                    </>
+                  ) : atYard ? (
+                    "Currently at Capital Lumber"
+                  ) : (
+                    "Away from Capital Lumber"
+                  )}
+                </span>
+                {deliveryDetails?.address && !atYard ? (
+                  <span className="mt-1 flex items-start gap-1 text-[10px] font-semibold leading-4 text-slate-500">
+                    <MapPin className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span className="line-clamp-2">{deliveryDetails.address}</span>
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="px-5 py-5 text-sm font-bold text-slate-500">
+          No connected trucks are reporting yet.
+        </div>
+      )}
+    </section>
+  );
+}
