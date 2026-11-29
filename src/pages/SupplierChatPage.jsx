@@ -26,6 +26,7 @@ import { auth } from "../utils/firebase";
 import {
   calculateLumberQuote,
   cancelSupplierInvitation,
+  createInternalSupplierPricingRecord,
   createSupplierConversation,
   createSupplierInvitation,
   deleteSupplierConversation,
@@ -68,14 +69,24 @@ function createEmptyQuoteItem() {
   };
 }
 
-function createEmptyQuote(kind = "quote") {
+function localDateInputValue() {
+  const now = new Date();
+  const localNow = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
+  return localNow.toISOString().slice(0, 10);
+}
+
+function createEmptyQuote(kind = "quote", source = "portal") {
   return {
     kind,
+    source,
     items: [createEmptyQuoteItem()],
     status: kind === "request" ? "requested" : "quoted",
     validUntil: "",
     notes: "",
     revisionOf: "",
+    supplierReference: "",
+    supplierContactName: "",
+    receivedDate: source === "email" ? localDateInputValue() : "",
   };
 }
 
@@ -239,7 +250,13 @@ function QuoteCard({
       <div className="flex items-start justify-between gap-2 sm:gap-3">
         <div className="min-w-0">
           <p className={`text-[10px] font-black uppercase tracking-[0.18em] ${isRequest ? "text-violet-700" : "text-emerald-700"}`}>
-            {isRequest ? "Price request" : quote?.revisionOf ? "Revised supplier quote" : "Supplier quote"}
+            {isRequest
+              ? "Price request"
+              : quote?.source === "email"
+                ? "Emailed supplier quote"
+                : quote?.revisionOf
+                  ? "Revised supplier quote"
+                  : "Supplier quote"}
           </p>
           <h4 className="mt-0.5 text-sm font-black sm:mt-1 sm:text-base">
             {items.length} {items.length === 1 ? "item" : "items"}
@@ -302,6 +319,15 @@ function QuoteCard({
       {!isRequest && items.some((item) => Number(item.pricePerMbf) > 0) ? (
         <p className="mt-2 text-[10px] font-bold text-blue-700 sm:text-xs">
           MBF conversion: {items.map((item) => Number(item.pricePerMbf) > 0 ? money(item.pricePerMbf) : "—").join(" · ")}
+        </p>
+      ) : null}
+      {quote?.source === "email" && (quote.receivedDate || quote.supplierReference || quote.supplierContactName) ? (
+        <p className="mt-2 text-[10px] font-bold text-slate-500 sm:text-xs">
+          {[
+            quote.receivedDate ? `Received ${quote.receivedDate}` : "",
+            quote.supplierReference ? `Ref ${quote.supplierReference}` : "",
+            quote.supplierContactName ? `From ${quote.supplierContactName}` : "",
+          ].filter(Boolean).join(" · ")}
         </p>
       ) : null}
       {quote?.validUntil ? <p className="mt-2 text-[10px] font-bold text-slate-500 sm:text-xs">Valid through {quote.validUntil}</p> : null}
@@ -390,6 +416,12 @@ export default function SupplierChatPage({
   const [showConversation, setShowConversation] = useState(false);
   const [showAssignment, setShowAssignment] = useState(false);
   const [showQuote, setShowQuote] = useState(false);
+  const [showEmailQuoteSupplier, setShowEmailQuoteSupplier] = useState(false);
+  const [emailQuoteVendorId, setEmailQuoteVendorId] = useState("");
+  const [customEmailQuoteVendorName, setCustomEmailQuoteVendorName] = useState("");
+  const [emailQuoteSupplierError, setEmailQuoteSupplierError] = useState("");
+  const [isPreparingEmailQuote, setIsPreparingEmailQuote] = useState(false);
+  const [quoteConversationOverride, setQuoteConversationOverride] = useState(null);
   const [showSavedQuotes, setShowSavedQuotes] = useState(false);
   const [savedQuoteSearch, setSavedQuoteSearch] = useState("");
   const [savingQuoteMessageId, setSavingQuoteMessageId] = useState("");
@@ -422,6 +454,10 @@ export default function SupplierChatPage({
   const selectedConversation = conversations.find(
     (conversation) => conversation.id === selectedConversationId,
   );
+  const quoteConversation =
+    quote.source === "email" && quoteConversationOverride
+      ? quoteConversationOverride
+      : selectedConversation;
   const supplierUsers = useMemo(
     () => userList.filter((user) => user.role === "supplier" && user.status === "approved"),
     [userList],
@@ -792,16 +828,99 @@ export default function SupplierChatPage({
   }
 
   function openPriceRequest() {
+    setQuoteConversationOverride(null);
     setQuote(createEmptyQuote("request"));
     setShowQuote(true);
   }
 
   function openSupplierQuote() {
+    setQuoteConversationOverride(null);
     setQuote(createEmptyQuote("quote"));
     setShowQuote(true);
   }
 
+  function openEmailedSupplierQuote() {
+    if (!selectedConversation) {
+      setEmailQuoteSupplierError("");
+      setShowEmailQuoteSupplier(true);
+      return;
+    }
+    setQuoteConversationOverride(selectedConversation);
+    setQuote(createEmptyQuote("quote", "email"));
+    setShowQuote(true);
+  }
+
+  async function handleChooseEmailQuoteSupplier(event) {
+    event.preventDefault();
+    const selectedVendor = vendorList.find(
+      (vendor) => String(vendor.id || vendor.name) === emailQuoteVendorId,
+    );
+    const customVendorName = customEmailQuoteVendorName.trim();
+    const vendorName = selectedVendor?.name || customVendorName;
+    const customVendorSlug = customVendorName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+    const vendorId = selectedVendor
+      ? String(selectedVendor.id || selectedVendor.name)
+      : customVendorName
+        ? `manual-${customVendorSlug || Date.now()}`
+        : "";
+
+    if (!vendorId || !vendorName) {
+      setEmailQuoteSupplierError(
+        "Choose a supplier, or enter the supplier name if it is no longer listed.",
+      );
+      return;
+    }
+
+    setIsPreparingEmailQuote(true);
+    setEmailQuoteSupplierError("");
+    try {
+      let destination = conversations.find(
+        (conversation) =>
+          String(conversation.vendorId || "") === vendorId ||
+          String(conversation.vendorName || "").trim().toLowerCase() ===
+            vendorName.toLowerCase(),
+      );
+
+      if (!destination) {
+        const created = await createInternalSupplierPricingRecord({
+          vendorId,
+          vendorName,
+          internalUser: currentUser,
+        });
+        destination = {
+          id: created.id,
+          vendorId,
+          vendorName,
+          supplierParticipantUids: [],
+          supplierContactName: "",
+          supplierContactEmail: "",
+          source: "email_intake",
+        };
+      }
+
+      setSelectedConversationId(destination.id);
+      setQuoteConversationOverride(destination);
+      setQuote(createEmptyQuote("quote", "email"));
+      setEmailQuoteVendorId("");
+      setCustomEmailQuoteVendorName("");
+      setShowEmailQuoteSupplier(false);
+      setShowQuote(true);
+    } catch (supplierError) {
+      setEmailQuoteSupplierError(
+        supplierError?.code === "permission-denied"
+          ? "Firebase denied this pricing record. Deploy the updated Supplier Chat rules, then try again."
+          : supplierError?.message || "Unable to prepare that supplier quote.",
+      );
+    } finally {
+      setIsPreparingEmailQuote(false);
+    }
+  }
+
   function openQuoteReply(message, revision = false) {
+    setQuoteConversationOverride(null);
     const sourceItems = normalizedQuoteItems(message.quote);
     setQuote({
       kind: "quote",
@@ -835,7 +954,7 @@ export default function SupplierChatPage({
     const validItems = quote.items.filter(
       (item) => item.productName.trim() || quoteDimensionLabel(item),
     );
-    if (!selectedConversation || validItems.length === 0) return;
+    if (!quoteConversation || validItems.length === 0) return;
     setIsSending(true);
     setError("");
     try {
@@ -852,18 +971,22 @@ export default function SupplierChatPage({
         };
       });
       await sendSupplierMessage({
-        conversationId: selectedConversation.id,
-        vendorId: selectedConversation.vendorId,
+        conversationId: quoteConversation.id,
+        vendorId: quoteConversation.vendorId,
         sender: currentUser,
         text: quote.kind === "request"
           ? `Pricing requested for ${quoteItemLabel(items[0])}`
-          : `Pricing for ${quoteItemLabel(items[0])}`,
+          : quote.source === "email"
+            ? `Emailed supplier pricing entered for ${quoteItemLabel(items[0])}`
+            : `Pricing for ${quoteItemLabel(items[0])}`,
         quote: {
           ...quote,
           items,
         },
       });
+      setSelectedConversationId(quoteConversation.id);
       setQuote(createEmptyQuote());
+      setQuoteConversationOverride(null);
       setShowQuote(false);
     } catch (sendError) {
       setError(sendError.message || "Unable to save that pricing record.");
@@ -1187,6 +1310,16 @@ export default function SupplierChatPage({
         </div>
         {isInternal ? (
           <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setEmailQuoteSupplierError("");
+                setShowEmailQuoteSupplier(true);
+              }}
+              className="inline-flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-black text-amber-900 shadow-sm"
+            >
+              <DollarSign className="h-4 w-4" /> Add emailed quote
+            </button>
             <button type="button" onClick={() => setShowInvite(true)} className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-black text-slate-800 shadow-sm">
               <MailPlus className="h-4 w-4" /> Invite supplier
             </button>
@@ -1316,7 +1449,12 @@ export default function SupplierChatPage({
                   <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-white"><Building2 className="h-5 w-5" /></span>
                   <span className="min-w-0">
                     <span className="block truncate font-black text-slate-950">{conversation.vendorName}</span>
-                    <span className="block truncate text-xs font-semibold text-slate-500">{conversation.supplierContactName}</span>
+                    <span className="block truncate text-xs font-semibold text-slate-500">
+                      {conversation.supplierContactName ||
+                        (conversation.source === "email_intake"
+                          ? "Internal emailed quote record"
+                          : "No supplier contact assigned")}
+                    </span>
                   </span>
                 </div>
                 <p className="mt-3 truncate text-xs font-semibold text-slate-400">{conversation.lastMessage || "Conversation ready"}</p>
@@ -1344,7 +1482,11 @@ export default function SupplierChatPage({
                   </h2>
                   <span className="shrink-0 text-slate-300" aria-hidden="true">·</span>
                   <p className="min-w-0 truncate text-xs font-semibold text-slate-500 sm:text-sm">
-                    {selectedConversation.supplierContactName}<span className="hidden sm:inline"> · Secure pricing conversation</span>
+                    {selectedConversation.supplierContactName ||
+                      (selectedConversation.source === "email_intake"
+                        ? "Internal emailed quote record"
+                        : "No supplier contact assigned")}
+                    <span className="hidden sm:inline"> · Secure pricing record</span>
                   </p>
                 </div>
                 {isInternal ? (
@@ -1437,14 +1579,35 @@ export default function SupplierChatPage({
               <footer className="shrink-0 border-t border-[#D1D1D6] bg-white p-4">
                 <form onSubmit={handleSend} className="flex flex-col gap-2 sm:flex-row">
                   <textarea value={messageText} onChange={(event) => setMessageText(event.target.value)} rows={2} placeholder="Ask about pricing, stock, lead time, or availability..." className="min-h-12 flex-1 resize-none rounded-[18px] border border-[#C7C7CC] bg-white px-4 py-3 text-[15px] outline-none focus:border-[#007AFF] focus:ring-4 focus:ring-blue-100" />
-                  <button
-                    type="button"
-                    onClick={isSupplier ? openSupplierQuote : openPriceRequest}
-                    className={`inline-flex items-center justify-center gap-2 rounded-[18px] px-4 py-3 text-sm font-black ${isSupplier ? "border border-emerald-300 bg-emerald-50 text-emerald-800" : "border border-violet-300 bg-violet-50 text-violet-800"}`}
-                  >
-                    <DollarSign className="h-4 w-4" />
-                    {isSupplier ? "Add pricing" : "Request quote"}
-                  </button>
+                  {isSupplier ? (
+                    <button
+                      type="button"
+                      onClick={openSupplierQuote}
+                      className="inline-flex items-center justify-center gap-2 rounded-[18px] border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-black text-emerald-800"
+                    >
+                      <DollarSign className="h-4 w-4" />
+                      Add pricing
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={openPriceRequest}
+                        className="inline-flex items-center justify-center gap-2 rounded-[18px] border border-violet-300 bg-violet-50 px-4 py-3 text-sm font-black text-violet-800"
+                      >
+                        <DollarSign className="h-4 w-4" />
+                        Request quote
+                      </button>
+                      <button
+                        type="button"
+                        onClick={openEmailedSupplierQuote}
+                        className="inline-flex items-center justify-center gap-2 rounded-[18px] border border-slate-300 bg-white px-4 py-3 text-sm font-black text-slate-800"
+                      >
+                        <MailPlus className="h-4 w-4" />
+                        Add emailed quote
+                      </button>
+                    </>
+                  )}
                   <button type="submit" disabled={isSending || !messageText.trim()} className="inline-flex items-center justify-center gap-2 rounded-[18px] bg-[#007AFF] px-5 py-3 text-sm font-black text-white transition hover:bg-[#006EE6] disabled:bg-[#C7C7CC]"><Send className="h-4 w-4" /> Send</button>
                 </form>
               </footer>
@@ -1658,6 +1821,67 @@ export default function SupplierChatPage({
         </Dialog>
       ) : null}
 
+      {showEmailQuoteSupplier ? (
+        <Dialog
+          title="Choose supplier for emailed quote"
+          onClose={() => {
+            setShowEmailQuoteSupplier(false);
+            setEmailQuoteSupplierError("");
+          }}
+        >
+          <form onSubmit={handleChooseEmailQuoteSupplier} className="mt-5 space-y-4">
+            <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm font-semibold leading-6 text-amber-950">
+              This does not require a supplier login or an existing chat. Choose
+              the vendor record, or type the supplier name when the old record
+              has been removed.
+            </p>
+            <label className="block text-xs font-black uppercase tracking-wide text-slate-500">
+              Supplier / vendor
+              <select
+                value={emailQuoteVendorId}
+                onChange={(event) => setEmailQuoteVendorId(event.target.value)}
+                className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-base font-semibold normal-case tracking-normal text-slate-900"
+              >
+                <option value="">Choose supplier</option>
+                {vendorList.map((vendor) => (
+                  <option key={vendor.id || vendor.name} value={vendor.id || vendor.name}>
+                    {vendor.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="flex items-center gap-3 text-xs font-black uppercase tracking-wide text-slate-400">
+              <span className="h-px flex-1 bg-slate-200" /> or <span className="h-px flex-1 bg-slate-200" />
+            </div>
+            <label className="block text-xs font-black uppercase tracking-wide text-slate-500">
+              Supplier no longer listed
+              <input
+                value={customEmailQuoteVendorName}
+                onChange={(event) => setCustomEmailQuoteVendorName(event.target.value)}
+                placeholder="Type supplier company name"
+                className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 text-base font-semibold normal-case tracking-normal text-slate-900"
+              />
+            </label>
+            {emailQuoteSupplierError ? (
+              <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-700">
+                {emailQuoteSupplierError}
+              </p>
+            ) : null}
+            <button
+              type="submit"
+              disabled={
+                isPreparingEmailQuote ||
+                (!emailQuoteVendorId && !customEmailQuoteVendorName.trim())
+              }
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-5 py-3 font-black text-slate-950 disabled:opacity-50"
+            >
+              <MailPlus className="h-4 w-4" />
+              {isPreparingEmailQuote ? "Preparing…" : "Continue to quote"}
+            </button>
+          </form>
+        </Dialog>
+      ) : null}
+
       {showConversation ? (
         <Dialog title="Start a supplier conversation" onClose={() => setShowConversation(false)}>
           <form onSubmit={handleCreateConversation} className="mt-5 space-y-4">
@@ -1720,16 +1944,83 @@ export default function SupplierChatPage({
 
       {showQuote ? (
         <Dialog
-          title={quote.kind === "request" ? "Request a supplier quote" : quote.revisionOf ? "Revise supplier quote" : "Add supplier pricing"}
-          onClose={() => setShowQuote(false)}
+          title={quote.kind === "request"
+            ? "Request a supplier quote"
+            : quote.source === "email"
+              ? "Add emailed supplier quote"
+              : quote.revisionOf
+                ? "Revise supplier quote"
+                : "Add supplier pricing"}
+          onClose={() => {
+            setShowQuote(false);
+            setQuoteConversationOverride(null);
+          }}
           wide
         >
           <form onSubmit={handleSendQuote} className="mt-4 space-y-4">
             <p className="rounded-2xl bg-slate-50 px-4 py-3 text-sm font-semibold leading-6 text-slate-600">
               {quote.kind === "request"
                 ? "List what you need priced. The supplier can reply with profile, available quantities by length, price basis, stock, and lead time."
-                : "Enter each profile as its own option, including available quantities by length. Capital Lumber will calculate extended and MBF pricing when dimensions are available."}
+                : quote.source === "email"
+                  ? "Copy the supplier's emailed quote here. Add every quoted product as its own item so pricing, quantity, availability, and lead time stay separate."
+                  : "Enter each profile as its own option, including available quantities by length. Capital Lumber will calculate extended and MBF pricing when dimensions are available."}
             </p>
+
+            {quote.source === "email" ? (
+              <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-amber-200 pb-3">
+                  <div>
+                    <p className="text-[10px] font-black uppercase tracking-[0.16em] text-amber-700">
+                      Supplier selected
+                    </p>
+                    <p className="mt-1 text-lg font-black text-slate-950">
+                      {quoteConversation?.vendorName || "Supplier"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowQuote(false);
+                      setQuoteConversationOverride(null);
+                      setEmailQuoteSupplierError("");
+                      setShowEmailQuoteSupplier(true);
+                    }}
+                    className="rounded-xl border border-amber-300 bg-white px-3 py-2 text-xs font-black text-amber-900"
+                  >
+                    Change supplier
+                  </button>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-3">
+                <label className="text-xs font-black uppercase text-amber-900">
+                  Date received
+                  <input
+                    type="date"
+                    value={quote.receivedDate}
+                    onChange={(event) => setQuote({ ...quote, receivedDate: event.target.value })}
+                    className="mt-1.5 h-12 w-full rounded-xl border border-amber-200 bg-white px-3 text-base font-semibold normal-case text-slate-900"
+                  />
+                </label>
+                <label className="text-xs font-black uppercase text-amber-900">
+                  Supplier reference <span className="font-semibold text-amber-700">(optional)</span>
+                  <input
+                    value={quote.supplierReference}
+                    onChange={(event) => setQuote({ ...quote, supplierReference: event.target.value })}
+                    placeholder="Quote # or email subject"
+                    className="mt-1.5 h-12 w-full rounded-xl border border-amber-200 bg-white px-3 text-base font-semibold normal-case text-slate-900"
+                  />
+                </label>
+                <label className="text-xs font-black uppercase text-amber-900">
+                  Contact <span className="font-semibold text-amber-700">(optional)</span>
+                  <input
+                    value={quote.supplierContactName}
+                    onChange={(event) => setQuote({ ...quote, supplierContactName: event.target.value })}
+                    placeholder="Supplier contact name"
+                    className="mt-1.5 h-12 w-full rounded-xl border border-amber-200 bg-white px-3 text-base font-semibold normal-case text-slate-900"
+                  />
+                </label>
+                </div>
+              </div>
+            ) : null}
 
             <div className="space-y-3">
               {quote.items.map((item, index) => {
@@ -1760,21 +2051,21 @@ export default function SupplierChatPage({
                         <label className="min-w-0 text-[10px] font-black uppercase text-slate-500 sm:text-xs">
                           Thick
                           <div className="relative mt-1">
-                            <input required type="number" min="0" step="any" inputMode="decimal" value={item.thickness} onChange={(event) => updateQuoteItem(index, { thickness: event.target.value })} placeholder="2" className="h-12 w-full min-w-0 rounded-xl border border-blue-200 bg-white px-2 pr-6 text-center text-lg font-black text-slate-950 sm:px-4 sm:text-xl" />
+                            <input required={quote.source !== "email"} type="number" min="0" step="any" inputMode="decimal" value={item.thickness} onChange={(event) => updateQuoteItem(index, { thickness: event.target.value })} placeholder="2" className="h-12 w-full min-w-0 rounded-xl border border-blue-200 bg-white px-2 pr-6 text-center text-lg font-black text-slate-950 sm:px-4 sm:text-xl" />
                             <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-sm font-black text-slate-400">\"</span>
                           </div>
                         </label>
                         <label className="min-w-0 text-[10px] font-black uppercase text-slate-500 sm:text-xs">
                           Wide
                           <div className="relative mt-1">
-                            <input required type="number" min="0" step="any" inputMode="decimal" value={item.width} onChange={(event) => updateQuoteItem(index, { width: event.target.value })} placeholder="4" className="h-12 w-full min-w-0 rounded-xl border border-blue-200 bg-white px-2 pr-6 text-center text-lg font-black text-slate-950 sm:px-4 sm:text-xl" />
+                            <input required={quote.source !== "email"} type="number" min="0" step="any" inputMode="decimal" value={item.width} onChange={(event) => updateQuoteItem(index, { width: event.target.value })} placeholder="4" className="h-12 w-full min-w-0 rounded-xl border border-blue-200 bg-white px-2 pr-6 text-center text-lg font-black text-slate-950 sm:px-4 sm:text-xl" />
                             <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-sm font-black text-slate-400">\"</span>
                           </div>
                         </label>
                         <label className="min-w-0 text-[10px] font-black uppercase text-slate-500 sm:text-xs">
                           Long
                           <div className="relative mt-1">
-                            <input required type="number" min="0" step="any" inputMode="decimal" value={item.length} onChange={(event) => updateQuoteItem(index, { length: event.target.value })} placeholder="16" className="h-12 w-full min-w-0 rounded-xl border border-blue-200 bg-white px-2 pr-6 text-center text-lg font-black text-slate-950 sm:px-4 sm:text-xl" />
+                            <input required={quote.source !== "email"} type="number" min="0" step="any" inputMode="decimal" value={item.length} onChange={(event) => updateQuoteItem(index, { length: event.target.value })} placeholder="16" className="h-12 w-full min-w-0 rounded-xl border border-blue-200 bg-white px-2 pr-6 text-center text-lg font-black text-slate-950 sm:px-4 sm:text-xl" />
                             <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-sm font-black text-slate-400">'</span>
                           </div>
                         </label>
@@ -1916,7 +2207,15 @@ export default function SupplierChatPage({
             <textarea value={quote.notes} onChange={(event) => setQuote({ ...quote, notes: event.target.value })} placeholder={quote.kind === "request" ? "Details, grade, delivery location, or timing needed" : "Pricing or availability notes"} className="w-full rounded-xl border border-slate-300 px-4 py-3.5 text-base leading-6" rows={3} />
             <button type="submit" disabled={isSending} className={`inline-flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3 font-black text-white disabled:opacity-50 ${quote.kind === "request" ? "bg-violet-600" : "bg-emerald-600"}`}>
               <Check className="h-4 w-4" />
-              {isSending ? "Sending…" : quote.kind === "request" ? "Send pricing request" : quote.revisionOf ? "Send revised quote" : "Send quote"}
+              {isSending
+                ? "Saving…"
+                : quote.kind === "request"
+                  ? "Send pricing request"
+                  : quote.source === "email"
+                    ? "Save emailed quote"
+                    : quote.revisionOf
+                      ? "Send revised quote"
+                      : "Send quote"}
             </button>
           </form>
         </Dialog>

@@ -264,6 +264,38 @@ export async function createSupplierConversation({
   });
 }
 
+export async function createInternalSupplierPricingRecord({
+  vendorId,
+  vendorName,
+  internalUser,
+}) {
+  const normalizedVendorId = String(vendorId || "").trim();
+  const normalizedVendorName = String(vendorName || "").trim();
+  const internalUserId = String(
+    internalUser?.id || internalUser?.uid || "",
+  ).trim();
+
+  if (!db || !normalizedVendorId || !normalizedVendorName || !internalUserId) {
+    throw new Error("Choose a supplier before adding the emailed quote.");
+  }
+
+  return addDoc(collection(db, CONVERSATIONS_COLLECTION), {
+    vendorId: normalizedVendorId,
+    vendorName: normalizedVendorName,
+    title: `${normalizedVendorName} emailed pricing`,
+    participantUids: [internalUserId],
+    internalParticipantUids: [internalUserId],
+    supplierParticipantUids: [],
+    supplierContactName: "",
+    supplierContactEmail: "",
+    source: "email_intake",
+    active: true,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    createdBy: internalUserId,
+  });
+}
+
 export async function updateSupplierConversationAssignment({
   conversationId,
   supplierUser,
@@ -415,8 +447,16 @@ export async function saveSupplierQuote({
       quote: message.quote,
       quotedAt: message.createdAt || null,
       quotedByUid: message.senderUid || "",
-      quotedByName: message.senderName || conversation.supplierContactName || "Supplier contact",
-      supplierContactName: conversation.supplierContactName || message.senderName || "Supplier contact",
+      quotedByName:
+        message.quote?.supplierContactName ||
+        message.senderName ||
+        conversation.supplierContactName ||
+        "Supplier contact",
+      supplierContactName:
+        message.quote?.supplierContactName ||
+        conversation.supplierContactName ||
+        message.senderName ||
+        "Supplier contact",
       supplierContactEmail: conversation.supplierContactEmail || "",
       savedBy: savedById,
       savedByName: savedBy.displayName || savedBy.email || "Capital Lumber",

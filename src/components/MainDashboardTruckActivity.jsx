@@ -112,6 +112,9 @@ export default function MainDashboardTruckActivity({
             const stateStyles =
               TRUCK_STATE_STYLES[activity.operationalState] ||
               TRUCK_STATE_STYLES.unknown;
+            const quickScanImage =
+              activity.photoDataUrl || activity.mapBadgeIconUrl;
+            const isTruckPhoto = Boolean(activity.photoDataUrl);
 
             return (
               <button
@@ -121,15 +124,19 @@ export default function MainDashboardTruckActivity({
                 className={`min-w-0 rounded-2xl border p-3 text-left transition hover:-translate-y-0.5 hover:shadow-md ${stateStyles.card}`}
               >
                 <span className="flex items-start gap-3">
-                  <span className={`flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl text-white ${stateStyles.icon}`}>
-                    {activity.photoDataUrl ? (
+                  <span className={`flex h-14 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-white text-white shadow-sm ${stateStyles.icon}`}>
+                    {quickScanImage ? (
                       <img
-                        src={activity.photoDataUrl}
-                        alt=""
-                        className="h-full w-full object-cover"
+                        src={quickScanImage}
+                        alt={`${activity.title} truck`}
+                          className={`h-full w-full ${
+                            isTruckPhoto
+                              ? "scale-110 object-cover"
+                              : "scale-125 bg-white object-contain"
+                          }`}
                       />
                     ) : (
-                      <Truck className="h-5 w-5" aria-hidden="true" />
+                      <Truck className="h-7 w-7" aria-hidden="true" />
                     )}
                   </span>
                   <span className="min-w-0 flex-1">

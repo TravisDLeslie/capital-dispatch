@@ -498,7 +498,10 @@ service cloud.firestore {
         request.resource.data.supplierParticipantUids is list &&
         request.resource.data.internalParticipantUids is list &&
         request.resource.data.internalParticipantUids.hasAny([request.auth.uid]) &&
-        request.resource.data.supplierParticipantUids.size() > 0 &&
+        (
+          request.resource.data.supplierParticipantUids.size() > 0 ||
+          request.resource.data.source == "email_intake"
+        ) &&
         request.resource.data.internalParticipantUids.size() > 0;
       allow update: if (
           canUseSupplierChatInternal() &&

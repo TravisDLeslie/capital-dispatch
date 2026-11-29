@@ -209,7 +209,7 @@ function getVisibleMapTiles(center, zoom) {
   return tiles;
 }
 
-function getMapFocus(points) {
+function getMapFocus(points, { zoomBias = 0, maxZoom = 16 } = {}) {
   if (!points.length) {
     return { center: DEFAULT_MAP_CENTER, zoom: 10 };
   }
@@ -230,7 +230,11 @@ function getMapFocus(points) {
     },
     zoom: Math.max(
       8,
-      Math.min(16, Math.floor(Math.min(requiredZoomForWidth, requiredZoomForHeight))),
+      Math.min(
+        maxZoom,
+        Math.floor(Math.min(requiredZoomForWidth, requiredZoomForHeight)) +
+          zoomBias,
+      ),
     ),
   };
 }
@@ -660,6 +664,13 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
   const [selectedTripId, setSelectedTripId] = useState("");
   const [isHistoryLoading, setIsHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState("");
+  const [fleetDailyMileage, setFleetDailyMileage] = useState({
+    distance: 0,
+    loadedTruckCount: 0,
+    tripCount: 0,
+  });
+  const [isFleetMileageLoading, setIsFleetMileageLoading] = useState(false);
+  const [fleetMileageError, setFleetMileageError] = useState("");
   const [liveStatusTestStepIndex, setLiveStatusTestStepIndex] = useState(null);
   const [isLiveStatusTestRunning, setIsLiveStatusTestRunning] = useState(false);
   const {
@@ -790,6 +801,18 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
     () => truckRows.filter((truckRow) => truckRow.coordinates),
     [truckRows],
   );
+  const fleetHistoryTrucks = useMemo(() => {
+    const usedImeis = new Set();
+
+    return truckRows.flatMap((truckRow) => {
+      const imei = String(getVehicleImei(truckRow.vehicle) || "").trim();
+
+      if (!imei || usedImeis.has(imei)) return [];
+
+      usedImeis.add(imei);
+      return [{ id: truckRow.id, imei, title: truckRow.title }];
+    });
+  }, [truckRows]);
   const selectedTruck = truckRows.find(
     (truckRow) => truckRow.id === selectedVehicleId,
   );
@@ -972,10 +995,121 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
     didFitInitialVehiclesRef.current = true;
     const focus = getMapFocus(
       trucksWithLocations.map((truckRow) => truckRow.coordinates),
+      { zoomBias: 1, maxZoom: 17 },
     );
     setMapCenter(focus.center);
     setMapZoom(focus.zoom);
   }, [trucksWithLocations]);
+
+  useEffect(() => {
+    const historyWindow = getDailyHistoryWindow(historyDate);
+
+    if (!historyWindow || fleetHistoryTrucks.length === 0) {
+      setFleetDailyMileage({
+        distance: 0,
+        loadedTruckCount: 0,
+        tripCount: 0,
+      });
+      setFleetMileageError(
+        historyWindow ? "" : "Choose a valid mileage date.",
+      );
+      setIsFleetMileageLoading(false);
+      return undefined;
+    }
+
+    const abortController = new AbortController();
+
+    async function loadFleetDailyMileage() {
+      setIsFleetMileageLoading(true);
+      setFleetMileageError("");
+
+      try {
+        const mileageResults = await Promise.allSettled(
+          fleetHistoryTrucks.map(async (truck) => {
+            const searchParams = new URLSearchParams({
+              imei: truck.imei,
+              "starts-after": historyWindow.startsAfter,
+              "ends-before": historyWindow.endsBefore,
+            });
+            const historyResponse = await fetch(
+              `/api/bouncie/trips?${searchParams.toString()}`,
+              { signal: abortController.signal },
+            );
+            const historyData = await readApiJson(
+              historyResponse,
+              "Bouncie trips route",
+            );
+
+            if (!historyResponse.ok) {
+              throw new Error(
+                getApiErrorMessage(
+                  historyData.error,
+                  `Unable to load mileage for ${truck.title}.`,
+                ),
+              );
+            }
+
+            const trips = Array.isArray(historyData.trips)
+              ? historyData.trips
+              : [];
+
+            return {
+              distance: trips.reduce(
+                (totalDistance, trip) =>
+                  totalDistance + (Number(trip.distance) || 0),
+                0,
+              ),
+              tripCount: trips.length,
+            };
+          }),
+        );
+
+        if (abortController.signal.aborted) return;
+
+        const loadedMileage = mileageResults
+          .filter((result) => result.status === "fulfilled")
+          .map((result) => result.value);
+
+        setFleetDailyMileage({
+          distance: loadedMileage.reduce(
+            (totalDistance, mileage) => totalDistance + mileage.distance,
+            0,
+          ),
+          loadedTruckCount: loadedMileage.length,
+          tripCount: loadedMileage.reduce(
+            (totalTrips, mileage) => totalTrips + mileage.tripCount,
+            0,
+          ),
+        });
+
+        if (loadedMileage.length < fleetHistoryTrucks.length) {
+          setFleetMileageError(
+            `Mileage loaded for ${loadedMileage.length} of ${fleetHistoryTrucks.length} trucks.`,
+          );
+        }
+      } catch (loadError) {
+        if (loadError.name === "AbortError") return;
+
+        console.error("Unable to load fleet daily mileage:", loadError);
+        setFleetDailyMileage({
+          distance: 0,
+          loadedTruckCount: 0,
+          tripCount: 0,
+        });
+        setFleetMileageError(
+          loadError.message || "Unable to load fleet mileage.",
+        );
+      } finally {
+        if (!abortController.signal.aborted) {
+          setIsFleetMileageLoading(false);
+        }
+      }
+    }
+
+    loadFleetDailyMileage();
+
+    return () => abortController.abort();
+  }, [fleetHistoryTrucks, historyDate]);
 
   useEffect(() => {
     setSelectedTripId("");
@@ -1063,6 +1197,7 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
   function fitAllTrucks() {
     const focus = getMapFocus(
       trucksWithLocations.map((truckRow) => truckRow.coordinates),
+      { zoomBias: 1, maxZoom: 17 },
     );
     setMapCenter(focus.center);
     setMapZoom(focus.zoom);
@@ -1335,6 +1470,59 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
         </section>
       ) : null}
 
+      <section className="mb-5 rounded-3xl border border-blue-200 bg-gradient-to-r from-blue-50 via-white to-slate-50 px-4 py-4 shadow-sm sm:px-5">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-center gap-4">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-600 text-white shadow-sm">
+              <Route className="h-6 w-6" aria-hidden="true" />
+            </span>
+            <div>
+              <p className="text-[10px] font-black uppercase tracking-[0.16em] text-blue-700">
+                All trucks combined
+              </p>
+              <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <h2 className="text-2xl font-black text-slate-950">
+                  {isFleetMileageLoading
+                    ? "Calculating mileage…"
+                    : `${fleetDailyMileage.distance.toFixed(1)} miles`}
+                </h2>
+                {!isFleetMileageLoading ? (
+                  <span className="text-sm font-bold text-slate-500">
+                    {fleetDailyMileage.tripCount}{" "}
+                    {fleetDailyMileage.tripCount === 1 ? "trip" : "trips"}
+                  </span>
+                ) : null}
+              </div>
+              <p className="mt-1 text-xs font-semibold text-slate-500">
+                {fleetDailyMileage.loadedTruckCount} of{" "}
+                {fleetHistoryTrucks.length} connected trucks checked
+              </p>
+              {fleetMileageError ? (
+                <p className="mt-1 text-xs font-bold text-amber-700">
+                  {fleetMileageError}
+                </p>
+              ) : null}
+            </div>
+          </div>
+
+          <label className="flex w-full flex-col gap-1.5 lg:w-auto">
+            <span className="text-[10px] font-black uppercase tracking-[0.14em] text-slate-500">
+              Mileage date
+            </span>
+            <span className="flex items-center gap-2 rounded-2xl border border-blue-200 bg-white px-3 py-2 shadow-sm">
+              <CalendarDays className="h-4 w-4 text-blue-600" aria-hidden="true" />
+              <input
+                type="date"
+                value={historyDate}
+                max={getTodayDateInputValue()}
+                onChange={(event) => setHistoryDate(event.target.value)}
+                className="min-w-0 bg-transparent text-sm font-black text-slate-950 outline-none"
+              />
+            </span>
+          </label>
+        </div>
+      </section>
+
       <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
           <div className="flex items-center gap-3">
@@ -1424,6 +1612,9 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
                 activity.assignedDelivery,
               );
               const departureTime = formatYardDepartureTime(activity.departedAt);
+              const quickScanImage =
+                activity.photoDataUrl || activity.mapBadgeIconUrl;
+              const isTruckPhoto = Boolean(activity.photoDataUrl);
 
               return (
                 <button
@@ -1438,15 +1629,19 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
                   className={`rounded-2xl border p-3 text-left transition hover:-translate-y-0.5 hover:shadow-md ${stateStyles.card}`}
                 >
                   <span className="flex items-center gap-3">
-                    <span className={`flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl text-white ${stateStyles.icon}`}>
-                      {activity.photoDataUrl ? (
+                    <span className={`flex h-14 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-white text-white shadow-sm ${stateStyles.icon}`}>
+                      {quickScanImage ? (
                         <img
-                          src={activity.photoDataUrl}
-                          alt=""
-                          className="h-full w-full object-cover"
+                          src={quickScanImage}
+                          alt={`${activity.title} truck`}
+                            className={`h-full w-full ${
+                              isTruckPhoto
+                                ? "scale-110 object-cover"
+                                : "scale-125 bg-white object-contain"
+                            }`}
                         />
                       ) : (
-                        <Truck className="h-5 w-5" aria-hidden="true" />
+                        <Truck className="h-7 w-7" aria-hidden="true" />
                       )}
                     </span>
                     <span className="min-w-0 flex-1">
@@ -1889,7 +2084,7 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
                       <img
                         src={truckRow.mapBadgeIconUrl}
                         alt={`${truckRow.title} map badge`}
-                        className="h-full w-full bg-white object-contain p-1"
+                        className="h-full w-full scale-125 bg-white object-contain"
                       />
                     ) : truckRow.vehicleModelUrl ? (
                       <model-viewer

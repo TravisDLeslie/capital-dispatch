@@ -1509,6 +1509,12 @@ export default function BounciePage({ onPageChange }) {
               const vehicleDetail = getVehicleDetail(vehicle);
               const isEditingVehicle = editingVehicleId === vehicleId;
               const isSavingVehicle = savingVehicleId === vehicleId;
+              const savedVehicleImage =
+                savedSetting?.photoDataUrl ||
+                savedSetting?.mapBadgeIconUrl ||
+                savedSetting?.mapBadgeIconDataUrl ||
+                "";
+              const isSavedTruckPhoto = Boolean(savedSetting?.photoDataUrl);
 
               return (
                 <div
@@ -1516,8 +1522,27 @@ export default function BounciePage({ onPageChange }) {
                   className="rounded-[22px] border border-slate-200 bg-white p-4 shadow-sm"
                 >
                   <div className="flex items-start gap-4">
-                    <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#FFF0F2] text-lg font-black text-[#FC2C38]">
-                      {vehicleBadges[index]}
+                    <span className="relative flex h-20 w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-red-100 bg-[#FFF0F2] text-lg font-black text-[#FC2C38] shadow-sm">
+                      {savedVehicleImage ? (
+                        <img
+                          src={savedVehicleImage}
+                          alt={`${vehicleName} saved truck`}
+                          className={`h-full w-full ${
+                            isSavedTruckPhoto
+                              ? "object-cover"
+                              : "bg-white object-contain"
+                          }`}
+                        />
+                      ) : (
+                        vehicleBadges[index]
+                      )}
+                      {savedVehicleImage ? (
+                        <span
+                          className="absolute bottom-1.5 right-1.5 h-3 w-3 rounded-full border-2 border-white bg-emerald-500 shadow-sm"
+                          aria-label="Truck image saved"
+                          title="Truck image saved"
+                        />
+                      ) : null}
                     </span>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">

@@ -312,6 +312,9 @@ export default function useTruckYardActivity({
             atYard,
             isMoving: motion.isMoving,
           }),
+          mapBadgeIconUrl: String(
+            setting?.mapBadgeIconUrl || setting?.mapBadgeIconDataUrl || "",
+          ).trim(),
           photoDataUrl: String(setting?.photoDataUrl || "").trim(),
           speed: motion.speed,
           title,
