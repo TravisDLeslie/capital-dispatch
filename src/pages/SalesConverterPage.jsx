@@ -1144,6 +1144,7 @@ export default function SalesConverterPage({
   const [locationLookupStatus, setLocationLookupStatus] = useState("idle");
   const [locationLookupResult, setLocationLookupResult] = useState(null);
   const [locationLookupError, setLocationLookupError] = useState("");
+  const [isLocationLookupOpen, setIsLocationLookupOpen] = useState(false);
   const [isLocationMapOpen, setIsLocationMapOpen] = useState(false);
   const locationLookupRequestId = useRef(0);
   const [converterType, setConverterType] = useState("boards");
@@ -1785,14 +1786,6 @@ export default function SalesConverterPage({
               <h1 className="text-4xl font-black tracking-tight text-slate-900">
                 Main
               </h1>
-              <button
-                type="button"
-                onClick={() => onPageChange?.("order-flow")}
-                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[#FC2C38] px-4 text-sm font-black text-white shadow-sm transition hover:bg-red-600 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-red-200"
-              >
-                <ClipboardList aria-hidden="true" className="h-4 w-4" strokeWidth={2.5} />
-                New Order
-              </button>
             </div>
           </div>
 
@@ -2352,18 +2345,83 @@ export default function SalesConverterPage({
           </div>
         </form>
 
-        <MainDashboardUpcomingDeliveries
-          deliveries={searchSources?.deliveries}
-          onPageChange={onPageChange}
-          onViewOrder={setViewingOrderNumber}
-        />
+        <section className="mb-5 rounded-[1.5rem] border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+            <div className="min-w-[150px] px-1">
+              <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[#FC2C38]">
+                Quick Actions
+              </p>
+              <p className="mt-1 text-sm font-bold text-slate-500">
+                Common tools
+              </p>
+            </div>
 
-        <MainDashboardTruckActivity
-          deliveries={searchSources?.deliveries}
-          onPageChange={onPageChange}
-        />
+            <div className="grid flex-1 gap-2 sm:grid-cols-3">
+              <button
+                type="button"
+                onClick={() => onPageChange?.("order-flow")}
+                className="group flex min-h-[68px] items-center gap-3 rounded-2xl bg-[#FC2C38] px-4 text-left text-white shadow-sm transition hover:bg-red-600 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-red-200"
+              >
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15">
+                  <ClipboardList aria-hidden="true" className="h-5 w-5" strokeWidth={2.6} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-black">New Order</span>
+                  <span className="block text-xs font-bold text-white/75">Start an order</span>
+                </span>
+                <ArrowRight aria-hidden="true" className="h-4 w-4 transition group-hover:translate-x-0.5" strokeWidth={2.7} />
+              </button>
 
-        <section className="mb-5 overflow-visible rounded-[2rem] border border-blue-200 bg-blue-50/50 p-4 shadow-sm sm:p-5">
+              <button
+                type="button"
+                onClick={() => onPageChange?.("sales-converter")}
+                className="group flex min-h-[68px] items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 text-left text-slate-950 transition hover:border-emerald-300 hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-emerald-100"
+              >
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-emerald-700 shadow-sm">
+                  <Calculator aria-hidden="true" className="h-5 w-5" strokeWidth={2.6} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-black">Price Converter</span>
+                  <span className="block text-xs font-bold text-slate-500">Open pricing tools</span>
+                </span>
+                <ArrowRight aria-hidden="true" className="h-4 w-4 text-slate-400 transition group-hover:translate-x-0.5" strokeWidth={2.7} />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsLocationLookupOpen((isOpen) => !isOpen)}
+                aria-expanded={isLocationLookupOpen}
+                aria-controls="main-dashboard-location-lookup-panel"
+                className={`group flex min-h-[68px] items-center gap-3 rounded-2xl border px-4 text-left transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-100 ${
+                  isLocationLookupOpen
+                    ? "border-blue-300 bg-blue-50 text-blue-950"
+                    : "border-slate-200 bg-slate-50 text-slate-950 hover:border-blue-300 hover:bg-blue-50"
+                }`}
+              >
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-blue-700 shadow-sm">
+                  <MapPin aria-hidden="true" className="h-5 w-5" strokeWidth={2.6} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-black">Location Lookup</span>
+                  <span className="block text-xs font-bold text-slate-500">
+                    {isLocationLookupOpen ? "Hide drive-time tool" : "Drive time and price"}
+                  </span>
+                </span>
+                <ArrowRight
+                  aria-hidden="true"
+                  className={`h-4 w-4 text-slate-400 transition ${isLocationLookupOpen ? "rotate-90" : "group-hover:translate-x-0.5"}`}
+                  strokeWidth={2.7}
+                />
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {isLocationLookupOpen ? (
+        <section
+          id="main-dashboard-location-lookup-panel"
+          className="mb-5 overflow-visible rounded-[2rem] border border-blue-200 bg-blue-50/50 p-4 shadow-sm sm:p-5"
+        >
           <div
             className={`grid items-start gap-4 ${
               hasLocationLookupMap
@@ -2519,6 +2577,7 @@ export default function SalesConverterPage({
             ) : null}
           </div>
         </section>
+        ) : null}
 
         {isLocationMapOpen && hasLocationLookupMap ? (
           <div
@@ -2605,57 +2664,16 @@ export default function SalesConverterPage({
           </div>
         ) : null}
 
-        <div className="grid gap-5 md:grid-cols-2">
-          <button
-            type="button"
-            onClick={() => onPageChange?.("order-flow")}
-            className="group flex min-h-[230px] flex-col justify-between rounded-[2rem] border border-red-200 bg-red-50 p-6 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-red-300 hover:shadow-lg"
-          >
-            <span>
-              <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-[#FC2C38] shadow-sm">
-                <ClipboardList aria-hidden="true" className="h-7 w-7" strokeWidth={2.5} />
-              </span>
-              <span className="mt-6 block text-xs font-black uppercase tracking-[0.18em] text-[#FC2C38]">
-                Orders
-              </span>
-              <span className="mt-2 block text-3xl font-black tracking-tight text-slate-950">
-                New Orders
-              </span>
-              <span className="mt-2 block max-w-md text-base font-semibold text-slate-600">
-                Enter a customer order or create a streamlined Stock PO.
-              </span>
-            </span>
-            <span className="mt-6 inline-flex items-center gap-2 text-sm font-black text-[#FC2C38]">
-              Start an order
-              <ArrowRight aria-hidden="true" className="h-4 w-4 transition group-hover:translate-x-1" strokeWidth={2.7} />
-            </span>
-          </button>
+        <MainDashboardUpcomingDeliveries
+          deliveries={searchSources?.deliveries}
+          onPageChange={onPageChange}
+          onViewOrder={setViewingOrderNumber}
+        />
 
-          <button
-            type="button"
-            onClick={() => onPageChange?.("sales-converter")}
-            className="group flex min-h-[230px] flex-col justify-between rounded-[2rem] border border-emerald-200 bg-emerald-50 p-6 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-lg"
-          >
-            <span>
-              <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-emerald-700 shadow-sm">
-                <Calculator aria-hidden="true" className="h-7 w-7" strokeWidth={2.5} />
-              </span>
-              <span className="mt-6 block text-xs font-black uppercase tracking-[0.18em] text-emerald-700">
-                Pricing Tool
-              </span>
-              <span className="mt-2 block text-3xl font-black tracking-tight text-slate-950">
-                Price Converter
-              </span>
-              <span className="mt-2 block max-w-md text-base font-semibold text-slate-600">
-                Convert boards, panel goods, and items with the margin calculator included.
-              </span>
-            </span>
-            <span className="mt-6 inline-flex items-center gap-2 text-sm font-black text-emerald-800">
-              Open converter
-              <ArrowRight aria-hidden="true" className="h-4 w-4 transition group-hover:translate-x-1" strokeWidth={2.7} />
-            </span>
-          </button>
-        </div>
+        <MainDashboardTruckActivity
+          deliveries={searchSources?.deliveries}
+          onPageChange={onPageChange}
+        />
         {viewingOrderNumber ? (
           <OrderDetailsModal
             orderNumber={viewingOrderNumber}
