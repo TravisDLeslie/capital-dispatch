@@ -3,6 +3,7 @@ import "@google/model-viewer";
 import {
   Activity,
   CalendarDays,
+  ChevronDown,
   Clock3,
   ExternalLink,
   LocateFixed,
@@ -671,6 +672,7 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
   });
   const [isFleetMileageLoading, setIsFleetMileageLoading] = useState(false);
   const [fleetMileageError, setFleetMileageError] = useState("");
+  const [isYardActivityOpen, setIsYardActivityOpen] = useState(false);
   const [liveStatusTestStepIndex, setLiveStatusTestStepIndex] = useState(null);
   const [isLiveStatusTestRunning, setIsLiveStatusTestRunning] = useState(false);
   const {
@@ -1470,46 +1472,21 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
         </section>
       ) : null}
 
-      <section className="mb-5 rounded-3xl border border-blue-200 bg-gradient-to-r from-blue-50 via-white to-slate-50 px-4 py-4 shadow-sm sm:px-5">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-center gap-4">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-600 text-white shadow-sm">
-              <Route className="h-6 w-6" aria-hidden="true" />
-            </span>
-            <div>
-              <p className="text-[10px] font-black uppercase tracking-[0.16em] text-blue-700">
-                All trucks combined
-              </p>
-              <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <h2 className="text-2xl font-black text-slate-950">
-                  {isFleetMileageLoading
-                    ? "Calculating mileage…"
-                    : `${fleetDailyMileage.distance.toFixed(1)} miles`}
-                </h2>
-                {!isFleetMileageLoading ? (
-                  <span className="text-sm font-bold text-slate-500">
-                    {fleetDailyMileage.tripCount}{" "}
-                    {fleetDailyMileage.tripCount === 1 ? "trip" : "trips"}
-                  </span>
-                ) : null}
-              </div>
-              <p className="mt-1 text-xs font-semibold text-slate-500">
-                {fleetDailyMileage.loadedTruckCount} of{" "}
-                {fleetHistoryTrucks.length} connected trucks checked
-              </p>
-              {fleetMileageError ? (
-                <p className="mt-1 text-xs font-bold text-amber-700">
-                  {fleetMileageError}
-                </p>
-              ) : null}
-            </div>
+      <section className="mb-5 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-[10px] font-black uppercase tracking-[0.16em] text-[#FC2C38]">
+              Live fleet overview
+            </p>
+            <h2 className="mt-0.5 text-lg font-black text-slate-950">
+              Status and daily mileage
+            </h2>
           </div>
-
-          <label className="flex w-full flex-col gap-1.5 lg:w-auto">
-            <span className="text-[10px] font-black uppercase tracking-[0.14em] text-slate-500">
-              Mileage date
+          <label className="flex items-center gap-2">
+            <span className="text-[10px] font-black uppercase tracking-[0.12em] text-slate-500">
+              Date
             </span>
-            <span className="flex items-center gap-2 rounded-2xl border border-blue-200 bg-white px-3 py-2 shadow-sm">
+            <span className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
               <CalendarDays className="h-4 w-4 text-blue-600" aria-hidden="true" />
               <input
                 type="date"
@@ -1521,57 +1498,101 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
             </span>
           </label>
         </div>
+
+        <div className="grid border-t border-slate-200 sm:grid-cols-2 xl:grid-cols-[1.55fr_repeat(4,minmax(0,1fr))]">
+          <div className="flex items-center gap-3 bg-blue-50/70 px-4 py-3 sm:col-span-2 xl:col-span-1">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white">
+              <Route className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[9px] font-black uppercase tracking-[0.12em] text-blue-700">
+                All trucks · miles
+              </p>
+              <div className="flex flex-wrap items-baseline gap-2">
+                <p className="text-xl font-black text-slate-950">
+                  {isFleetMileageLoading
+                    ? "Calculating…"
+                    : `${fleetDailyMileage.distance.toFixed(1)} mi`}
+                </p>
+                {!isFleetMileageLoading ? (
+                  <span className="text-xs font-bold text-slate-500">
+                    {fleetDailyMileage.tripCount}{" "}
+                    {fleetDailyMileage.tripCount === 1 ? "trip" : "trips"}
+                  </span>
+                ) : null}
+              </div>
+              <p className="truncate text-[10px] font-semibold text-slate-500">
+                {fleetDailyMileage.loadedTruckCount}/{fleetHistoryTrucks.length} trucks checked
+              </p>
+            </div>
+          </div>
+
+          {[
+            {
+              icon: Truck,
+              label: "Connected",
+              value: truckRows.length,
+              iconClass: "bg-slate-100 text-slate-700",
+              valueClass: "text-slate-950",
+            },
+            {
+              icon: Activity,
+              label: "Moving",
+              value: movingTruckCount,
+              iconClass: "bg-emerald-100 text-emerald-700",
+              valueClass: "text-emerald-950",
+            },
+            {
+              icon: Timer,
+              label: "Idle",
+              value: idleTruckCount,
+              iconClass: "bg-amber-100 text-amber-700",
+              valueClass: "text-amber-950",
+            },
+            {
+              icon: Warehouse,
+              label: "At yard",
+              value: parkedTruckCount,
+              iconClass: "bg-red-100 text-red-700",
+              valueClass: "text-red-950",
+            },
+          ].map((summaryItem) => {
+            const SummaryIcon = summaryItem.icon;
+
+            return (
+              <div
+                key={summaryItem.label}
+                className="flex items-center gap-3 border-t border-slate-200 px-4 py-3 sm:odd:border-r xl:border-l xl:border-t-0 xl:odd:border-r-0"
+              >
+                <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${summaryItem.iconClass}`}>
+                  <SummaryIcon className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <div>
+                  <p className="text-[9px] font-black uppercase tracking-[0.12em] text-slate-500">
+                    {summaryItem.label}
+                  </p>
+                  <p className={`text-xl font-black ${summaryItem.valueClass}`}>
+                    {summaryItem.value}
+                  </p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {fleetMileageError ? (
+          <p className="border-t border-amber-200 bg-amber-50 px-4 py-2 text-xs font-bold text-amber-800">
+            {fleetMileageError}
+          </p>
+        ) : null}
       </section>
 
-      <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
-          <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-700">
-              <Truck className="h-5 w-5" aria-hidden="true" />
-            </span>
-            <div>
-              <p className="text-[10px] font-black uppercase tracking-[0.14em] text-slate-500">Connected</p>
-              <p className="text-2xl font-black text-slate-950">{truckRows.length}</p>
-            </div>
-          </div>
-        </div>
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 shadow-sm">
-          <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600 text-white">
-              <Activity className="h-5 w-5" aria-hidden="true" />
-            </span>
-            <div>
-              <p className="text-[10px] font-black uppercase tracking-[0.14em] text-emerald-700">Moving / running</p>
-              <p className="text-2xl font-black text-emerald-950">{movingTruckCount}</p>
-            </div>
-          </div>
-        </div>
-        <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 shadow-sm">
-          <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500 text-white">
-              <Timer className="h-5 w-5" aria-hidden="true" />
-            </span>
-            <div>
-              <p className="text-[10px] font-black uppercase tracking-[0.14em] text-amber-700">Stopped / idle</p>
-              <p className="text-2xl font-black text-amber-950">{idleTruckCount}</p>
-            </div>
-          </div>
-        </div>
-        <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 shadow-sm">
-          <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-red-600 text-white">
-              <Warehouse className="h-5 w-5" aria-hidden="true" />
-            </span>
-            <div>
-              <p className="text-[10px] font-black uppercase tracking-[0.14em] text-red-700">Parked at yard</p>
-              <p className="text-2xl font-black text-red-950">{parkedTruckCount}</p>
-            </div>
-          </div>
-        </div>
-      </div>
-
       <section className="mb-5 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-        <div className="flex flex-col gap-3 border-b border-slate-200 bg-slate-50/80 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <div
+          className={`flex flex-col gap-3 bg-slate-50/80 px-4 py-3 sm:flex-row sm:items-center sm:justify-between ${
+            isYardActivityOpen ? "border-b border-slate-200" : ""
+          }`}
+        >
           <div className="flex items-center gap-3">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-slate-950 text-white">
               <Warehouse className="h-5 w-5" aria-hidden="true" />
@@ -1598,10 +1619,24 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
             <span className="rounded-full bg-red-100 px-3 py-1 text-[10px] font-black uppercase tracking-[0.08em] text-red-800">
               {parkedTruckCount} parked
             </span>
+            <button
+              type="button"
+              onClick={() => setIsYardActivityOpen((currentValue) => !currentValue)}
+              aria-expanded={isYardActivityOpen}
+              className="ml-1 inline-flex h-9 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-black text-slate-700 transition hover:bg-slate-100"
+            >
+              {isYardActivityOpen ? "Hide details" : "View details"}
+              <ChevronDown
+                className={`h-4 w-4 transition ${
+                  isYardActivityOpen ? "rotate-180" : ""
+                }`}
+                aria-hidden="true"
+              />
+            </button>
           </div>
         </div>
 
-        {yardActivities.length > 0 ? (
+        {isYardActivityOpen ? yardActivities.length > 0 ? (
           <div className="grid gap-3 p-3 md:grid-cols-2 2xl:grid-cols-4">
             {yardActivities.map((activity) => {
               const atYard = activity.atYard === true;
@@ -1679,7 +1714,7 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
           <div className="px-4 py-6 text-sm font-bold text-slate-500">
             Waiting for connected trucks to report their location.
           </div>
-        )}
+        ) : null}
       </section>
 
       <div className="grid items-start gap-5 xl:grid-cols-[28rem_minmax(0,1fr)]">
