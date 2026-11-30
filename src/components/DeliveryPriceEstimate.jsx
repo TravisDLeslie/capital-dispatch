@@ -72,9 +72,7 @@ export default function DeliveryPriceEstimate({
         if (routeError?.name === "AbortError") return;
         setEstimate(null);
         setStatus("error");
-        setError(
-          routeError?.message || "Delivery pricing is unavailable for this address.",
-        );
+        setError("Address accepted. Delivery pricing will be confirmed manually because this route is not mapped yet.");
       }
     }, 650);
 

@@ -2453,7 +2453,7 @@ export default function SalesConverterPage({
                     Drive time from Capital
                   </h2>
                   <p className="mt-1 text-sm font-semibold text-slate-600">
-                    Start typing an address and select it to see the current one-way drive time.
+                    Choose a suggested address for drive time, or use an unmapped address as entered.
                   </p>
                 </div>
               </div>

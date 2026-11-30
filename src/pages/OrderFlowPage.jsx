@@ -1792,7 +1792,9 @@ export default function OrderFlowPage({
 
         setRouteEta(null);
         setRouteEtaStatus("error");
-        setRouteEtaMessage(error.message || "Route ETA unavailable.");
+        setRouteEtaMessage(
+          "Address saved. Route ETA is unavailable for this location and can be added later.",
+        );
       }
     }, 650);
 

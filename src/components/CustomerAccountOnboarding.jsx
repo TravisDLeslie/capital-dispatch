@@ -775,7 +775,7 @@ export default function CustomerAccountOnboarding({
                       </span>
                     ) : (
                       <span className="mt-1.5 block text-xs font-semibold text-slate-500">
-                        Start typing, then choose the complete address from the list.
+                        Choose a suggestion, or use the address exactly as entered if it is not mapped yet.
                       </span>
                     )}
                   </div>

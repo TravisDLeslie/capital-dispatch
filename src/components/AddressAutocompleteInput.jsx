@@ -42,9 +42,11 @@ export default function AddressAutocompleteInput({
   autoComplete = "street-address",
   useUncontrolledValue = false,
   enableLocalFallback = false,
+  allowManualEntry = true,
 }) {
   const inputRef = useRef(null);
   const valueRef = useRef(value);
+  const lastTypedValueRef = useRef("");
   const onChangeRef = useRef(onChange);
   const onPlaceSelectedRef = useRef(onPlaceSelected);
   const hasGooglePlacesKey = Boolean(getGoogleMapsApiKey());
@@ -59,6 +61,9 @@ export default function AddressAutocompleteInput({
   const [fallbackStatus, setFallbackStatus] = useState("idle");
   const [isFallbackOpen, setIsFallbackOpen] = useState(false);
   const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(-1);
+  const [addressResolution, setAddressResolution] = useState(() =>
+    String(value || "").trim() ? "accepted" : "empty",
+  );
   const [placesStatus, setPlacesStatus] = useState(
     isLocalFallbackEnabled
       ? "fallback-ready"
@@ -69,8 +74,17 @@ export default function AddressAutocompleteInput({
   const suggestionsId = id ? `${id}-suggestions` : undefined;
 
   useEffect(() => {
+    const nextValue = String(value || "");
+    const wasTypedLocally = nextValue === lastTypedValueRef.current;
+
     valueRef.current = value;
-    setInputValue(value || "");
+    setInputValue(nextValue);
+
+    if (!nextValue.trim()) {
+      setAddressResolution("empty");
+    } else if (!wasTypedLocally) {
+      setAddressResolution("accepted");
+    }
   }, [value]);
 
   useEffect(() => {
@@ -185,7 +199,9 @@ export default function AddressAutocompleteInput({
           }
 
           valueRef.current = nextAddress;
+          lastTypedValueRef.current = nextAddress;
           setInputValue(nextAddress);
+          setAddressResolution("google");
           onChangeRef.current(nextAddress);
           onPlaceSelectedRef.current?.(place, nextAddress);
         });
@@ -291,13 +307,38 @@ export default function AddressAutocompleteInput({
     }
 
     valueRef.current = nextAddress;
+    lastTypedValueRef.current = nextAddress;
     setInputValue(nextAddress);
+    setAddressResolution("accepted");
     setFallbackSuggestions([]);
     setFallbackStatus("idle");
     setIsFallbackOpen(false);
     setActiveSuggestionIndex(-1);
     onChangeRef.current(nextAddress);
     onPlaceSelectedRef.current?.(null, nextAddress);
+  }
+
+  function acceptManualAddress() {
+    const nextAddress = String(inputRef.current?.value || inputValue).trim();
+
+    if (!nextAddress) {
+      return;
+    }
+
+    if (inputRef.current) {
+      inputRef.current.value = nextAddress;
+    }
+
+    valueRef.current = nextAddress;
+    lastTypedValueRef.current = nextAddress;
+    setInputValue(nextAddress);
+    setAddressResolution("manual");
+    setFallbackSuggestions([]);
+    setFallbackStatus("idle");
+    setIsFallbackOpen(false);
+    setActiveSuggestionIndex(-1);
+    onChangeRef.current(nextAddress);
+    onPlaceSelectedRef.current?.(null, nextAddress, { manualEntry: true });
   }
 
   function handleKeyDown(event) {
@@ -368,7 +409,9 @@ export default function AddressAutocompleteInput({
         }
         onChange={(event) => {
           const nextValue = event.target.value;
+          lastTypedValueRef.current = nextValue;
           setInputValue(nextValue);
+          setAddressResolution(nextValue.trim() ? "draft" : "empty");
           setIsFallbackOpen(true);
           onChange(nextValue);
         }}
@@ -383,6 +426,31 @@ export default function AddressAutocompleteInput({
         placeholder={placeholder}
         className={className}
       />
+
+      {allowManualEntry &&
+      !disabled &&
+      inputValue.trim().length >= 4 &&
+      addressResolution === "draft" ? (
+        <div className="mt-1.5 flex items-center justify-between gap-3 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2">
+          <p className="text-[11px] font-bold leading-4 text-blue-900">
+            New road or address not listed?
+          </p>
+          <button
+            type="button"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={acceptManualAddress}
+            className="shrink-0 rounded-md bg-white px-2.5 py-1.5 text-[10px] font-black uppercase tracking-wide text-blue-700 shadow-sm transition hover:bg-blue-100"
+          >
+            Use as entered
+          </button>
+        </div>
+      ) : null}
+
+      {allowManualEntry && addressResolution === "manual" ? (
+        <p className="mt-1.5 text-[11px] font-bold text-emerald-700">
+          Using this address as entered. Route time can be added later if mapping is unavailable.
+        </p>
+      ) : null}
 
       {isLocalFallbackEnabled &&
       isFallbackOpen &&
