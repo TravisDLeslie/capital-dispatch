@@ -19,6 +19,24 @@ import { db, storage } from "./firebase";
 const LOCAL_LOCATIONS_KEY = "capital-yard-map-locations";
 const LOCAL_SETTINGS_KEY = "capital-yard-map-settings";
 
+export function normalizeYardLocationItems(items) {
+  const uniqueItems = new Map();
+
+  (Array.isArray(items) ? items : []).forEach((item) => {
+    const itemNumber = String(item?.itemNumber || "").trim();
+    if (!itemNumber) return;
+
+    const key = itemNumber.toLowerCase();
+    uniqueItems.set(key, {
+      itemNumber,
+      description: String(item?.description || "").trim(),
+      groupSection: String(item?.groupSection || "").trim(),
+    });
+  });
+
+  return [...uniqueItems.values()];
+}
+
 function readLocalValue(key, fallback) {
   try {
     const parsedValue = JSON.parse(localStorage.getItem(key) || "null");
@@ -38,6 +56,7 @@ function normalizeSnapshotDocument(snapshotDocument) {
   return {
     id: snapshotDocument.id,
     ...data,
+    items: normalizeYardLocationItems(data.items),
     createdAt: data.createdAt?.toDate?.()?.toISOString?.() || data.createdAt || "",
     updatedAt: data.updatedAt?.toDate?.()?.toISOString?.() || data.updatedAt || "",
   };
@@ -106,6 +125,7 @@ export async function createYardLocation(location) {
     shape: location.shape || (location.width && location.height ? "rectangle" : "pin"),
     photoUrl: location.photoUrl || "",
     photoPath: location.photoPath || "",
+    items: normalizeYardLocationItems(location.items),
   };
 
   if (!db) {

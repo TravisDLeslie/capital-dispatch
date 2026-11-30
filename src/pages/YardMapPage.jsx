@@ -11,8 +11,10 @@ import {
   MousePointer2,
   Move,
   Navigation,
+  Package,
   Plus,
   Save,
+  Search,
   Trash2,
   X,
   ZoomIn,
@@ -20,8 +22,10 @@ import {
 } from "lucide-react";
 import Breadcrumbs from "../components/Breadcrumbs";
 import PageContainer from "../components/PageContainer";
+import { inventoryCatalogItems } from "../data/inventoryCatalog";
 import {
   createYardLocation,
+  normalizeYardLocationItems,
   removeYardLocation,
   saveYardMapSettings,
   subscribeToYardLocations,
@@ -32,8 +36,58 @@ import {
 
 const YARD_MAP_URL = "/yard/final-yard.png";
 
+const YARD_ITEM_CATALOG = [...new Map(
+  inventoryCatalogItems
+    .filter((item) => String(item?.itemNumber || "").trim())
+    .map((item) => [String(item.itemNumber).trim().toLowerCase(), item]),
+).values()].sort((firstItem, secondItem) =>
+  String(firstItem.itemNumber).localeCompare(String(secondItem.itemNumber), "en-US", {
+    numeric: true,
+    sensitivity: "base",
+  }),
+);
+
+function normalizeItemSearch(value) {
+  return String(value || "").trim().toLowerCase();
+}
+
 function clampPercentage(value) {
   return Math.max(0, Math.min(100, Number(value) || 0));
+}
+
+function beginGpsWatch(watchIdRef, setGpsState) {
+  if (!navigator.geolocation) {
+    setGpsState({
+      status: "error",
+      position: null,
+      error: "GPS is not supported on this device.",
+    });
+    return;
+  }
+
+  if (watchIdRef.current !== null) {
+    navigator.geolocation.clearWatch(watchIdRef.current);
+  }
+
+  setGpsState((currentState) => ({
+    ...currentState,
+    status: "locating",
+    error: "",
+  }));
+  watchIdRef.current = navigator.geolocation.watchPosition(
+    (position) =>
+      setGpsState({ status: "tracking", position, error: "" }),
+    (error) =>
+      setGpsState({
+        status: "error",
+        position: null,
+        error:
+          error.code === 1
+            ? "Location access is off. Allow location access in your browser to walk the yard map."
+            : "Your current yard position could not be found. Tap Locate me to try again.",
+      }),
+    { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 },
+  );
 }
 
 function getMapPosition(event) {
@@ -308,7 +362,10 @@ function YardMapCanvas({
   onMapClick,
   onDrawZone,
   onSelectLocation,
+  onZoomIn,
+  onZoomOut,
   selectedLocationId,
+  fillViewport = false,
   zoom = 1,
 }) {
   const [drawStart, setDrawStart] = useState(null);
@@ -352,7 +409,15 @@ function YardMapCanvas({
   }
 
   function finishZoneDraw(event) {
-    if (!drawZoneMode || drawPointerIdRef.current !== event.pointerId || !drawStart) {
+    if (!drawZoneMode) {
+      if (calibrationTapMode || moveLocationId) {
+        event.preventDefault();
+        onMapClick(event);
+      }
+      return;
+    }
+
+    if (drawPointerIdRef.current !== event.pointerId || !drawStart) {
       return;
     }
     event.preventDefault();
@@ -370,20 +435,49 @@ function YardMapCanvas({
   }
 
   return (
-    <div className="h-full overflow-auto rounded-2xl bg-slate-100 p-2 sm:p-3">
+    <div
+      className={`relative overflow-auto overscroll-contain rounded-2xl bg-slate-100 p-1.5 [scrollbar-width:thin] sm:p-3 ${
+        fillViewport
+          ? "h-full min-h-0"
+          : "h-[58svh] min-h-[420px] sm:h-full sm:min-h-0"
+      }`}
+    >
+      <div className="sticky left-0 top-0 z-50 flex h-0 justify-end sm:hidden">
+        <div className="m-2 flex overflow-hidden rounded-xl border border-slate-200 bg-white/95 shadow-lg backdrop-blur">
+          <button
+            type="button"
+            onClick={onZoomOut}
+            disabled={zoom <= 1}
+            className="flex h-11 w-11 items-center justify-center border-r border-slate-200 text-slate-800 disabled:opacity-35"
+            aria-label="Zoom yard map out"
+          >
+            <ZoomOut className="h-5 w-5" />
+          </button>
+          <button
+            type="button"
+            onClick={onZoomIn}
+            disabled={zoom >= 2.25}
+            className="flex h-11 w-11 items-center justify-center text-slate-800 disabled:opacity-35"
+            aria-label="Zoom yard map in"
+          >
+            <ZoomIn className="h-5 w-5" />
+          </button>
+        </div>
+      </div>
       <div
-        className={`relative mx-auto overflow-hidden rounded-xl border border-slate-300 bg-white shadow-inner ${
+        className={`relative mx-auto min-w-[var(--yard-map-mobile-width)] overflow-hidden rounded-xl border border-slate-300 bg-white shadow-inner sm:min-w-[var(--yard-map-desktop-width)] ${
           moveLocationId || calibrationTapMode
             ? "cursor-crosshair"
             : "cursor-default"
         }`}
         style={{
           width: `${Math.round(zoom * 100)}%`,
-          minWidth: `${Math.round(760 * zoom)}px`,
-          touchAction: drawZoneMode ? "none" : "auto",
-        }}
-        onClick={(event) => {
-          if (!drawZoneMode) onMapClick(event);
+          "--yard-map-mobile-width": `${Math.round(590 * zoom)}px`,
+          "--yard-map-desktop-width": `${Math.round(760 * zoom)}px`,
+          touchAction:
+            drawZoneMode || calibrationTapMode || moveLocationId
+              ? "none"
+              : "pan-x pan-y",
         }}
         onPointerDown={beginZoneDraw}
         onPointerMove={updateZoneDraw}
@@ -599,6 +693,163 @@ function YardEditToolbar({
   );
 }
 
+function LocationItemsEditor({ items, locationId, onChange }) {
+  const [query, setQuery] = useState("");
+  const selectedItems = useMemo(
+    () => normalizeYardLocationItems(items),
+    [items],
+  );
+  const selectedNumbers = useMemo(
+    () => new Set(selectedItems.map((item) => item.itemNumber.toLowerCase())),
+    [selectedItems],
+  );
+  const matchingItems = useMemo(() => {
+    const normalizedQuery = normalizeItemSearch(query);
+    if (!normalizedQuery) return [];
+
+    return YARD_ITEM_CATALOG
+      .filter((item) => !selectedNumbers.has(String(item.itemNumber).toLowerCase()))
+      .filter((item) =>
+        [item.itemNumber, item.description, item.groupSection, item.brand].some(
+          (value) => normalizeItemSearch(value).includes(normalizedQuery),
+        ),
+      )
+      .sort((firstItem, secondItem) => {
+        const firstStarts = normalizeItemSearch(firstItem.itemNumber).startsWith(
+          normalizedQuery,
+        );
+        const secondStarts = normalizeItemSearch(secondItem.itemNumber).startsWith(
+          normalizedQuery,
+        );
+        if (firstStarts !== secondStarts) return firstStarts ? -1 : 1;
+        return String(firstItem.itemNumber).localeCompare(
+          String(secondItem.itemNumber),
+          "en-US",
+          { numeric: true, sensitivity: "base" },
+        );
+      })
+      .slice(0, 8);
+  }, [query, selectedNumbers]);
+
+  useEffect(() => setQuery(""), [locationId]);
+
+  function addItem(item) {
+    onChange(
+      normalizeYardLocationItems([
+        ...selectedItems,
+        {
+          itemNumber: item.itemNumber,
+          description: item.description,
+          groupSection: item.groupSection,
+        },
+      ]),
+    );
+    setQuery("");
+  }
+
+  function removeItem(itemNumber) {
+    onChange(selectedItems.filter((item) => item.itemNumber !== itemNumber));
+  }
+
+  return (
+    <div className="rounded-2xl border border-blue-200 bg-blue-50/50 p-3.5">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <p className="text-xs font-black uppercase tracking-[0.18em] text-blue-700">
+            Items stored here
+          </p>
+          <p className="mt-0.5 text-xs font-semibold text-slate-500">
+            Search the catalog and select every item assigned to this location.
+          </p>
+        </div>
+        <span className="shrink-0 rounded-full bg-blue-600 px-2.5 py-1 text-xs font-black text-white">
+          {selectedItems.length}
+        </span>
+      </div>
+
+      {selectedItems.length ? (
+        <div className="mt-3 max-h-52 space-y-2 overflow-y-auto pr-1">
+          {selectedItems.map((item) => (
+            <div
+              key={item.itemNumber}
+              className="flex items-start gap-2 rounded-xl border border-blue-100 bg-white p-2.5 shadow-sm"
+            >
+              <Package className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" aria-hidden="true" />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-black text-slate-950">
+                  Item {item.itemNumber}
+                </p>
+                <p className="mt-0.5 line-clamp-2 text-xs font-semibold leading-4 text-slate-500">
+                  {item.description || "No description provided"}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => removeItem(item.itemNumber)}
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600"
+                aria-label={`Remove item ${item.itemNumber}`}
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="mt-3 rounded-xl border border-dashed border-blue-200 bg-white/70 px-3 py-4 text-center text-xs font-bold text-slate-500">
+          No item numbers assigned yet.
+        </div>
+      )}
+
+      <div className="relative mt-3">
+        <Search
+          className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400"
+          aria-hidden="true"
+        />
+        <input
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Search item # or description..."
+          className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-9 pr-3 text-sm font-bold text-slate-950 outline-none placeholder:font-semibold placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+        />
+      </div>
+
+      {query.trim() ? (
+        <div className="mt-2 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+          {matchingItems.length ? (
+            matchingItems.map((item) => (
+              <button
+                key={item.itemNumber}
+                type="button"
+                onClick={() => addItem(item)}
+                className="flex w-full items-start gap-3 border-b border-slate-100 px-3 py-2.5 text-left last:border-0 hover:bg-blue-50"
+              >
+                <span className="shrink-0 rounded-lg bg-slate-950 px-2 py-1 text-xs font-black text-white">
+                  {item.itemNumber}
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-xs font-black leading-4 text-slate-900">
+                    {item.description || "No description provided"}
+                  </span>
+                  {item.groupSection ? (
+                    <span className="mt-0.5 block text-[10px] font-bold uppercase tracking-[0.08em] text-slate-400">
+                      {item.groupSection}
+                    </span>
+                  ) : null}
+                </span>
+                <Plus className="ml-auto mt-0.5 h-4 w-4 shrink-0 text-blue-600" aria-hidden="true" />
+              </button>
+            ))
+          ) : (
+            <p className="px-3 py-3 text-xs font-bold text-slate-500">
+              No unassigned catalog items match “{query.trim()}”.
+            </p>
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function LocationEditor({
   canManage,
   location,
@@ -665,6 +916,11 @@ function LocationEditor({
               className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 font-bold text-slate-950 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
             />
           </label>
+          <LocationItemsEditor
+            items={draft.items}
+            locationId={draft.id}
+            onChange={(items) => setDraft({ ...draft, items })}
+          />
           <label className="block">
             <span className="text-xs font-black uppercase tracking-[0.18em] text-slate-500">
               Yard notes
@@ -724,6 +980,25 @@ function LocationEditor({
             {draft.category || "Material"}
           </p>
           <h2 className="mt-1 text-xl font-black text-slate-950">{draft.name}</h2>
+          {normalizeYardLocationItems(draft.items).length ? (
+            <div className="mt-4 rounded-xl border border-blue-100 bg-blue-50 p-3">
+              <p className="text-[10px] font-black uppercase tracking-[0.16em] text-blue-700">
+                {normalizeYardLocationItems(draft.items).length} item
+                {normalizeYardLocationItems(draft.items).length === 1 ? "" : "s"} stored here
+              </p>
+              <div className="mt-2 space-y-2">
+                {normalizeYardLocationItems(draft.items).map((item) => (
+                  <div key={item.itemNumber} className="flex items-start gap-2">
+                    <Package className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600" aria-hidden="true" />
+                    <p className="min-w-0 text-xs font-semibold leading-4 text-slate-600">
+                      <strong className="font-black text-slate-950">{item.itemNumber}</strong>
+                      {item.description ? ` · ${item.description}` : ""}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
           <p className="mt-3 whitespace-pre-wrap text-sm font-semibold leading-6 text-slate-600">
             {draft.notes || "No yard notes have been added yet."}
           </p>
@@ -778,10 +1053,18 @@ export default function YardMapPage({ canManage = false }) {
         : error?.message || "Yard map settings could not be loaded.",
     )), []);
 
-  useEffect(() => () => {
-    if (watchIdRef.current !== null && navigator.geolocation) {
-      navigator.geolocation.clearWatch(watchIdRef.current);
-    }
+  useEffect(() => {
+    const startTimer = window.setTimeout(() => {
+      beginGpsWatch(watchIdRef, setGpsState);
+    }, 0);
+
+    return () => {
+      window.clearTimeout(startTimer);
+      if (watchIdRef.current !== null && navigator.geolocation) {
+        navigator.geolocation.clearWatch(watchIdRef.current);
+        watchIdRef.current = null;
+      }
+    };
   }, []);
 
   const mapLocations = useMemo(
@@ -818,6 +1101,13 @@ export default function YardMapPage({ canManage = false }) {
       : addLocationMode
         ? "add"
         : "select";
+  const gpsIsActive = gpsState.status === "locating" || gpsState.status === "tracking";
+  const gpsButtonLabel =
+    gpsState.status === "tracking"
+      ? "Live GPS tracking"
+      : gpsState.status === "locating"
+        ? "Finding your location..."
+        : "Locate me";
 
   function clearEditAction() {
     setAddLocationMode(false);
@@ -845,29 +1135,7 @@ export default function YardMapPage({ canManage = false }) {
   }
 
   function startGps() {
-    if (!navigator.geolocation) {
-      setGpsState({ status: "error", position: null, error: "GPS is not supported on this device." });
-      return;
-    }
-
-    if (watchIdRef.current !== null) {
-      navigator.geolocation.clearWatch(watchIdRef.current);
-    }
-    setGpsState((currentState) => ({ ...currentState, status: "locating", error: "" }));
-    watchIdRef.current = navigator.geolocation.watchPosition(
-      (position) =>
-        setGpsState({ status: "tracking", position, error: "" }),
-      (error) =>
-        setGpsState({
-          status: "error",
-          position: null,
-          error:
-            error.code === 1
-              ? "Location access is off. Allow location access in your browser to walk the yard map."
-              : "Your current yard position could not be found.",
-        }),
-      { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 },
-    );
+    beginGpsWatch(watchIdRef, setGpsState);
   }
 
   async function handleMapClick(event) {
@@ -888,12 +1156,11 @@ export default function YardMapPage({ canManage = false }) {
 
         const accuracyFeet =
           (gpsState.position.coords.accuracy || 0) * 3.28084;
-        if (accuracyFeet > 90) {
-          setCalibrationTapMode(false);
+        if (accuracyFeet > 300) {
           setMessage(
             `GPS accuracy is currently ±${Math.round(
               accuracyFeet,
-            )} ft. Move outdoors and wait for it to improve below 90 ft before matching the map.`,
+            )} ft. Keep this screen open, move outdoors, and wait for the accuracy to improve before tapping the landmark again.`,
           );
           return;
         }
@@ -934,12 +1201,18 @@ export default function YardMapPage({ canManage = false }) {
         setDraftSettings(nextSettings);
         await saveYardMapSettings(nextSettings);
         setCalibrationTapMode(false);
+        const accuracyWarning =
+          accuracyFeet > 90
+            ? ` The browser reported low GPS accuracy (±${Math.round(
+                accuracyFeet,
+              )} ft), so replace this reference later from a phone outdoors for a more precise walking position.`
+            : "";
         setMessage(
           nextPoints.length === 1
-            ? `${label} saved. Move to a distant landmark and add one more GPS reference before using Locate me.`
+            ? `${label} saved. Move to a distant landmark and add one more GPS reference before using Locate me.${accuracyWarning}`
             : nextPoints.length === 2
-              ? `${label} saved. GPS orientation is ready. A third point improves accuracy.`
-              : `${label} saved. Yard GPS now uses ${nextPoints.length} reference points.`,
+              ? `${label} saved. GPS orientation is ready. A third point improves accuracy.${accuracyWarning}`
+              : `${label} saved. Yard GPS now uses ${nextPoints.length} reference points.${accuracyWarning}`,
         );
         return;
       }
@@ -966,6 +1239,7 @@ export default function YardMapPage({ canManage = false }) {
       name: "",
       category: "",
       notes: "",
+      items: [],
       photoUrl: "",
       photoPath: "",
       ...zone,
@@ -985,6 +1259,7 @@ export default function YardMapPage({ canManage = false }) {
           name: location.name.trim(),
           category: location.category?.trim() || "Material",
           notes: location.notes?.trim() || "",
+          items: normalizeYardLocationItems(location.items),
         });
         setLocations((currentLocations) =>
           currentLocations.some((candidate) => candidate.id === newLocation.id)
@@ -1000,6 +1275,7 @@ export default function YardMapPage({ canManage = false }) {
         name: location.name.trim(),
         category: location.category?.trim() || "Material",
         notes: location.notes?.trim() || "",
+        items: normalizeYardLocationItems(location.items),
       });
       setMessage("Yard location saved.");
     } catch (error) {
@@ -1124,25 +1400,30 @@ export default function YardMapPage({ canManage = false }) {
     });
   }
 
-  const mapCanvas = (
-    <YardMapCanvas
-      editMode={editMode}
-      calibrationPoints={draftCalibrationPoints}
-      drawZoneMode={addLocationMode}
-      calibrationTapMode={calibrationTapMode}
-      gpsPosition={gpsMapPosition}
-      gpsAccuracy={gpsState.position?.coords?.accuracy
-        ? gpsState.position.coords.accuracy * 3.28084
-        : 0}
-      locations={mapLocations}
-      moveLocationId={moveLocationId}
-      onMapClick={handleMapClick}
-      onDrawZone={drawYardZone}
-      onSelectLocation={(location) => setSelectedLocationId(location.id)}
-      selectedLocationId={selectedLocationId}
-      zoom={mapZoom}
-    />
-  );
+  function renderMapCanvas({ fillViewport = false } = {}) {
+    return (
+      <YardMapCanvas
+        editMode={editMode}
+        calibrationPoints={draftCalibrationPoints}
+        drawZoneMode={addLocationMode}
+        calibrationTapMode={calibrationTapMode}
+        fillViewport={fillViewport}
+        gpsPosition={gpsMapPosition}
+        gpsAccuracy={gpsState.position?.coords?.accuracy
+          ? gpsState.position.coords.accuracy * 3.28084
+          : 0}
+        locations={mapLocations}
+        moveLocationId={moveLocationId}
+        onMapClick={handleMapClick}
+        onDrawZone={drawYardZone}
+        onSelectLocation={(location) => setSelectedLocationId(location.id)}
+        onZoomIn={() => changeMapZoom(0.25)}
+        onZoomOut={() => changeMapZoom(-0.25)}
+        selectedLocationId={selectedLocationId}
+        zoom={mapZoom}
+      />
+    );
+  }
 
   const editToolbar = editMode ? (
     <YardEditToolbar
@@ -1172,42 +1453,44 @@ export default function YardMapPage({ canManage = false }) {
   ) : null;
 
   return (
-    <PageContainer className="max-w-[1800px]">
-      <Breadcrumbs items={["Yard", "Yard Map"]} />
-      <div className="mt-4 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+    <PageContainer className="max-w-[1800px] pb-24 sm:pb-8">
+      <div className="hidden sm:block">
+        <Breadcrumbs items={["Yard", "Yard Map"]} />
+      </div>
+      <div className="mt-1 flex flex-col gap-3 sm:mt-4 sm:gap-5 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <p className="text-sm font-black uppercase tracking-[0.24em] text-red-500">
+          <p className="text-[11px] font-black uppercase tracking-[0.22em] text-red-500 sm:text-sm sm:tracking-[0.24em]">
             Yard · Material locations
           </p>
-          <h1 className="mt-2 text-4xl font-black tracking-tight text-slate-950 sm:text-5xl">
+          <h1 className="mt-1 text-3xl font-black tracking-tight text-slate-950 sm:mt-2 sm:text-5xl">
             Walkable Yard Map
           </h1>
-          <p className="mt-3 max-w-3xl text-lg font-semibold text-slate-500">
+          <p className="mt-1 max-w-3xl text-sm font-semibold text-slate-500 sm:mt-3 sm:text-lg">
             See where materials live, open a location photo, and use your device GPS while walking the yard.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
           <button
             type="button"
             onClick={startGps}
-            className={`inline-flex items-center gap-2 rounded-xl border px-4 py-3 text-sm font-black shadow-sm ${
-              gpsState.status === "tracking"
+            className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border px-3 py-3 text-sm font-black shadow-sm sm:px-4 ${
+              gpsIsActive
                 ? "border-blue-200 bg-blue-50 text-blue-700"
                 : "border-slate-200 bg-white text-slate-800"
             }`}
           >
-            {gpsState.status === "tracking" ? (
+            {gpsIsActive ? (
               <LocateFixed aria-hidden="true" className="h-4 w-4" />
             ) : (
               <Crosshair aria-hidden="true" className="h-4 w-4" />
             )}
-            {gpsState.status === "tracking" ? "GPS tracking on" : "Show my location"}
+            {gpsButtonLabel}
           </button>
           {canManage ? (
             <button
               type="button"
               onClick={editMode ? finishEditing : beginEditing}
-              className={`inline-flex items-center gap-2 rounded-xl border px-4 py-3 text-sm font-black shadow-sm ${
+              className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border px-3 py-3 text-sm font-black shadow-sm sm:px-4 ${
                 editMode
                   ? "border-red-500 bg-red-500 text-white"
                   : "border-slate-200 bg-white text-slate-800"
@@ -1220,9 +1503,9 @@ export default function YardMapPage({ canManage = false }) {
           <button
             type="button"
             onClick={() => setFullScreen(true)}
-            className="group inline-flex items-center gap-3 overflow-hidden rounded-xl bg-slate-950 pr-4 text-sm font-black text-white shadow-lg"
+            className="group col-span-2 inline-flex min-h-12 items-center justify-center gap-3 overflow-hidden rounded-xl bg-slate-950 pr-4 text-sm font-black text-white shadow-lg sm:col-auto sm:justify-start"
           >
-            <img src={YARD_MAP_URL} alt="" className="h-12 w-16 object-cover" />
+            <img src={YARD_MAP_URL} alt="" className="hidden h-12 w-16 object-cover sm:block" />
             <Expand aria-hidden="true" className="h-4 w-4" /> View map
           </button>
         </div>
@@ -1254,20 +1537,20 @@ export default function YardMapPage({ canManage = false }) {
 
       {editMode && !fullScreen ? <div className="mt-5">{editToolbar}</div> : null}
 
-      <div className="mt-6 grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
-        <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
+      <div className="mt-3 grid gap-5 sm:mt-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm sm:rounded-3xl">
+          <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-3 py-2.5 sm:px-5 sm:py-4">
             <div>
-              <p className="text-xs font-black uppercase tracking-[0.2em] text-red-500">Live yard view</p>
-              <h2 className="mt-1 text-2xl font-black text-slate-950">Capital Lumber yard</h2>
+              <p className="text-[10px] font-black uppercase tracking-[0.18em] text-red-500 sm:text-xs sm:tracking-[0.2em]">Live yard view</p>
+              <h2 className="text-lg font-black text-slate-950 sm:mt-1 sm:text-2xl">Capital Lumber yard</h2>
             </div>
             <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-black uppercase tracking-wider text-slate-600">
               {locations.length} {locations.length === 1 ? "location" : "locations"}
             </span>
           </div>
-          {mapCanvas}
+          {renderMapCanvas()}
         </section>
-        <div className="space-y-5">
+        <div className="hidden space-y-5 xl:block">
           <LocationEditor
             canManage={canManage && editMode}
             location={selectedLocation}
@@ -1346,13 +1629,13 @@ export default function YardMapPage({ canManage = false }) {
       </div>
 
       {fullScreen ? (
-        <div className="fixed inset-0 z-[140] flex flex-col bg-slate-950/95 p-2 sm:p-4">
-          <header className="mb-3 flex items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 shadow-xl">
+        <div className="fixed inset-0 z-[140] flex flex-col bg-slate-950/95 sm:p-4">
+          <header className="flex items-center justify-between gap-2 bg-white px-3 py-2 shadow-xl sm:mb-3 sm:gap-3 sm:rounded-2xl sm:px-4 sm:py-3">
             <div className="flex items-center gap-3">
-              <img src={YARD_MAP_URL} alt="" className="h-11 w-16 rounded-lg border object-cover" />
+              <img src={YARD_MAP_URL} alt="" className="hidden h-11 w-16 rounded-lg border object-cover sm:block" />
               <div>
                 <p className="text-[10px] font-black uppercase tracking-[0.2em] text-red-500">Walkable yard map</p>
-                <p className="font-black text-slate-950">Select a zone for its material details</p>
+                <p className="text-sm font-black text-slate-950 sm:text-base">Tap a zone for material details</p>
               </div>
             </div>
             <div className="flex items-center gap-2">
@@ -1360,7 +1643,7 @@ export default function YardMapPage({ canManage = false }) {
                 <button
                   type="button"
                   onClick={editMode ? finishEditing : beginEditing}
-                  className={`hidden items-center gap-2 rounded-xl px-3 py-2 text-sm font-black sm:flex ${
+                  className={`flex h-11 items-center justify-center gap-2 rounded-xl px-3 text-sm font-black ${
                     editMode
                       ? "bg-emerald-600 text-white"
                       : "border border-slate-200 text-slate-800"
@@ -1371,15 +1654,31 @@ export default function YardMapPage({ canManage = false }) {
                   ) : (
                     <Edit3 className="h-4 w-4" />
                   )}
-                  {editMode ? "Finish editing" : "Edit map"}
+                  <span className="hidden sm:inline">{editMode ? "Finish editing" : "Edit map"}</span>
                 </button>
               ) : null}
               <button
                 type="button"
                 onClick={startGps}
-                className="hidden items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-black sm:flex"
+                className={`flex h-11 items-center justify-center gap-2 rounded-xl border px-3 text-sm font-black ${
+                  gpsIsActive
+                    ? "border-blue-200 bg-blue-50 text-blue-700"
+                    : "border-slate-200 text-slate-800"
+                }`}
+                aria-label={gpsButtonLabel}
               >
-                <Crosshair className="h-4 w-4" /> Locate me
+                {gpsIsActive ? (
+                  <LocateFixed className="h-4 w-4" />
+                ) : (
+                  <Crosshair className="h-4 w-4" />
+                )}
+                <span className="hidden sm:inline">
+                  {gpsState.status === "tracking"
+                    ? "Live GPS"
+                    : gpsState.status === "locating"
+                      ? "Locating..."
+                      : "Locate me"}
+                </span>
               </button>
               <button
                 type="button"
@@ -1392,9 +1691,27 @@ export default function YardMapPage({ canManage = false }) {
             </div>
           </header>
           {editMode ? <div className="mb-3">{editToolbar}</div> : null}
+          {message ? (
+            <div className="mx-2 mb-3 flex items-start justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm font-bold text-blue-900 shadow-lg sm:mx-0">
+              <span>{message}</span>
+              <button
+                type="button"
+                onClick={() => setMessage("")}
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full hover:bg-blue-100"
+                aria-label="Dismiss map message"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          ) : null}
+          {gpsState.error ? (
+            <div className="mx-2 mb-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-950 shadow-lg sm:mx-0">
+              {gpsState.error}
+            </div>
+          ) : null}
           <div className="grid min-h-0 flex-1 gap-3 xl:grid-cols-[minmax(0,1fr)_360px]">
-            <div className="min-h-0 overflow-auto rounded-2xl bg-white p-2">{mapCanvas}</div>
-            <div className="min-h-0 space-y-3 overflow-auto rounded-2xl bg-white p-3">
+            <div className="min-h-0 overflow-hidden bg-white p-1 sm:rounded-2xl sm:p-2">{renderMapCanvas({ fillViewport: true })}</div>
+            <div className="hidden min-h-0 space-y-3 overflow-auto rounded-2xl bg-white p-3 xl:block">
               <LocationEditor
                 canManage={canManage && editMode}
                 location={selectedLocation}
@@ -1418,6 +1735,44 @@ export default function YardMapPage({ canManage = false }) {
               ) : null}
             </div>
           </div>
+        </div>
+      ) : null}
+
+      {selectedLocation ? (
+        <div className="fixed inset-x-0 bottom-0 z-[160] max-h-[72svh] overflow-y-auto rounded-t-3xl border-t border-slate-200 bg-white p-2 shadow-[0_-18px_45px_rgba(15,23,42,0.28)] xl:hidden">
+          <div className="sticky top-0 z-10 mb-1 flex items-center justify-between rounded-2xl bg-white/95 px-3 py-2 backdrop-blur">
+            <div className="min-w-0">
+              <p className="text-[10px] font-black uppercase tracking-[0.18em] text-red-500">
+                Yard location
+              </p>
+              <p className="truncate text-base font-black text-slate-950">
+                {selectedLocation.name || "New material zone"}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedLocationId("")}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700"
+              aria-label="Close yard location details"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+          <LocationEditor
+            canManage={canManage && editMode}
+            location={selectedLocation}
+            onDelete={deleteLocation}
+            onMove={(location) => {
+              setMoveLocationId(location.id);
+              setAddLocationMode(false);
+              setCalibrationTapMode(false);
+              setSelectedLocationId("");
+              setMessage("Tap the new center of this yard zone.");
+            }}
+            onSave={saveLocation}
+            onUploadPhoto={uploadLocationPhoto}
+            saving={saving}
+          />
         </div>
       ) : null}
     </PageContainer>
