@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import Breadcrumbs from "../components/Breadcrumbs";
 import PageContainer from "../components/PageContainer";
+import TruckDeliveryEvent from "../components/TruckDeliveryEvent";
 import useTruckYardActivity from "../hooks/useTruckYardActivity";
 import {
   getFirstVehicleValue,
@@ -48,6 +49,8 @@ const MAP_HEIGHT = 640;
 const DEFAULT_MAP_CENTER = { latitude: 43.615, longitude: -116.39 };
 const REFRESH_INTERVAL_MS = 30000;
 const LIVE_STATUS_TEST_STEP_MS = 2800;
+const MAP_WHEEL_ZOOM_THRESHOLD = 80;
+const MAP_WHEEL_ZOOM_COOLDOWN_MS = 280;
 
 const LIVE_STATUS_TEST_STEPS = [
   {
@@ -658,6 +661,11 @@ export default function DispatchTrucksPage({
     : "/api/bouncie/auth/start";
   const mapFrameRef = useRef(null);
   const mapPanRef = useRef(null);
+  const mapWheelZoomRef = useRef({
+    accumulatedDelta: 0,
+    direction: 0,
+    lastZoomAt: 0,
+  });
   const didFitInitialVehiclesRef = useRef(false);
   const [vehicles, setVehicles] = useState([]);
   const [vehicleSettings, setVehicleSettings] = useState([]);
@@ -1271,6 +1279,87 @@ export default function DispatchTrucksPage({
     setMapZoom(Math.max(8, Math.min(17, nextZoom)));
   }
 
+  function zoomMapAtPoint(nextZoom, clientX, clientY) {
+    const clampedZoom = Math.max(8, Math.min(17, nextZoom));
+    const mapFrame = mapFrameRef.current;
+
+    if (!mapFrame || clampedZoom === mapZoom) {
+      setMapZoom(clampedZoom);
+      return;
+    }
+
+    const bounds = mapFrame.getBoundingClientRect();
+    if (bounds.width === 0 || bounds.height === 0) {
+      setMapZoom(clampedZoom);
+      return;
+    }
+
+    const mapX = ((clientX - bounds.left) / bounds.width) * MAP_WIDTH;
+    const mapY = ((clientY - bounds.top) / bounds.height) * MAP_HEIGHT;
+    const currentCenterWorld = toWorldPoint(mapCenter, mapZoom);
+    const cursorGeoPoint = fromWorldPoint(
+      {
+        x: currentCenterWorld.x + mapX - MAP_WIDTH / 2,
+        y: currentCenterWorld.y + mapY - MAP_HEIGHT / 2,
+      },
+      mapZoom,
+    );
+    const cursorWorldAtNextZoom = toWorldPoint(cursorGeoPoint, clampedZoom);
+
+    setMapCenter(
+      fromWorldPoint(
+        {
+          x: cursorWorldAtNextZoom.x - mapX + MAP_WIDTH / 2,
+          y: cursorWorldAtNextZoom.y - mapY + MAP_HEIGHT / 2,
+        },
+        clampedZoom,
+      ),
+    );
+    setMapZoom(clampedZoom);
+  }
+
+  function handleMapWheel(event) {
+    event.preventDefault();
+
+    const direction = Math.sign(event.deltaY);
+    if (!direction) return;
+
+    const wheelState = mapWheelZoomRef.current;
+    if (wheelState.direction !== direction) {
+      wheelState.accumulatedDelta = 0;
+      wheelState.direction = direction;
+    }
+
+    const normalizedDelta =
+      event.deltaMode === 1
+        ? event.deltaY * 16
+        : event.deltaMode === 2
+          ? event.deltaY * MAP_HEIGHT
+          : event.deltaY;
+    const now = performance.now();
+
+    wheelState.accumulatedDelta += normalizedDelta;
+
+    if (now - wheelState.lastZoomAt < MAP_WHEEL_ZOOM_COOLDOWN_MS) {
+      wheelState.accumulatedDelta = 0;
+      return;
+    }
+
+    if (Math.abs(wheelState.accumulatedDelta) < MAP_WHEEL_ZOOM_THRESHOLD) {
+      return;
+    }
+
+    const zoomDirection = wheelState.accumulatedDelta < 0 ? 1 : -1;
+    wheelState.accumulatedDelta = 0;
+    wheelState.lastZoomAt = now;
+
+    zoomMapAtPoint(
+      mapZoom + zoomDirection,
+      event.clientX,
+      event.clientY,
+    );
+  }
+
   function handleMapPointerDown(event) {
     if (event.button !== 0 || event.target.closest?.("[data-map-control]")) {
       return;
@@ -1736,6 +1825,13 @@ export default function DispatchTrucksPage({
                       Assigned delivery #{deliveryDetails.orderNumber}
                     </span>
                   ) : null}
+                  <TruckDeliveryEvent
+                    atYard={atYard}
+                    departedAt={activity.departedAt}
+                    delivery={activity.latestCompletedDelivery}
+                    returnedAt={activity.returnedAt}
+                    showAddress
+                  />
                 </button>
               );
             })}
@@ -1836,6 +1932,12 @@ export default function DispatchTrucksPage({
                               {yardActivity.message}
                             </span>
                           ) : null}
+                          <TruckDeliveryEvent
+                            atYard={yardActivity?.atYard === true}
+                            departedAt={yardActivity?.departedAt}
+                            delivery={yardActivity?.latestCompletedDelivery}
+                            returnedAt={yardActivity?.returnedAt}
+                          />
                           <span className="mt-2 flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.08em] text-slate-400">
                             <Clock3 className="h-3.5 w-3.5" aria-hidden="true" />
                             {truckRow.lastUpdated || "Report time unavailable"}
@@ -2059,6 +2161,18 @@ export default function DispatchTrucksPage({
                                 {truckRow.yardActivity.message}
                               </span>
                             ) : null}
+                            <TruckDeliveryEvent
+                              atYard={
+                                truckRow.yardActivity?.atYard === true
+                              }
+                              departedAt={
+                                truckRow.yardActivity?.departedAt
+                              }
+                              delivery={
+                                truckRow.yardActivity?.latestCompletedDelivery
+                              }
+                              returnedAt={truckRow.yardActivity?.returnedAt}
+                            />
                             <span className="mt-2 flex items-center gap-1 text-[9px] font-black uppercase tracking-[0.06em] text-slate-400">
                               <Clock3 className="h-3 w-3" aria-hidden="true" />
                               {truckRow.lastUpdated || "No report time"}
@@ -2082,10 +2196,7 @@ export default function DispatchTrucksPage({
             onPointerMove={handleMapPointerMove}
             onPointerUp={handleMapPointerUp}
             onPointerCancel={handleMapPointerUp}
-            onWheel={(event) => {
-              event.preventDefault();
-              zoomMap(mapZoom + (event.deltaY < 0 ? 1 : -1));
-            }}
+            onWheel={handleMapWheel}
           >
             {visibleMapTiles.map((tile) => (
               <img

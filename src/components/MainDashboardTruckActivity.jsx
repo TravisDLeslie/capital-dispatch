@@ -1,5 +1,6 @@
 import { ArrowRight, Clock3, MapPin, Navigation, Truck } from "lucide-react";
 import useTruckYardActivity from "../hooks/useTruckYardActivity";
+import TruckDeliveryEvent from "./TruckDeliveryEvent";
 import {
   CAPITAL_LUMBER_YARD,
   formatYardDepartureTime,
@@ -174,6 +175,13 @@ export default function MainDashboardTruckActivity({
                     <span className="line-clamp-2">{deliveryDetails.address}</span>
                   </span>
                 ) : null}
+                <TruckDeliveryEvent
+                  atYard={atYard}
+                  departedAt={activity.departedAt}
+                  delivery={activity.latestCompletedDelivery}
+                  returnedAt={activity.returnedAt}
+                  showAddress
+                />
               </button>
             );
           })}

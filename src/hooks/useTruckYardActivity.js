@@ -11,7 +11,9 @@ import { subscribeToBouncieVehicleSettings } from "../utils/bouncieVehicleStorag
 import {
   buildTruckYardActivityMessage,
   findAssignedDeliveryForTruck,
+  findLatestCompletedDeliveryForTruck,
   findLatestYardDeparture,
+  findLatestYardReturn,
   getLocalDayWindow,
   getTruckOperationalState,
   isInsideCapitalLumberYard,
@@ -121,7 +123,7 @@ export default function useTruckYardActivity({
 } = {}) {
   const [internalVehicles, setInternalVehicles] = useState([]);
   const [internalVehicleSettings, setInternalVehicleSettings] = useState([]);
-  const [departuresByVehicleId, setDeparturesByVehicleId] = useState({});
+  const [yardTripsByVehicleId, setYardTripsByVehicleId] = useState({});
   const [refreshTick, setRefreshTick] = useState(0);
   const [isLoading, setIsLoading] = useState(providedVehicles == null);
   const [error, setError] = useState("");
@@ -209,7 +211,7 @@ export default function useTruckYardActivity({
 
   useEffect(() => {
     if (vehicles.length === 0) {
-      setDeparturesByVehicleId({});
+      setYardTripsByVehicleId({});
       return undefined;
     }
 
@@ -217,12 +219,14 @@ export default function useTruckYardActivity({
     const dayWindow = getLocalDayWindow();
 
     async function loadDepartures() {
-      const departureEntries = await Promise.all(
+      const yardTripEntries = await Promise.all(
         vehicles.map(async (vehicle, index) => {
           const vehicleId = getVehicleKey(vehicle, index);
           const imei = getVehicleImei(vehicle);
 
-          if (!imei) return [vehicleId, null];
+          if (!imei) {
+            return [vehicleId, { departure: null, yardReturn: null }];
+          }
 
           try {
             const searchParams = new URLSearchParams({
@@ -236,25 +240,30 @@ export default function useTruckYardActivity({
             );
             const data = await readApiJson(response, "Bouncie trips route");
 
-            if (!response.ok) return [vehicleId, null];
+            if (!response.ok) {
+              return [vehicleId, { departure: null, yardReturn: null }];
+            }
+
+            const trips = Array.isArray(data.trips) ? data.trips : [];
 
             return [
               vehicleId,
-              findLatestYardDeparture(
-                Array.isArray(data.trips) ? data.trips : [],
-              ),
+              {
+                departure: findLatestYardDeparture(trips),
+                yardReturn: findLatestYardReturn(trips),
+              },
             ];
           } catch (loadError) {
             if (loadError.name !== "AbortError") {
               console.error("Unable to load a truck's yard departure:", loadError);
             }
-            return [vehicleId, null];
+            return [vehicleId, { departure: null, yardReturn: null }];
           }
         }),
       );
 
       if (!abortController.signal.aborted) {
-        setDeparturesByVehicleId(Object.fromEntries(departureEntries));
+        setYardTripsByVehicleId(Object.fromEntries(yardTripEntries));
       }
     }
 
@@ -291,7 +300,9 @@ export default function useTruckYardActivity({
         ]
           .map(normalizeTruckIdentifier)
           .filter(Boolean);
-        const departure = departuresByVehicleId[id] || null;
+        const yardTrips = yardTripsByVehicleId[id] || {};
+        const departure = yardTrips.departure || null;
+        const yardReturn = yardTrips.yardReturn || null;
         const atYard = coordinates
           ? isInsideCapitalLumberYard(coordinates)
           : null;
@@ -308,6 +319,10 @@ export default function useTruckYardActivity({
           engineRunning: motion.engineRunning,
           id,
           isMoving: motion.isMoving,
+          latestCompletedDelivery: findLatestCompletedDeliveryForTruck(
+            deliveries,
+            identifiers,
+          ),
           operationalState: getTruckOperationalState({
             atYard,
             isMoving: motion.isMoving,
@@ -316,6 +331,7 @@ export default function useTruckYardActivity({
             setting?.mapBadgeIconUrl || setting?.mapBadgeIconDataUrl || "",
           ).trim(),
           photoDataUrl: String(setting?.photoDataUrl || "").trim(),
+          returnedAt: yardReturn?.endTime || "",
           speed: motion.speed,
           title,
           vehicle,
@@ -326,7 +342,7 @@ export default function useTruckYardActivity({
           message: buildTruckYardActivityMessage(activity),
         };
       }),
-    [deliveries, departuresByVehicleId, vehicleSettings, vehicles],
+    [deliveries, vehicleSettings, vehicles, yardTripsByVehicleId],
   );
 
   return {

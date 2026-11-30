@@ -149,6 +149,29 @@ export function findLatestYardDeparture(trips) {
     )[0]?.trip || null;
 }
 
+export function findLatestYardReturn(trips) {
+  return (Array.isArray(trips) ? trips : [])
+    .map((trip) => ({
+      trip,
+      coordinates: getBouncieTripCoordinates(trip),
+    }))
+    .filter(({ coordinates }) => {
+      if (coordinates.length < 2) return false;
+
+      const lastCoordinate = coordinates[coordinates.length - 1];
+
+      return (
+        isInsideCapitalLumberYard(lastCoordinate) &&
+        coordinates.some((point) => !isInsideCapitalLumberYard(point))
+      );
+    })
+    .sort(
+      (firstReturn, secondReturn) =>
+        new Date(secondReturn.trip?.endTime || 0).getTime() -
+        new Date(firstReturn.trip?.endTime || 0).getTime(),
+    )[0]?.trip || null;
+}
+
 export function getLocalDayKey(value = new Date()) {
   const date = value instanceof Date ? value : new Date(value);
 
@@ -232,6 +255,26 @@ function identifiersMatch(firstIdentifier, secondIdentifier) {
   );
 }
 
+function deliveryMatchesTruckIdentifiers(delivery, normalizedTruckIdentifiers) {
+  const deliveryTruckLabels = getDeliveryTruckLabels(delivery);
+
+  return deliveryTruckLabels.some((deliveryTruckLabel) =>
+    normalizedTruckIdentifiers.some((truckIdentifier) =>
+      identifiersMatch(deliveryTruckLabel, truckIdentifier),
+    ),
+  );
+}
+
+function getDeliveryCompletedAt(delivery) {
+  return String(
+    delivery?.deliveredAt ||
+      delivery?.completedAt ||
+      delivery?.deliveryOverrideAt ||
+      delivery?.updatedAt ||
+      "",
+  ).trim();
+}
+
 export function findAssignedDeliveryForTruck(
   deliveries,
   truckIdentifiers,
@@ -249,15 +292,9 @@ export function findAssignedDeliveryForTruck(
   return (Array.isArray(deliveries) ? deliveries : [])
     .filter((delivery) => !isDeliveryComplete(delivery))
     .filter((delivery) => String(delivery?.deliveryDate || "") === dayKey)
-    .filter((delivery) => {
-      const deliveryTruckLabels = getDeliveryTruckLabels(delivery);
-
-      return deliveryTruckLabels.some((deliveryTruckLabel) =>
-        normalizedTruckIdentifiers.some((truckIdentifier) =>
-          identifiersMatch(deliveryTruckLabel, truckIdentifier),
-        ),
-      );
-    })
+    .filter((delivery) =>
+      deliveryMatchesTruckIdentifiers(delivery, normalizedTruckIdentifiers),
+    )
     .sort((firstDelivery, secondDelivery) => {
       const firstIsToday = String(firstDelivery?.deliveryDate || "") === dayKey;
       const secondIsToday = String(secondDelivery?.deliveryDate || "") === dayKey;
@@ -276,8 +313,66 @@ export function findAssignedDeliveryForTruck(
     })[0] || null;
 }
 
+export function findLatestCompletedDeliveryForTruck(
+  deliveries,
+  truckIdentifiers,
+  dayKey = getLocalDayKey(),
+) {
+  const normalizedTruckIdentifiers = (Array.isArray(truckIdentifiers)
+    ? truckIdentifiers
+    : [truckIdentifiers]
+  )
+    .map(normalizeTruckIdentifier)
+    .filter(Boolean);
+
+  if (normalizedTruckIdentifiers.length === 0) return null;
+
+  return (Array.isArray(deliveries) ? deliveries : [])
+    .filter((delivery) => isDeliveryComplete(delivery))
+    .filter((delivery) => {
+      const completedAt = getDeliveryCompletedAt(delivery);
+      return completedAt && getLocalDayKey(completedAt) === dayKey;
+    })
+    .filter((delivery) =>
+      deliveryMatchesTruckIdentifiers(delivery, normalizedTruckIdentifiers),
+    )
+    .sort(
+      (firstDelivery, secondDelivery) =>
+        new Date(getDeliveryCompletedAt(secondDelivery)).getTime() -
+        new Date(getDeliveryCompletedAt(firstDelivery)).getTime(),
+    )[0] || null;
+}
+
 export function getDeliveryActivityDetails(delivery) {
   if (!delivery) return null;
+
+  const materialLabels = (Array.isArray(delivery.items) ? delivery.items : [])
+    .map((item) => {
+      const description = String(
+        item?.description ||
+          item?.itemDescription ||
+          item?.name ||
+          item?.productName ||
+          item?.itemName ||
+          "",
+      ).trim();
+      const quantity = String(item?.quantity || item?.qty || "").trim();
+
+      if (!description && !quantity) return "";
+      if (!description) return `Qty ${quantity}`;
+      if (!quantity) return description;
+
+      return `Qty ${quantity} · ${description}`;
+    })
+    .filter(Boolean);
+  const firstMaterial = materialLabels[0] || "Material delivered";
+  const remainingMaterialCount = Math.max(0, materialLabels.length - 1);
+  const driver = String(
+    delivery.driver ||
+      delivery.drivers?.[0] ||
+      delivery.dispatchAssignments?.[0]?.driver ||
+      "",
+  ).trim();
 
   return {
     address: String(
@@ -295,6 +390,12 @@ export function getDeliveryActivityDetails(delivery) {
     orderNumber: String(delivery.orderNumber || "")
       .trim()
       .replace(/^#+/, ""),
+    completedAt: getDeliveryCompletedAt(delivery),
+    driver,
+    materialCount: materialLabels.length,
+    materialSummary: remainingMaterialCount
+      ? `${firstMaterial} +${remainingMaterialCount} more`
+      : firstMaterial,
   };
 }
 
@@ -314,11 +415,33 @@ export function formatYardDepartureTime(value) {
 export function buildTruckYardActivityMessage(activity) {
   const truckName = activity?.title || "Truck";
   const departureTime = formatYardDepartureTime(activity?.departedAt);
+  const returnTime = formatYardDepartureTime(activity?.returnedAt);
   const deliveryDetails = getDeliveryActivityDetails(
     activity?.assignedDelivery,
   );
+  const completedDeliveryDetails = getDeliveryActivityDetails(
+    activity?.latestCompletedDelivery,
+  );
+  const completedTimestamp = new Date(
+    completedDeliveryDetails?.completedAt || 0,
+  ).getTime();
+  const returnedTimestamp = new Date(activity?.returnedAt || 0).getTime();
+  const returnedAfterDelivery =
+    Boolean(returnTime) &&
+    Boolean(completedDeliveryDetails) &&
+    Number.isFinite(completedTimestamp) &&
+    Number.isFinite(returnedTimestamp) &&
+    returnedTimestamp >= completedTimestamp;
 
   if (activity?.atYard === true) {
+    if (returnedAfterDelivery) {
+      const orderLabel = completedDeliveryDetails.orderNumber
+        ? `Order #${completedDeliveryDetails.orderNumber}`
+        : "a delivery";
+
+      return `${truckName} returned to Capital Lumber at ${returnTime} after completing ${orderLabel}`;
+    }
+
     return departureTime
       ? `${truckName} is at Capital Lumber · last left at ${departureTime}`
       : `${truckName} is at Capital Lumber`;
