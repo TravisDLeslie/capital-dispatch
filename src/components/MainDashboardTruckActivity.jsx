@@ -177,6 +177,7 @@ export default function MainDashboardTruckActivity({
                 ) : null}
                 <TruckDeliveryEvent
                   atYard={atYard}
+                  compact
                   departedAt={activity.departedAt}
                   delivery={activity.latestCompletedDelivery}
                   returnedAt={activity.returnedAt}

@@ -454,6 +454,7 @@ function DeliveryDetailModal({
 
 export default function TruckDeliveryEvent({
   atYard = false,
+  compact = false,
   departedAt = "",
   delivery,
   returnedAt = "",
@@ -485,16 +486,66 @@ export default function TruckDeliveryEvent({
     ? "Order #" + details.orderNumber
     : "Delivery";
 
+  const openDetails = (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setIsOpen(true);
+  };
+
+  const detailModal = isOpen ? (
+    <DeliveryDetailModal
+      departedAt={departedAt}
+      details={details}
+      delivery={delivery}
+      hasDeparture={hasDeparture}
+      hasReturned={hasReturned}
+      onClose={() => setIsOpen(false)}
+      returnedAt={returnedAt}
+    />
+  ) : null;
+
+  if (compact) {
+    return (
+      <>
+        <span
+          className="mt-2 flex h-9 min-w-0 cursor-pointer items-center gap-2 rounded-lg border border-emerald-200 bg-white/90 px-2.5 shadow-sm transition hover:border-emerald-400 hover:shadow-md"
+          title={`Open ${orderLabel} delivery details and photos`}
+          onClick={openDetails}
+        >
+          <CheckCircle2
+            className="h-3.5 w-3.5 shrink-0 text-emerald-600"
+            aria-hidden="true"
+          />
+          <span className="shrink-0 text-[9px] font-black uppercase tracking-[0.07em] text-emerald-700">
+            Delivered
+          </span>
+          <span className="min-w-0 flex-1 truncate text-[10px] font-black text-slate-950">
+            {orderLabel} · {details.customer}
+          </span>
+          {completedTime ? (
+            <span className="shrink-0 text-[9px] font-black text-emerald-700">
+              {completedTime}
+            </span>
+          ) : null}
+          {hasReturned ? (
+            <CornerDownLeft
+              className="h-3.5 w-3.5 shrink-0 text-emerald-600"
+              aria-label={`Back at yard ${returnedTime}`}
+            />
+          ) : null}
+        </span>
+
+        {detailModal}
+      </>
+    );
+  }
+
   return (
     <>
       <span
         className="mt-2.5 block cursor-pointer rounded-xl border border-emerald-200 bg-white/90 px-2.5 py-2 shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-400 hover:shadow-md"
         title="Open delivery details and photos"
-        onClick={(event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          setIsOpen(true);
-        }}
+        onClick={openDetails}
       >
         <span className="flex min-w-0 items-center justify-between gap-2">
           <span className="inline-flex min-w-0 items-center gap-1 text-[9px] font-black uppercase tracking-[0.08em] text-emerald-700">
@@ -549,17 +600,7 @@ export default function TruckDeliveryEvent({
         ) : null}
       </span>
 
-      {isOpen ? (
-        <DeliveryDetailModal
-          departedAt={departedAt}
-          details={details}
-          delivery={delivery}
-          hasDeparture={hasDeparture}
-          hasReturned={hasReturned}
-          onClose={() => setIsOpen(false)}
-          returnedAt={returnedAt}
-        />
-      ) : null}
+      {detailModal}
     </>
   );
 }
