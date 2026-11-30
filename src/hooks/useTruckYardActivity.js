@@ -4,6 +4,7 @@ import {
   getVehicleCoordinates,
   getVehicleDefaultAppTitle,
   getVehicleKey,
+  getVehicleLocationAddress,
   getVehicleName,
   getVehicleYearMakeModel,
 } from "../utils/bouncieVehicleFormatters";
@@ -323,6 +324,7 @@ export default function useTruckYardActivity({
             deliveries,
             identifiers,
           ),
+          locationAddress: getVehicleLocationAddress(vehicle),
           operationalState: getTruckOperationalState({
             atYard,
             isMoving: motion.isMoving,

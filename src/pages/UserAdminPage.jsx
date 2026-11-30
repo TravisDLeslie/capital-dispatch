@@ -103,9 +103,10 @@ const permissionGroups = [
     ],
   },
   {
-    title: "Yard Tasks",
+    title: "Yard",
     permissions: [
       { id: "yard-tasks", label: "Yard Tasks" },
+      { id: "yard-map", label: "Yard Map" },
     ],
   },
   {
@@ -273,7 +274,7 @@ const legacyRolePermissionPresets = {
     "search",
     "trace",
   ],
-  "yard-tasks": ["dashboard", "yard-tasks"],
+  "yard-tasks": ["dashboard", "yard-tasks", "yard-map"],
   south: [
     "dashboard",
     "dispatch",

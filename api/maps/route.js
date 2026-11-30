@@ -63,6 +63,22 @@ function readDepartureTime(value) {
   return departureTime.toISOString();
 }
 
+function readLatLng(latitudeValue, longitudeValue) {
+  const latitude = Number(latitudeValue);
+  const longitude = Number(longitudeValue);
+
+  if (
+    !Number.isFinite(latitude) ||
+    !Number.isFinite(longitude) ||
+    Math.abs(latitude) > 90 ||
+    Math.abs(longitude) > 180
+  ) {
+    return null;
+  }
+
+  return { latitude, longitude };
+}
+
 export default async function handler(request, response) {
   if (request.method !== "GET") {
     response.setHeader("Allow", "GET");
@@ -73,6 +89,10 @@ export default async function handler(request, response) {
   const apiKey = getGoogleMapsApiKey();
   const origin = String(request.query.origin || "").trim();
   const destination = String(request.query.destination || "").trim();
+  const originLatLng = readLatLng(
+    request.query.originLatitude,
+    request.query.originLongitude,
+  );
   const waypointAddresses = readWaypointAddresses(request.query.waypoints);
   const departureTime = readDepartureTime(request.query.departureTime);
   const shouldOptimizeWaypoints =
@@ -82,7 +102,7 @@ export default async function handler(request, response) {
     return;
   }
 
-  if (!origin || !destination) {
+  if ((!origin && !originLatLng) || !destination) {
     response.status(400).json({ error: "Origin and destination are required." });
     return;
   }
@@ -99,7 +119,9 @@ export default async function handler(request, response) {
             "routes.duration,routes.staticDuration,routes.distanceMeters,routes.polyline.encodedPolyline,routes.optimizedIntermediateWaypointIndex,routes.legs.duration,routes.legs.staticDuration,routes.legs.distanceMeters",
         },
         body: JSON.stringify({
-          origin: { address: origin },
+          origin: originLatLng
+            ? { location: { latLng: originLatLng } }
+            : { address: origin },
           destination: { address: destination },
           ...(waypointAddresses.length > 0
             ? {

@@ -256,8 +256,8 @@ export function getVehicleCoordinates(vehicle) {
   };
 }
 
-export function getVehicleLocationLabel(vehicle) {
-  const address = getFirstVehicleValue(vehicle, [
+export function getVehicleLocationAddress(vehicle) {
+  return getFirstVehicleValue(vehicle, [
     "address",
     "location.address",
     "location.formattedAddress",
@@ -270,6 +270,10 @@ export function getVehicleLocationLabel(vehicle) {
     "place",
     "place.name",
   ]);
+}
+
+export function getVehicleLocationLabel(vehicle) {
+  const address = getVehicleLocationAddress(vehicle);
   const coordinates = getVehicleCoordinates(vehicle);
 
   if (address) {

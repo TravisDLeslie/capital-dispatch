@@ -470,7 +470,7 @@ export default function YardTasksPage({
     <PageContainer>
       <Breadcrumbs
         items={[
-          { label: "Receiving", onClick: () => onPageChange("receiving") },
+          { label: "Yard", onClick: () => onPageChange("yard-map") },
           { label: "Yard Tasks" },
         ]}
       />

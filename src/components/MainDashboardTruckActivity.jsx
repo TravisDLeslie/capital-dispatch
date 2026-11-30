@@ -1,4 +1,5 @@
 import { ArrowRight, Clock3, MapPin, Navigation, Truck } from "lucide-react";
+import { useEffect, useState } from "react";
 import useTruckYardActivity from "../hooks/useTruckYardActivity";
 import TruckDeliveryEvent from "./TruckDeliveryEvent";
 import {
@@ -35,6 +36,131 @@ const TRUCK_STATE_STYLES = {
   },
 };
 
+function getEtaSignature(activity, destination) {
+  const latitude = Number(activity?.coordinates?.latitude);
+  const longitude = Number(activity?.coordinates?.longitude);
+
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || !destination) {
+    return "";
+  }
+
+  return [
+    latitude.toFixed(5),
+    longitude.toFixed(5),
+    destination.toLowerCase(),
+  ].join("|");
+}
+
+function useDeliveryRouteEtas(activities) {
+  const [routeEtas, setRouteEtas] = useState({});
+
+  useEffect(() => {
+    const routableActivities = activities
+      .map((activity) => {
+        const deliveryDetails = getDeliveryActivityDetails(
+          activity.assignedDelivery,
+        );
+        const signature = getEtaSignature(activity, deliveryDetails?.address);
+
+        return { activity, deliveryDetails, signature };
+      })
+      .filter(
+        ({ activity, signature }) => activity.atYard === false && signature,
+      );
+
+    if (routableActivities.length === 0) {
+      setRouteEtas({});
+      return undefined;
+    }
+
+    const abortController = new AbortController();
+    const activeIds = new Set(
+      routableActivities.map(({ activity }) => activity.id),
+    );
+
+    setRouteEtas((currentEtas) => {
+      const nextEtas = Object.fromEntries(
+        Object.entries(currentEtas).filter(([activityId]) =>
+          activeIds.has(activityId),
+        ),
+      );
+
+      routableActivities.forEach(({ activity, signature }) => {
+        const currentEta = currentEtas[activity.id];
+
+        nextEtas[activity.id] =
+          currentEta?.signature === signature
+            ? { ...currentEta, isRefreshing: true }
+            : { isLoading: true, signature };
+      });
+
+      return nextEtas;
+    });
+
+    routableActivities.forEach(
+      async ({ activity, deliveryDetails, signature }) => {
+        const originLatitude = String(activity.coordinates.latitude);
+        const originLongitude = String(activity.coordinates.longitude);
+        const origin =
+          String(activity.locationAddress || "").trim() ||
+          `${originLatitude},${originLongitude}`;
+        const searchParams = new URLSearchParams({
+          destination: deliveryDetails.address,
+          // The reported address keeps this compatible with the currently
+          // deployed route endpoint. Explicit coordinates let newer endpoint
+          // versions route from the truck's exact live position.
+          origin,
+          originLatitude,
+          originLongitude,
+        });
+
+        try {
+          const response = await fetch(`/api/maps/route?${searchParams}`, {
+            signal: abortController.signal,
+          });
+          const routeData = await response.json().catch(() => ({}));
+
+          if (!response.ok) {
+            throw new Error(
+              routeData?.error || "Unable to calculate the delivery ETA.",
+            );
+          }
+
+          if (!abortController.signal.aborted) {
+            setRouteEtas((currentEtas) => ({
+              ...currentEtas,
+              [activity.id]: {
+                distanceText: String(routeData.distanceText || "").trim(),
+                durationText: String(routeData.durationText || "").trim(),
+                isLoading: false,
+                isRefreshing: false,
+                signature,
+              },
+            }));
+          }
+        } catch (routeError) {
+          if (routeError.name === "AbortError") return;
+
+          console.error("Unable to calculate a truck delivery ETA:", routeError);
+          setRouteEtas((currentEtas) => ({
+            ...currentEtas,
+            [activity.id]: {
+              error: routeError.message || "ETA unavailable",
+              isLoading: false,
+              isRefreshing: false,
+              signature,
+            },
+          }));
+        }
+      },
+    );
+
+    return () => abortController.abort();
+  }, [activities]);
+
+  return routeEtas;
+}
+
 export default function MainDashboardTruckActivity({
   deliveries = [],
   onPageChange,
@@ -47,6 +173,7 @@ export default function MainDashboardTruckActivity({
     movingCount,
     parkedCount,
   } = useTruckYardActivity({ deliveries });
+  const routeEtas = useDeliveryRouteEtas(activities);
 
   return (
     <section className="mb-5 overflow-hidden rounded-[2rem] border border-slate-200 bg-white shadow-sm">
@@ -108,6 +235,7 @@ export default function MainDashboardTruckActivity({
             const deliveryDetails = getDeliveryActivityDetails(
               activity.assignedDelivery,
             );
+            const routeEta = routeEtas[activity.id];
             const departureTime = formatYardDepartureTime(activity.departedAt);
             const atYard = activity.atYard === true;
             const stateStyles =
@@ -169,6 +297,23 @@ export default function MainDashboardTruckActivity({
                     "Away from Capital Lumber"
                   )}
                 </span>
+                {deliveryDetails && !atYard ? (
+                  <span className="mt-1.5 flex items-center gap-1 text-[10px] font-black uppercase tracking-[0.06em] text-blue-700">
+                    <Navigation className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    {routeEta?.durationText ? (
+                      <>
+                        {routeEta.durationText} away
+                        {routeEta.distanceText
+                          ? ` · ${routeEta.distanceText}`
+                          : ""}
+                      </>
+                    ) : routeEta?.error ? (
+                      "ETA unavailable"
+                    ) : (
+                      "Calculating ETA…"
+                    )}
+                  </span>
+                ) : null}
                 {deliveryDetails?.address && !atYard ? (
                   <span className="mt-1 flex items-start gap-1 text-[10px] font-semibold leading-4 text-slate-500">
                     <MapPin className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />

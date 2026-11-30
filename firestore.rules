@@ -115,6 +115,7 @@ service cloud.firestore {
           "search",
           "trace",
           "yard-tasks",
+          "yard-map",
           "yard-documents"
         ])
       );
@@ -122,6 +123,10 @@ service cloud.firestore {
 
     function canAccessYardTasks() {
       return isAdmin() || hasAnyPermission(["yard-tasks"]);
+    }
+
+    function canAccessYardMap() {
+      return isAdmin() || hasAnyPermission(["yard-map"]);
     }
 
     function canAccessDispatchOpsDeliveries() {
@@ -610,6 +615,11 @@ service cloud.firestore {
           isYardTaskCompletionOnlyUpdate()
         );
       allow create, delete: if isAdmin();
+    }
+
+    match /yardLocations/{yardLocationId} {
+      allow read: if canAccessYardMap();
+      allow create, update, delete: if isAdmin();
     }
 
     match /yardTrainingRecords/{recordId} {

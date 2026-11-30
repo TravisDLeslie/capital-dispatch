@@ -310,6 +310,7 @@ const TracePage = lazy(() => import("./pages/TracePage"));
 const UserAdminPage = lazy(() => import("./pages/UserAdminPage"));
 const VendorSettingsPage = lazy(() => import("./pages/VendorSettingsPage"));
 const YardDocumentsPage = lazy(() => import("./pages/YardDocumentsPage"));
+const YardMapPage = lazy(() => import("./pages/YardMapPage"));
 const YardTasksPage = lazy(() => import("./pages/YardTasksPage"));
 
 const DELETE_PO_CODE = "3105";
@@ -841,7 +842,7 @@ const LEGACY_ROLE_PAGE_IDS: Record<string, string[]> = {
     "search",
     "trace",
   ],
-  "yard-tasks": ["dashboard", "yard-tasks"],
+  "yard-tasks": ["dashboard", "yard-tasks", "yard-map"],
   south: [
     "dashboard",
     "south",
@@ -1400,6 +1401,7 @@ function getAllowedPageIdsForRole(role: string) {
       "trace",
       "yard-documents",
       "yard-tasks",
+      "yard-map",
       "documents",
       "dispatch",
       "south",
@@ -1468,6 +1470,7 @@ function getAllowedPageIdsForRole(role: string) {
       "trace",
       "yard-documents",
       "yard-tasks",
+      "yard-map",
       "documents",
       "dispatch",
       "south",
@@ -2482,6 +2485,7 @@ export default function App() {
     ].includes(pageId),
   );
   const canReadYardTasks = effectiveAllowedPageIds.includes("yard-tasks");
+  const canReadYardMap = effectiveAllowedPageIds.includes("yard-map");
   const canReadYardDocuments =
     effectiveAllowedPageIds.includes("yard-documents");
   const canManageYardTasks = ["superAdmin", "admin"].includes(
@@ -9513,6 +9517,11 @@ export default function App() {
             onDeleteTask={handleDeleteYardTask}
             onPageChange={setCurrentPage}
           />
+        ) : null;
+
+      case "yard-map":
+        return canReadYardMap ? (
+          <YardMapPage canManage={canManageYardTasks} />
         ) : null;
 
       case "dispatch":

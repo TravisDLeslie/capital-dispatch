@@ -8,6 +8,7 @@ import {
   LogOut,
   LayoutDashboard,
   MessagesSquare,
+  MapPinned,
   Package,
   PackageCheck,
   Plus,
@@ -35,9 +36,14 @@ const navigationItems = [
     label: "Open Orders",
   },
   {
-    group: "Yard Tasks",
+    group: "Yard",
     id: "yard-tasks",
     label: "Yard Tasks",
+  },
+  {
+    group: "Yard",
+    id: "yard-map",
+    label: "Yard Map",
   },
   {
     group: "Yard Documents",
@@ -109,7 +115,7 @@ const navigationGroupOrder = [
   "Dispatch",
   "South",
   "Deliveries",
-  "Yard Tasks",
+  "Yard",
   "Yard Documents",
   "Sales",
   "Quotes",
@@ -126,7 +132,7 @@ const navigationGroupSections = {
   Dispatch: "Operations",
   South: "Operations",
   Deliveries: "Operations",
-  "Yard Tasks": "Operations",
+  Yard: "Operations",
   "Yard Documents": "Operations",
   Sales: "Customers & Suppliers",
   Quotes: "Customers & Suppliers",
@@ -231,8 +237,8 @@ function getCurrentPageLabel(currentPage) {
     return "Receiving";
   }
 
-  if (currentPage === "yard-tasks") {
-    return "Yard Tasks";
+  if (["yard-tasks", "yard-map"].includes(currentPage)) {
+    return "Yard";
   }
 
   if (currentPage === "yard-documents") {
@@ -347,8 +353,8 @@ function getCurrentPageGroup(currentPage) {
     return "South";
   }
 
-  if (currentPage === "yard-tasks") {
-    return "Yard Tasks";
+  if (["yard-tasks", "yard-map"].includes(currentPage)) {
+    return "Yard";
   }
 
   if (currentPage === "yard-documents") {
@@ -465,8 +471,8 @@ function getNavGroupIcon(group) {
     return MessagesSquare;
   }
 
-  if (group === "Yard Tasks") {
-    return ClipboardList;
+  if (group === "Yard") {
+    return MapPinned;
   }
 
   if (group === "Yard Documents") {
@@ -535,7 +541,7 @@ export default function AppHeader({
     "New Home": false,
     Dashboard: true,
     Orders: false,
-    "Yard Tasks": false,
+    Yard: false,
     "Yard Documents": false,
     Dispatch: false,
     South: false,
@@ -572,7 +578,7 @@ export default function AppHeader({
       "New Home": false,
       Dashboard: false,
       Orders: false,
-      "Yard Tasks": false,
+      Yard: false,
       "Yard Documents": false,
       Dispatch: false,
       South: false,
@@ -623,7 +629,7 @@ export default function AppHeader({
         "New Home": false,
         Dashboard: false,
         Orders: false,
-        "Yard Tasks": false,
+        Yard: false,
         "Yard Documents": false,
         Dispatch: false,
         South: false,
@@ -1060,7 +1066,6 @@ export default function AppHeader({
       const isSinglePageGroup = [
         "Dashboard",
         "New Home",
-        "Yard Tasks",
         "Yard Documents",
         "Dispatch",
         "South",
