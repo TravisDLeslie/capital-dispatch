@@ -40,10 +40,12 @@ const YARD_MAP_URL = "/yard/final-yard.png";
 const YARD_MAP_ASPECT_RATIO = 2560 / 1763;
 const MIN_MAP_ZOOM = 1;
 const MAX_MAP_ZOOM = 3.5;
-const GPS_SAMPLE_WINDOW_MS = 20000;
-const GPS_SAMPLE_LIMIT = 8;
-const MAX_PRECISE_GPS_ACCURACY_FEET = 65;
-const MAX_CALIBRATION_ACCURACY_FEET = 60;
+const GPS_SAMPLE_WINDOW_MS = 30000;
+const GPS_SAMPLE_LIMIT = 12;
+const TARGET_PRECISE_GPS_ACCURACY_FEET = 35;
+const MAX_PRECISE_GPS_ACCURACY_FEET = TARGET_PRECISE_GPS_ACCURACY_FEET;
+const MAX_CALIBRATION_ACCURACY_FEET = TARGET_PRECISE_GPS_ACCURACY_FEET;
+const GPS_LANDMARK_SNAP_RADIUS_FEET = 50;
 
 const YARD_ITEM_CATALOG = [...new Map(
   inventoryCatalogItems
@@ -173,6 +175,15 @@ function normalizeCalibrationPoints(settings) {
     : [];
 }
 
+function isCalibrationPointPrecise(point) {
+  const accuracyFeet = Number(point?.accuracyFeet);
+  return (
+    Number.isFinite(accuracyFeet) &&
+    accuracyFeet > 0 &&
+    accuracyFeet <= MAX_CALIBRATION_ACCURACY_FEET
+  );
+}
+
 function solveLinearSystem(matrix, values) {
   const rows = matrix.map((row, index) => [
     ...row.map(Number),
@@ -217,6 +228,43 @@ function getLocalGpsCoordinates(latitude, longitude, origin) {
 
 function getGpsMapPosition(position, settings) {
   const savedCalibrationPoints = normalizeCalibrationPoints(settings);
+  if (!savedCalibrationPoints.length) return null;
+
+  // A landmark that was just matched on this device should remain the local
+  // anchor even when the browser still reports a wide accuracy radius. Without
+  // this, the global transform can place the same live reading in a neighboring
+  // yard zone because it prefers older, more accurate references.
+  const nearestSavedLandmark = savedCalibrationPoints
+    .map((point) => {
+      const offset = getLocalGpsCoordinates(
+        position.coords.latitude,
+        position.coords.longitude,
+        point,
+      );
+      return {
+        point,
+        distanceFeet: Math.hypot(offset.east, offset.north),
+      };
+    })
+    .sort((first, second) => first.distanceFeet - second.distanceFeet)[0];
+
+  if (
+    nearestSavedLandmark &&
+    nearestSavedLandmark.distanceFeet <= GPS_LANDMARK_SNAP_RADIUS_FEET
+  ) {
+    const x = Number(nearestSavedLandmark.point.x);
+    const y = Number(nearestSavedLandmark.point.y);
+    return {
+      x,
+      y,
+      isInside: x >= 0 && x <= 100 && y >= 0 && y <= 100,
+      referenceCount: savedCalibrationPoints.length,
+      ignoredReferenceCount: 0,
+      anchorLabel: nearestSavedLandmark.point.label || "Saved landmark",
+      anchorDistanceFeet: nearestSavedLandmark.distanceFeet,
+    };
+  }
+
   const preciseCalibrationPoints = savedCalibrationPoints.filter((point) => {
     const accuracyFeet = Number(point.accuracyFeet);
     return (
@@ -423,7 +471,11 @@ function LivePositionMarker({ gpsPosition, accuracy, isPrecise }) {
           isPrecise ? "bg-blue-700" : "bg-amber-600"
         }`}
       >
-        {isPrecise ? "You are here" : "Approximate GPS"}
+        {isPrecise
+          ? "You are here"
+          : gpsPosition.anchorLabel
+            ? `Matched: ${gpsPosition.anchorLabel}`
+            : "Approximate GPS"}
         {accuracy ? ` · ±${Math.round(accuracy)} ft` : ""}
       </span>
     </div>
@@ -810,7 +862,7 @@ function YardMapCanvas({
       className={`relative overflow-hidden overscroll-contain rounded-2xl bg-slate-100 ${
         fillViewport
           ? "h-full min-h-0"
-          : "h-[58svh] min-h-[420px] sm:h-full sm:min-h-0"
+          : "h-[58svh] min-h-[420px] sm:h-[62vh] sm:min-h-[560px] lg:h-[68vh] lg:max-h-[780px]"
       }`}
       style={{ touchAction: "none" }}
       onPointerDown={beginNavigation}
@@ -929,6 +981,7 @@ function YardMapCanvas({
 
 function CalibrationReferencePanel({ points, onRemove, saving }) {
   const isReady = points.length >= 2;
+  const preciseCount = points.filter(isCalibrationPointPrecise).length;
 
   return (
     <section className="rounded-2xl border border-violet-200 bg-violet-50 p-4 shadow-sm">
@@ -948,42 +1001,63 @@ function CalibrationReferencePanel({ points, onRemove, saving }) {
               : "bg-amber-100 text-amber-900"
           }`}
         >
-          {isReady ? `${points.length} ready` : `${points.length}/2 minimum`}
+          {preciseCount >= 2
+            ? `${preciseCount} precise`
+            : isReady
+              ? `${points.length} saved · approximate`
+              : `${points.length}/2 minimum`}
         </span>
       </div>
       <p className="mt-3 text-xs font-semibold leading-relaxed text-slate-600">
-        Repeat at a second landmark far away from the first. A third reference gives the best accuracy across the whole yard.
+        Repeat at a second landmark far away from the first. You can save a
+        landmark when desktop GPS is weak, but a phone reading at ±
+        {MAX_CALIBRATION_ACCURACY_FEET} ft or better is preferred for precise
+        live positioning.
       </p>
       {points.length ? (
         <div className="mt-3 space-y-2">
-          {points.map((point, index) => (
-            <div
-              key={point.id || `${point.latitude}-${point.longitude}-${index}`}
-              className="flex items-center gap-3 rounded-xl border border-violet-200 bg-white px-3 py-2"
-            >
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-violet-700 text-xs font-black text-white">
-                {index + 1}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-black text-slate-900">
-                  {point.label || `Reference ${index + 1}`}
-                </p>
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                  Map {Number(point.x).toFixed(1)}%, {Number(point.y).toFixed(1)}%
-                  {point.accuracyFeet ? ` · ±${Math.round(point.accuracyFeet)} ft` : ""}
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => onRemove(point.id)}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-red-600 hover:bg-red-50 disabled:opacity-40"
-                aria-label={`Remove ${point.label || `reference ${index + 1}`}`}
+          {points.map((point, index) => {
+            const isPrecise = isCalibrationPointPrecise(point);
+            return (
+              <div
+                key={point.id || `${point.latitude}-${point.longitude}-${index}`}
+                className="flex items-center gap-3 rounded-xl border border-violet-200 bg-white px-3 py-2"
               >
-                <Trash2 className="h-4 w-4" />
-              </button>
-            </div>
-          ))}
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-violet-700 text-xs font-black text-white">
+                  {index + 1}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-black text-slate-900">
+                    {point.label || `Reference ${index + 1}`}
+                  </p>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    Map {Number(point.x).toFixed(1)}%, {Number(point.y).toFixed(1)}%
+                    {point.accuracyFeet
+                      ? ` · ±${Math.round(point.accuracyFeet)} ft`
+                      : ""}
+                  </p>
+                  <span
+                    className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-wider ${
+                      isPrecise
+                        ? "bg-emerald-100 text-emerald-800"
+                        : "bg-amber-100 text-amber-900"
+                    }`}
+                  >
+                    {isPrecise ? "Precise GPS" : "Approximate GPS"}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => onRemove(point.id)}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-red-600 hover:bg-red-50 disabled:opacity-40"
+                  aria-label={`Remove ${point.label || `reference ${index + 1}`}`}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            );
+          })}
         </div>
       ) : null}
     </section>
@@ -1598,13 +1672,21 @@ export default function YardMapPage({ canManage = false }) {
 
         const accuracyFeet =
           (gpsState.position.coords.accuracy || 0) * 3.28084;
-        if (accuracyFeet > MAX_CALIBRATION_ACCURACY_FEET) {
-          setMessage(
-            `GPS accuracy is currently ±${Math.round(
+        const isPreciseReference =
+          accuracyFeet > 0 &&
+          accuracyFeet <= MAX_CALIBRATION_ACCURACY_FEET;
+        if (!isPreciseReference) {
+          const saveApproximateReference = window.confirm(
+            `GPS is currently ±${Math.round(
               accuracyFeet,
-            )} ft. This is not precise enough to save a yard reference. Keep this screen open, stand outside at the landmark, and wait until accuracy is ±${MAX_CALIBRATION_ACCURACY_FEET} ft or better.`,
+            )} ft. Save this exact map landmark as an approximate GPS reference anyway?\n\nThe point will stay on the yard drawing, but live positioning will prefer a phone reading captured outdoors at ±${MAX_CALIBRATION_ACCURACY_FEET} ft or better.`,
           );
-          return;
+          if (!saveApproximateReference) {
+            setMessage(
+              `Back Door was not saved yet. GPS sampling is still running; try again when accuracy improves to ±${MAX_CALIBRATION_ACCURACY_FEET} ft or better.`,
+            );
+            return;
+          }
         }
 
         const currentPoints = normalizeCalibrationPoints(draftSettings);
@@ -1632,6 +1714,7 @@ export default function YardMapPage({ canManage = false }) {
           latitude: Number(gpsState.position.coords.latitude),
           longitude: Number(gpsState.position.coords.longitude),
           accuracyFeet: Number(accuracyFeet.toFixed(1)),
+          quality: isPreciseReference ? "precise" : "approximate",
           capturedAt: new Date().toISOString(),
         };
         const nextPoints = [...currentPoints, point];
@@ -1640,14 +1723,15 @@ export default function YardMapPage({ canManage = false }) {
           calibrationVersion: 2,
           calibrationPoints: nextPoints,
         };
+        setSettings(nextSettings);
         setDraftSettings(nextSettings);
         await saveYardMapSettings(nextSettings);
         setCalibrationTapMode(false);
         const accuracyWarning =
-          accuracyFeet > 35
-            ? ` The browser reported low GPS accuracy (±${Math.round(
+          !isPreciseReference
+            ? ` This map landmark was saved, but its GPS reading is approximate (±${Math.round(
                 accuracyFeet,
-              )} ft). A second reading from this landmark on a phone outdoors can improve precision.`
+              )} ft). Capture the same landmark again from a phone outdoors at ±${MAX_CALIBRATION_ACCURACY_FEET} ft or better for precise live positioning.`
             : "";
         setMessage(
           nextPoints.length === 1
@@ -1974,12 +2058,20 @@ export default function YardMapPage({ canManage = false }) {
       ) : null}
       {gpsState.status === "tracking" && calibrationReady && !gpsIsPrecise ? (
         <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-900">
-          GPS is still approximate at ±{Math.round(gpsAccuracyFeet || 0)} ft, so it can place the back door in a neighboring yard area. Stand outdoors with a clear sky view and keep this screen open; the marker turns blue when it is accurate enough for the yard map.
+          Live GPS is currently ±{Math.round(gpsAccuracyFeet || 0)} ft. Precise
+          yard positioning targets ±{MAX_PRECISE_GPS_ACCURACY_FEET} ft or
+          better. You can still save the exact map landmark as approximate,
+          then capture it again from a phone outdoors to improve live
+          positioning.
         </div>
       ) : null}
       {lowAccuracyCalibrationPoints.length > 0 ? (
         <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-900">
-          {lowAccuracyCalibrationPoints.length} saved GPS reference{lowAccuracyCalibrationPoints.length === 1 ? " was" : "s were"} captured too broadly for precise yard positioning. Add a fresh Back Door reference from a phone outdoors after the GPS marker turns blue; precise references are used first automatically.
+          {lowAccuracyCalibrationPoints.length} saved GPS reference
+          {lowAccuracyCalibrationPoints.length === 1 ? " is" : "s are"}
+          {" "}approximate. The map landmarks remain saved, while live yard
+          positioning automatically prefers references captured at ±
+          {MAX_CALIBRATION_ACCURACY_FEET} ft or better.
         </div>
       ) : null}
       {gpsState.status === "tracking" && gpsMapPosition && !gpsMapPosition.isInside ? (
