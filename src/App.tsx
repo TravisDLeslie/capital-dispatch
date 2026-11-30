@@ -2167,6 +2167,8 @@ export default function App() {
         return "dashboard";
       }
     });
+  const [shouldOpenTruckMapExpanded, setShouldOpenTruckMapExpanded] =
+    useState(false);
   const [isProtectedOfficeUnlocked, setIsProtectedOfficeUnlocked] =
     useState(false);
   const [isDeliveryScheduleEditUnlocked, setIsDeliveryScheduleEditUnlocked] =
@@ -6324,7 +6326,7 @@ export default function App() {
 
   function navigateToPage(
     pageId: string,
-    options: { navigationGroup?: string } = {},
+    options: { navigationGroup?: string; expandTruckMap?: boolean } = {},
   ) {
     if (isSupplierPortalUser) {
       setIsNewAppShellActive(false);
@@ -6341,6 +6343,9 @@ export default function App() {
       setIsNewAppShellActive(true);
     }
 
+    setShouldOpenTruckMapExpanded(
+      pageId === "dispatch-trucks" && Boolean(options.expandTruckMap),
+    );
     setNavigationGroupOverride(options.navigationGroup || "");
     setCurrentPage(pageId);
   }
@@ -7135,7 +7140,7 @@ export default function App() {
         >
           <SalesConverterPage
             dashboardMode
-            onPageChange={setCurrentPage}
+            onPageChange={navigateToPage}
             onTraceSearch={handleTraceSearch}
             removedInventoryItemNumbers={inventorySettings.removedItemNumbers}
             onDeleteOrder={handlePermanentlyDeleteOrder}
@@ -9541,6 +9546,10 @@ export default function App() {
         return canReadDispatch ? (
           <DispatchTrucksPage
             deliveries={deliveries}
+            initialMapExpanded={shouldOpenTruckMapExpanded}
+            onInitialMapExpandedHandled={() =>
+              setShouldOpenTruckMapExpanded(false)
+            }
             onPageChange={navigateToPage}
           />
         ) : null;

@@ -1,5 +1,7 @@
 import {
+  acquireBouncieRefreshLock,
   getStoredBouncieTokens,
+  releaseBouncieRefreshLock,
   saveBouncieTokens,
 } from "./_tokenStore.js";
 
@@ -72,33 +74,118 @@ export async function refreshBouncieToken(config) {
   if (!config.refreshToken) {
     return {
       error:
-        "Bouncie access token expired and no refresh token is saved. Reconnect Bouncie from Admin > Vehicles.",
+        "Bouncie access expired and no refresh token is saved. Reconnect Bouncie from Admin > Fleet.",
       status: 401,
     };
   }
 
+  const previousAccessToken = cleanToken(config.accessToken);
+  const previousRefreshToken = cleanToken(config.refreshToken);
+  const lockId = crypto.randomUUID();
+  let hasRefreshLock = await acquireBouncieRefreshLock(lockId);
+
+  const getRotatedStoredTokens = async () => {
+    const storedTokens = await getStoredBouncieTokens();
+    const storedAccessToken = cleanToken(storedTokens?.accessToken);
+    const storedRefreshToken = cleanToken(storedTokens?.refreshToken);
+
+    if (
+      storedAccessToken &&
+      (storedAccessToken !== previousAccessToken ||
+        storedRefreshToken !== previousRefreshToken)
+    ) {
+      return {
+        accessToken: storedAccessToken,
+        refreshToken: storedRefreshToken || previousRefreshToken,
+        expiresIn: storedTokens?.expiresIn || null,
+        recoveredFromStore: true,
+      };
+    }
+
+    return null;
+  };
+
+  if (hasRefreshLock === false) {
+    const waitStartedAt = Date.now();
+
+    while (Date.now() - waitStartedAt < 7000) {
+      await new Promise((resolve) => setTimeout(resolve, 175));
+
+      const rotatedTokens = await getRotatedStoredTokens();
+
+      if (rotatedTokens) {
+        return rotatedTokens;
+      }
+    }
+
+    hasRefreshLock = await acquireBouncieRefreshLock(lockId);
+
+    if (hasRefreshLock === false) {
+      return {
+        error:
+          "Bouncie is refreshing its connection. Please refresh the truck page in a moment.",
+        status: 503,
+      };
+    }
+  }
+
   try {
+    const rotatedTokens = await getRotatedStoredTokens();
+
+    if (rotatedTokens) {
+      return rotatedTokens;
+    }
+
     const tokenData = await exchangeBouncieToken({
       client_id: config.clientId,
       client_secret: config.clientSecret,
       grant_type: "refresh_token",
-      refresh_token: config.refreshToken,
+      refresh_token: previousRefreshToken,
     });
-
-    return {
+    const refreshedTokens = {
       accessToken: cleanToken(tokenData.access_token),
-      refreshToken: cleanToken(tokenData.refresh_token),
+      refreshToken:
+        cleanToken(tokenData.refresh_token) || previousRefreshToken,
       expiresIn: tokenData.expires_in || null,
     };
+
+    if (!refreshedTokens.accessToken) {
+      throw new Error("Bouncie did not return a refreshed access token.");
+    }
+
+    const tokensWereSaved = await saveBouncieTokens(
+      refreshedTokens,
+      "refresh",
+    );
+
+    if (!tokensWereSaved) {
+      return {
+        error:
+          "Bouncie refreshed, but the rotated tokens could not be saved. Check the Redis connection under Admin > Fleet, then reconnect Bouncie.",
+        status: 503,
+      };
+    }
+
+    return refreshedTokens;
   } catch (error) {
+    const rotatedTokens = await getRotatedStoredTokens();
+
+    if (rotatedTokens) {
+      return rotatedTokens;
+    }
+
     return {
       error:
-        "Bouncie access token expired and the refresh token could not be used. Reconnect Bouncie from Admin > Vehicles > Connect Bouncie, then update both Bouncie token values in Vercel.",
+        "Bouncie access expired and its saved refresh token is no longer valid. Reconnect Bouncie from Admin > Fleet; the new tokens will save automatically.",
       status: 401,
       data: {
         message: error.message || "Unable to refresh Bouncie token.",
       },
     };
+  } finally {
+    if (hasRefreshLock) {
+      await releaseBouncieRefreshLock(lockId);
+    }
   }
 }
 
@@ -143,7 +230,7 @@ export async function getBouncieAccessToken() {
 
   return {
     error:
-      "Bouncie is not connected yet. Connect Bouncie from Admin > Vehicles.",
+      "Bouncie is not connected yet. Connect Bouncie from Admin > Fleet.",
     status: 409,
   };
 }
@@ -175,7 +262,6 @@ export async function callBouncieApi(path) {
     }
 
     refreshedToken = refreshedTokenResult;
-    await saveBouncieTokens(refreshedToken, "refresh");
     apiResponse = await requestBouncieApi(refreshedToken.accessToken);
     data = await apiResponse.json().catch(() => ({}));
   }
@@ -187,7 +273,7 @@ export async function callBouncieApi(path) {
       `Bouncie API request failed with status ${apiResponse.status}.`;
     const tokenHelp =
       apiResponse.status === 401
-        ? " Bouncie rejected the access token and the refresh retry did not work. Reconnect Bouncie from Admin > Vehicles > Connect Bouncie."
+        ? " Bouncie rejected the access token and the refresh retry did not work. Reconnect Bouncie from Admin > Fleet."
         : "";
 
     return {
@@ -230,7 +316,7 @@ export async function callBouncieApiWithoutRefresh(path) {
       `Bouncie API request failed with status ${apiResponse.status}.`;
     const tokenHelp =
       apiResponse.status === 401
-        ? " Bouncie rejected the access token. Reconnect Bouncie from Admin > Vehicles > Connect Bouncie."
+        ? " Bouncie rejected the access token. Reconnect Bouncie from Admin > Fleet."
         : "";
 
     return {

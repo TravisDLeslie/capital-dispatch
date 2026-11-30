@@ -9,7 +9,6 @@ import {
   LocateFixed,
   Maximize2,
   Minus,
-  Minimize2,
   Navigation,
   Play,
   Plus,
@@ -643,10 +642,20 @@ function DailyTruckHistoryPanel({
 /**
  * @param {{
  *   deliveries?: Array<Record<string, any>>;
+ *   initialMapExpanded?: boolean;
+ *   onInitialMapExpandedHandled?: () => void;
  *   onPageChange?: (pageId: string) => void;
  * }} props
  */
-export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
+export default function DispatchTrucksPage({
+  deliveries = [],
+  initialMapExpanded = false,
+  onInitialMapExpandedHandled,
+  onPageChange,
+}) {
+  const bouncieConnectUrl = import.meta.env.DEV
+    ? "https://dispatch.capitallumber.co/api/bouncie/auth/start"
+    : "/api/bouncie/auth/start";
   const mapFrameRef = useRef(null);
   const mapPanRef = useRef(null);
   const didFitInitialVehiclesRef = useRef(false);
@@ -656,7 +665,7 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
   const [mapCenter, setMapCenter] = useState(DEFAULT_MAP_CENTER);
   const [mapZoom, setMapZoom] = useState(10);
   const [isPanning, setIsPanning] = useState(false);
-  const [isMapExpanded, setIsMapExpanded] = useState(false);
+  const [isMapExpanded, setIsMapExpanded] = useState(initialMapExpanded);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
   const [lastRefreshedAt, setLastRefreshedAt] = useState("");
@@ -675,6 +684,9 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
   const [isYardActivityOpen, setIsYardActivityOpen] = useState(false);
   const [liveStatusTestStepIndex, setLiveStatusTestStepIndex] = useState(null);
   const [isLiveStatusTestRunning, setIsLiveStatusTestRunning] = useState(false);
+  const needsBouncieReconnect = /access token expired|refresh token|reconnect bouncie/i.test(
+    error,
+  );
   const {
     activities: yardActivities,
     idleCount: idleTruckCount,
@@ -938,6 +950,13 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
 
     return () => window.clearInterval(refreshTimer);
   }, []);
+
+  useEffect(() => {
+    if (!initialMapExpanded) return;
+
+    setIsMapExpanded(true);
+    onInitialMapExpandedHandled?.();
+  }, [initialMapExpanded, onInitialMapExpandedHandled]);
 
   useEffect(() => {
     if (!isLiveStatusTestRunning || !Number.isInteger(liveStatusTestStepIndex)) {
@@ -1355,8 +1374,19 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
       </div>
 
       {error ? (
-        <div className="mb-5 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-black text-red-700">
-          {error} Ask an admin to check the Bouncie connection under Fleet if this continues.
+        <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-black text-red-700 sm:flex-row sm:items-center sm:justify-between">
+          <p>
+            {error} Ask an admin to check the Bouncie connection under Fleet if this continues.
+          </p>
+          {needsBouncieReconnect ? (
+            <a
+              href={bouncieConnectUrl}
+              className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#FC2C38] px-4 text-sm font-black text-white shadow-sm transition hover:bg-red-600"
+            >
+              <ExternalLink className="h-4 w-4" aria-hidden="true" />
+              Reconnect Bouncie
+            </a>
+          ) : null}
         </div>
       ) : null}
 
@@ -1929,18 +1959,26 @@ export default function DispatchTrucksPage({ deliveries = [], onPageChange }) {
                 <LocateFixed className="h-4 w-4" aria-hidden="true" />
                 Fit trucks
               </button>
-              <button
-                type="button"
-                onClick={() => setIsMapExpanded((currentValue) => !currentValue)}
-                className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 text-xs font-black text-blue-800 transition hover:bg-blue-100"
-              >
-                {isMapExpanded ? (
-                  <Minimize2 className="h-4 w-4" aria-hidden="true" />
-                ) : (
+              {isMapExpanded ? (
+                <button
+                  type="button"
+                  onClick={() => setIsMapExpanded(false)}
+                  aria-label="Close full screen truck map"
+                  title="Close full screen map"
+                  className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:border-red-200 hover:bg-red-50 hover:text-[#FC2C38] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-red-100"
+                >
+                  <X className="h-5 w-5" aria-hidden="true" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setIsMapExpanded(true)}
+                  className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 text-xs font-black text-blue-800 transition hover:bg-blue-100"
+                >
                   <Maximize2 className="h-4 w-4" aria-hidden="true" />
-                )}
-                {isMapExpanded ? "Exit full screen" : "Full screen map"}
-              </button>
+                  Full screen map
+                </button>
+              )}
             </div>
           </div>
 

@@ -1,4 +1,5 @@
 const TOKEN_KEY = "bouncie:tokens";
+const REFRESH_LOCK_KEY = "bouncie:refresh-lock";
 
 function getRedisConfig() {
   return {
@@ -51,9 +52,32 @@ async function redisUrlCommand(command) {
     }
 
     if (command[0] === "SET") {
-      await redisClient.set(command[1], command[2]);
+      const setOptions = {};
+      const commandOptions = command.slice(3);
 
-      return { data: { result: "OK" } };
+      if (commandOptions.includes("NX")) {
+        setOptions.NX = true;
+      }
+
+      const pxIndex = commandOptions.indexOf("PX");
+
+      if (pxIndex >= 0 && commandOptions[pxIndex + 1]) {
+        setOptions.PX = Number(commandOptions[pxIndex + 1]);
+      }
+
+      const value = await redisClient.set(
+        command[1],
+        command[2],
+        setOptions,
+      );
+
+      return { data: { result: value } };
+    }
+
+    if (command[0] === "DEL") {
+      const deletedCount = await redisClient.del(command[1]);
+
+      return { data: { result: deletedCount } };
     }
 
     return { error: `Unsupported Redis command: ${command[0]}` };
@@ -148,6 +172,44 @@ export async function saveBouncieTokens(tokenData, source = "api") {
   }
 
   return true;
+}
+
+export async function acquireBouncieRefreshLock(
+  lockId,
+  ttlMilliseconds = 15000,
+) {
+  const result = await redisCommand([
+    "SET",
+    REFRESH_LOCK_KEY,
+    lockId,
+    "NX",
+    "PX",
+    String(ttlMilliseconds),
+  ]);
+
+  if (result.error) {
+    console.error("Unable to acquire Bouncie refresh lock:", result.error);
+    return null;
+  }
+
+  return result.data?.result === "OK";
+}
+
+export async function releaseBouncieRefreshLock(lockId) {
+  const currentLock = await redisCommand(["GET", REFRESH_LOCK_KEY]);
+
+  if (currentLock.error || currentLock.data?.result !== lockId) {
+    return false;
+  }
+
+  const result = await redisCommand(["DEL", REFRESH_LOCK_KEY]);
+
+  if (result.error) {
+    console.error("Unable to release Bouncie refresh lock:", result.error);
+    return false;
+  }
+
+  return Number(result.data?.result || 0) > 0;
 }
 
 export function canPersistBouncieTokens() {

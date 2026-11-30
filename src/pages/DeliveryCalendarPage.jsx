@@ -1680,37 +1680,34 @@ function DeliveryDateTbdTray({
       data-delivery-calendar-tbd="true"
       onDragOver={handleTbdDragOver}
       onDrop={handleTbdDrop}
-      className={`${embedded ? "" : "mb-6"} overflow-hidden rounded-3xl border bg-blue-50/60 shadow-sm transition ${
+      className={`${embedded ? "" : "mb-6"} w-fit max-w-full overflow-hidden rounded-2xl border bg-blue-50/60 shadow-sm transition ${
         isTbdDropTarget
           ? "border-blue-500 ring-4 ring-blue-200"
           : "border-blue-200"
       }`}
     >
-      <div className="flex items-start justify-between gap-3 border-b border-blue-100 px-4 py-3 sm:items-center sm:px-5">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
+      <div className="flex items-center justify-between gap-3 border-b border-blue-100 px-3 py-2.5 sm:px-4">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          <div className="flex shrink-0 items-center gap-2">
             <p className="text-xs font-black uppercase tracking-[0.16em] text-blue-700">
               Delivery date TBD
             </p>
-            <span className="inline-flex min-w-7 items-center justify-center rounded-full bg-blue-700 px-2 py-1 text-xs font-black text-white">
+            <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-blue-700 px-2 py-0.5 text-[11px] font-black text-white">
               {deliveries.length}
             </span>
           </div>
-          <p className="mt-1 text-sm font-bold text-slate-600">
+          <p className="min-w-0 truncate text-xs font-bold text-slate-600">
             {isTbdDropTarget
               ? "Release here to move this delivery back to TBD."
-              : "Drag onto a day, or open an order to choose its date, driver, truck, and optional time."}
+              : canMoveDeliveries
+                ? "Drag to a day or open a card to schedule."
+                : "Open a card to choose its date, driver, truck, and optional time."}
           </p>
-          {canMoveDeliveries ? (
-            <p className="mt-1 text-xs font-bold text-blue-700">
-              In Week or Month view, you can also drag an order onto a day.
-            </p>
-          ) : null}
         </div>
-        <CalendarDays className="h-6 w-6 shrink-0 text-blue-700" aria-hidden="true" />
+        <CalendarDays className="h-5 w-5 shrink-0 text-blue-700" aria-hidden="true" />
       </div>
 
-      <div className="flex gap-3 overflow-x-auto p-3 sm:p-4">
+      <div className="flex gap-2 overflow-x-auto p-2.5 sm:p-3">
         {deliveries.map((delivery) => {
           const needsDispatch = deliveryNeedsDispatch(delivery);
           const customerLabel =
@@ -1726,7 +1723,7 @@ function DeliveryDateTbdTray({
                 handleDeliveryDragStart(event, delivery)
               }
               onDragEnd={handleDeliveryDragEnd}
-              className={`group relative w-[17rem] shrink-0 sm:w-[19rem] ${
+              className={`group relative w-[18rem] shrink-0 sm:w-[20rem] ${
                 canMoveDeliveries ? "cursor-grab active:cursor-grabbing" : ""
               } ${draggedDeliveryId === delivery.id ? "opacity-40" : ""}`}
             >
@@ -1750,33 +1747,33 @@ function DeliveryDateTbdTray({
               <button
                 type="button"
                 onClick={() => onSelectDelivery(delivery)}
-                className={`w-full rounded-2xl border border-blue-200 bg-white p-3 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-blue-400 hover:shadow-md focus:outline-none focus:ring-4 focus:ring-blue-100 ${
+                className={`w-full rounded-xl border border-blue-200 bg-white p-2.5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-blue-400 hover:shadow-md focus:outline-none focus:ring-4 focus:ring-blue-100 ${
                   showDragHandles ? "pr-12" : ""
                 }`}
               >
-                <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="truncate text-sm font-black text-slate-950">
                       {customerLabel}
                     </p>
-                    <p className="mt-0.5 text-xs font-bold text-slate-500">
-                      Order {delivery.orderNumber || "—"}
-                    </p>
                   </div>
                   <span
-                    className={`flex shrink-0 items-center gap-1.5 self-start ${
-                      showDragHandles ? "mr-7" : ""
+                    className={`shrink-0 rounded-full px-2 py-1 text-[9px] font-black uppercase tracking-[0.08em] ${
+                      showDragHandles ? "mr-7 " : ""
+                    }${
+                      needsDispatch
+                        ? "bg-amber-100 text-amber-800"
+                        : "bg-emerald-100 text-emerald-800"
                     }`}
                   >
-                    <span
-                      className={`rounded-full px-2 py-1 text-[9px] font-black uppercase tracking-[0.08em] ${
-                        needsDispatch
-                          ? "bg-amber-100 text-amber-800"
-                          : "bg-emerald-100 text-emerald-800"
-                      }`}
-                    >
-                      {needsDispatch ? "Needs dispatch" : "Assigned"}
-                    </span>
+                    {needsDispatch ? "Needs dispatch" : "Assigned"}
+                  </span>
+                </div>
+                <div className="mt-1 flex min-w-0 items-center justify-between gap-2">
+                  <p className="shrink-0 text-xs font-bold text-slate-500">
+                    Order {delivery.orderNumber || "—"}
+                  </p>
+                  <span className="flex min-w-0 items-center justify-end gap-1.5">
                     <DeliveryNotesBadge delivery={delivery} />
                     <RouteAreaBadge
                       area={deliveryRouteAreasById[delivery.id]}
@@ -1788,7 +1785,7 @@ function DeliveryDateTbdTray({
                     />
                   </span>
                 </div>
-                <div className="mt-3 flex items-center justify-between gap-3 border-t border-slate-100 pt-2">
+                <div className="mt-2 flex items-center justify-between gap-3 border-t border-slate-100 pt-2">
                   <span className="text-[10px] font-black uppercase tracking-[0.1em] text-blue-700">
                     Date TBD
                   </span>
@@ -3653,6 +3650,7 @@ function CompactDeliveryCard({
   onEditOrder,
   onRequestUnassign,
   onUpdateDelivery,
+  onRequestEditAccess,
   isUpdating,
   onToggle,
   hideToggle = false,
@@ -3768,7 +3766,7 @@ function CompactDeliveryCard({
           <span>Delivery</span>
           <span>Destination</span>
           <span>Schedule</span>
-          <span>Driver / Truck</span>
+          <span>Dispatch</span>
           <span>Load</span>
         </div>
 
@@ -3890,12 +3888,22 @@ function CompactDeliveryCard({
             </div>
           </section>
 
-          <section className="rounded-xl bg-slate-50 p-3">
-            <p className="text-[10px] font-black uppercase tracking-[0.13em] text-slate-400 xl:hidden">
-              Driver / Truck
-            </p>
+          <section className="rounded-xl border border-red-200 bg-red-50/60 p-3">
+            <div className="mb-2 flex items-center gap-2">
+              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#FC2C38] text-white shadow-sm">
+                <Truck className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[10px] font-black uppercase tracking-[0.16em] text-[#FC2C38]">
+                  Dispatch
+                </p>
+                <p className="text-xs font-bold text-slate-600">
+                  Assign driver and truck
+                </p>
+              </div>
+            </div>
             {canEditDeliveries ? (
-              <div className="mt-1 space-y-2">
+              <div className="space-y-2">
                 <select
                   value={assignmentDraft.driver}
                   onChange={(event) =>
@@ -3905,7 +3913,7 @@ function CompactDeliveryCard({
                     }))
                   }
                   disabled={isUpdating}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-black text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100"
+                  className="w-full rounded-xl border border-red-200 bg-white px-3 py-2 text-sm font-black text-slate-900 outline-none transition focus:border-[#FC2C38] focus:ring-4 focus:ring-red-100"
                   aria-label="Assign delivery driver"
                 >
                   <option value="">Assign driver...</option>
@@ -3925,7 +3933,7 @@ function CompactDeliveryCard({
                     }))
                   }
                   disabled={isUpdating}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-black text-slate-900 outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+                  className="w-full rounded-xl border border-red-200 bg-white px-3 py-2 text-sm font-black text-slate-900 outline-none transition focus:border-[#FC2C38] focus:ring-4 focus:ring-red-100"
                   aria-label="Assign delivery truck"
                 >
                   <option value="">Assign truck...</option>
@@ -3942,20 +3950,41 @@ function CompactDeliveryCard({
                   type="button"
                   onClick={saveAssignment}
                   disabled={!assignmentChanged || !assignmentReady || isUpdating}
-                  className="inline-flex w-full items-center justify-center rounded-lg bg-slate-950 px-3 py-2 text-xs font-black text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#FC2C38] px-3 py-2 text-xs font-black text-white transition hover:bg-[#e12631] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
                 >
+                  <Truck className="h-3.5 w-3.5" aria-hidden="true" />
                   {isUpdating ? "Saving..." : "Save assignment"}
                 </button>
               </div>
             ) : (
-              <>
-                <p className={`mt-1 text-sm font-black ${drivers.length ? "text-emerald-800" : "text-amber-800"}`}>
-                  {drivers.join(", ") || "Needs driver"}
-                </p>
-                <p className={`mt-2 text-sm font-black ${trucks.length ? "text-blue-700" : "text-amber-800"}`}>
-                  {trucks.join(", ") || "Needs truck"}
-                </p>
-              </>
+              <div className="space-y-2">
+                <div className="rounded-lg bg-white px-3 py-2">
+                  <p className="text-[9px] font-black uppercase tracking-[0.12em] text-slate-400">
+                    Driver
+                  </p>
+                  <p className={`mt-0.5 text-sm font-black ${drivers.length ? "text-emerald-800" : "text-amber-800"}`}>
+                    {drivers.join(", ") || "Needs driver"}
+                  </p>
+                </div>
+                <div className="rounded-lg bg-white px-3 py-2">
+                  <p className="text-[9px] font-black uppercase tracking-[0.12em] text-slate-400">
+                    Truck
+                  </p>
+                  <p className={`mt-0.5 text-sm font-black ${trucks.length ? "text-blue-700" : "text-amber-800"}`}>
+                    {trucks.join(", ") || "Needs truck"}
+                  </p>
+                </div>
+                {onRequestEditAccess ? (
+                  <button
+                    type="button"
+                    onClick={onRequestEditAccess}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-black text-[#FC2C38] transition hover:border-[#FC2C38] hover:bg-red-50"
+                  >
+                    <LockKeyhole className="h-3.5 w-3.5" aria-hidden="true" />
+                    Unlock to assign
+                  </button>
+                ) : null}
+              </div>
             )}
           </section>
 
@@ -5774,9 +5803,9 @@ export default function DeliveryCalendarPage({
 
       {calendarView === "week" || calendarView === "month" ? (
         <div
-          className={`mb-6 grid gap-3 ${
+          className={`mb-6 grid items-start gap-3 ${
             canManageDayLocks && onUpdateCalendarBlockOffs
-              ? "lg:grid-cols-[15rem_minmax(0,1fr)]"
+              ? "lg:grid-cols-[15rem_auto]"
               : ""
           }`}
         >
@@ -6024,6 +6053,7 @@ export default function DeliveryCalendarPage({
                 setDeliveryToUnassign(delivery);
               }}
               onUpdateDelivery={handleMoveGroupedDelivery}
+              onRequestEditAccess={onRequestEditAccess}
               isUpdating={updatingDeliveryId === selectedTimelineDelivery.id}
               onToggle={selectTimelineDelivery}
               hideToggle
@@ -6474,6 +6504,7 @@ export default function DeliveryCalendarPage({
                   setDeliveryToUnassign(delivery);
                 }}
                 onUpdateDelivery={handleMoveGroupedDelivery}
+                onRequestEditAccess={onRequestEditAccess}
                 isUpdating={
                   updatingDeliveryId === selectedTimelineDelivery.id
                 }

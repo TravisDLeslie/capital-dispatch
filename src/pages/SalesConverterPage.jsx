@@ -7,6 +7,7 @@ import {
   Layers,
   Mail,
   MapPin,
+  MapPinned,
   Maximize2,
   Package,
   Phone,
@@ -1115,7 +1116,7 @@ function SellPriceCheck({
 
 /**
  * @param {{
- *   onPageChange?: (pageId: string) => void;
+ *   onPageChange?: (pageId: string, options?: { expandTruckMap?: boolean }) => void;
  *   onTraceSearch?: (searchValue: string) => void;
  *   searchSources?: Record<string, Array<Record<string, any>>>;
  *   removedInventoryItemNumbers?: string[];
@@ -1789,7 +1790,7 @@ export default function SalesConverterPage({
             </div>
           </div>
 
-          <div className="flex w-full gap-2 sm:w-auto sm:items-center">
+          <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:items-center sm:justify-end">
             <button
               type="button"
               onClick={() => onPageChange?.("deliveries-calendar")}
@@ -1797,6 +1798,16 @@ export default function SalesConverterPage({
             >
               <CalendarDays aria-hidden="true" className="h-5 w-5" strokeWidth={2.5} />
               View Calendar
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                onPageChange?.("dispatch-trucks", { expandTruckMap: true })
+              }
+              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-5 text-sm font-black text-slate-700 shadow-sm transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-100 sm:w-auto"
+            >
+              <MapPinned aria-hidden="true" className="h-5 w-5" strokeWidth={2.5} />
+              View Map
             </button>
           </div>
         </div>
