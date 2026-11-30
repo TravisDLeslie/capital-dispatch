@@ -50,12 +50,13 @@ export default function AddressAutocompleteInput({
   const onChangeRef = useRef(onChange);
   const onPlaceSelectedRef = useRef(onPlaceSelected);
   const hasGooglePlacesKey = Boolean(getGoogleMapsApiKey());
-  const [shouldUseLocalFallback, setShouldUseLocalFallback] = useState(
-    Boolean(enableLocalFallback && !hasGooglePlacesKey),
-  );
-  const isLocalFallbackEnabled = Boolean(
-    enableLocalFallback && shouldUseLocalFallback,
-  );
+  // Render suggestions inside the app whenever the caller opts into the
+  // fallback. Google's legacy Autocomplete widget mounts its menu on
+  // document.body, which can leave the menu behind a modal/backdrop or make
+  // it unclickable for restricted employee views. The app-owned list keeps
+  // the same behavior for every signed-in role and still allows Google
+  // Places on fields that do not request this mode.
+  const isLocalFallbackEnabled = Boolean(enableLocalFallback);
   const [inputValue, setInputValue] = useState(value || "");
   const [fallbackSuggestions, setFallbackSuggestions] = useState([]);
   const [fallbackStatus, setFallbackStatus] = useState("idle");
@@ -96,59 +97,11 @@ export default function AddressAutocompleteInput({
   }, [onPlaceSelected]);
 
   useEffect(() => {
-    if (
-      !enableLocalFallback ||
-      disabled ||
-      typeof window === "undefined" ||
-      !inputRef.current
-    ) {
-      return undefined;
-    }
-
-    const addressInput = inputRef.current;
-    const activateFallback = () => {
-      setShouldUseLocalFallback(true);
-      setPlacesStatus("fallback-ready");
-      globalThis.setTimeout(() => {
-        addressInput.removeAttribute("disabled");
-        addressInput.placeholder = placeholder;
-      }, 0);
-    };
-    const handleGoogleAuthFailure = () => activateFallback();
-    const attributeObserver = new MutationObserver(() => {
-      if (
-        addressInput.disabled ||
-        /something went wrong/i.test(addressInput.placeholder || "")
-      ) {
-        activateFallback();
-      }
-    });
-
-    window.addEventListener(
-      "capital-google-maps-auth-failure",
-      handleGoogleAuthFailure,
-    );
-    attributeObserver.observe(addressInput, {
-      attributes: true,
-      attributeFilter: ["disabled", "placeholder"],
-    });
-
-    return () => {
-      window.removeEventListener(
-        "capital-google-maps-auth-failure",
-        handleGoogleAuthFailure,
-      );
-      attributeObserver.disconnect();
-    };
-  }, [disabled, enableLocalFallback, placeholder]);
-
-  useEffect(() => {
     let listener = null;
     let isMounted = true;
 
     if (!hasGooglePlacesKey) {
       if (enableLocalFallback) {
-        setShouldUseLocalFallback(true);
         setPlacesStatus("fallback-ready");
       } else {
         setPlacesStatus("missing-key");
@@ -211,7 +164,6 @@ export default function AddressAutocompleteInput({
       .catch((placesError) => {
         console.warn("Unable to load Google Places:", placesError);
         if (enableLocalFallback) {
-          setShouldUseLocalFallback(true);
           setPlacesStatus("fallback-ready");
         } else {
           setPlacesStatus("error");
@@ -389,7 +341,7 @@ export default function AddressAutocompleteInput({
   }
 
   return (
-    <div className="relative">
+    <div className="relative overflow-visible">
       <input
         ref={inputRef}
         id={id}
@@ -461,7 +413,7 @@ export default function AddressAutocompleteInput({
         <div
           id={suggestionsId}
           role="listbox"
-          className="absolute left-0 right-0 top-[calc(100%+0.4rem)] z-[80] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl"
+          className="absolute left-0 right-0 top-[calc(100%+0.4rem)] z-[500] max-h-80 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-2xl"
         >
           {fallbackStatus === "loading" ? (
             <p className="px-4 py-3 text-sm font-bold text-slate-500">

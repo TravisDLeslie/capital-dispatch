@@ -397,6 +397,7 @@ function getOrderLifecycle(
 /**
  * @param {{
  *   builds?: Array<Record<string, any>>;
+ *   customers?: Array<Record<string, any>>;
  *   salesOrders?: Array<Record<string, any>>;
  *   deliveries?: Array<Record<string, any>>;
  *   podPickups?: Array<Record<string, any>>;
@@ -408,11 +409,13 @@ function getOrderLifecycle(
  *   onCompleteOrder?: (orderBuildId: string) => Promise<void> | void;
  *   onDeleteOrder?: (orderBuildId: string) => Promise<void> | void;
  *   onUpdateOrder?: (orderBuildId: string, updates: Record<string, any>) => Promise<void> | void;
+ *   onConvertToDelivery?: (orderBuildId: string, updates: { deliveryDate: string; deliveryAddress: string }) => Promise<void> | void;
  *   onPageChange?: (pageId: string) => void;
  * }} props
  */
 export default function OrderBuildsPage({
   builds = [],
+  customers = [],
   salesOrders = [],
   deliveries = [],
   podPickups = [],
@@ -424,6 +427,7 @@ export default function OrderBuildsPage({
   onCompleteOrder,
   onDeleteOrder,
   onUpdateOrder,
+  onConvertToDelivery,
   onPageChange,
 }) {
   const [activeView, setActiveView] = useState("open");
@@ -433,12 +437,22 @@ export default function OrderBuildsPage({
   const [searchQuery, setSearchQuery] = useState("");
   const [expandedBuildIds, setExpandedBuildIds] = useState(() => new Set());
   const [pdfPreview, setPdfPreview] = useState(null);
+  const [deliveryConversion, setDeliveryConversion] = useState(null);
+  const [isConvertingDelivery, setIsConvertingDelivery] = useState(false);
+  const [deliveryConversionError, setDeliveryConversionError] = useState("");
   const salesOrdersById = useMemo(
     () =>
       new Map(
         salesOrders.map((order) => [String(order.id || "").trim(), order]),
       ),
     [salesOrders],
+  );
+  const customersById = useMemo(
+    () =>
+      new Map(
+        customers.map((customer) => [String(customer.id || "").trim(), customer]),
+      ),
+    [customers],
   );
   const lifecycleBuilds = builds.map((build) => ({
     build,
@@ -475,6 +489,69 @@ export default function OrderBuildsPage({
   function openEditor(build) {
     setEditDraft(createEditDraft(build, deliveries));
     setEditError("");
+  }
+
+  function openDeliveryConversion(build) {
+    const linkedSalesOrder = salesOrdersById.get(
+      String(build.orderId || "").trim(),
+    );
+    const customer = customersById.get(
+      String(build.customerId || linkedSalesOrder?.customerId || "").trim(),
+    );
+
+    setDeliveryConversion({
+      orderBuildId: build.id,
+      orderNumber: build.orderNumber || linkedSalesOrder?.orderNumber || "",
+      customerLabel:
+        build.businessName ||
+        linkedSalesOrder?.businessName ||
+        build.customerName ||
+        linkedSalesOrder?.customerName ||
+        customer?.companyName ||
+        customer?.name ||
+        "Customer",
+      deliveryDate:
+        build.deliveryDate || linkedSalesOrder?.deliveryDate || "",
+      deliveryAddress:
+        build.deliveryAddress ||
+        linkedSalesOrder?.deliveryAddress ||
+        customer?.address ||
+        customer?.streetAddress ||
+        "",
+    });
+    setDeliveryConversionError("");
+  }
+
+  async function convertToDelivery(event) {
+    event.preventDefault();
+
+    if (!deliveryConversion) return;
+    if (!String(deliveryConversion.deliveryDate || "").trim()) {
+      setDeliveryConversionError("Select a delivery date.");
+      return;
+    }
+    if (!String(deliveryConversion.deliveryAddress || "").trim()) {
+      setDeliveryConversionError("Enter the delivery address.");
+      return;
+    }
+
+    setIsConvertingDelivery(true);
+    setDeliveryConversionError("");
+
+    try {
+      await onConvertToDelivery?.(deliveryConversion.orderBuildId, {
+        deliveryDate: deliveryConversion.deliveryDate,
+        deliveryAddress: deliveryConversion.deliveryAddress,
+      });
+      setDeliveryConversion(null);
+    } catch (error) {
+      console.error("Unable to convert will call order to delivery:", error);
+      setDeliveryConversionError(
+        error?.message || "Unable to create the delivery. Please try again.",
+      );
+    } finally {
+      setIsConvertingDelivery(false);
+    }
   }
 
   useEffect(() => {
@@ -824,6 +901,20 @@ export default function OrderBuildsPage({
                     </button>
                   ) : null}
 
+                  {!isArchivedView &&
+                  !isCompletedView &&
+                  handoffBadge?.key === "willCall" ? (
+                    <button
+                      type="button"
+                      onClick={() => openDeliveryConversion(build)}
+                      aria-label={`Change order ${build.orderNumber || "details"} to delivery`}
+                      className="inline-flex shrink-0 items-center justify-center gap-2 self-center rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm font-black text-[#FC2C38] transition hover:bg-red-100 sm:px-4"
+                    >
+                      <Truck className="h-4 w-4" aria-hidden="true" />
+                      <span className="hidden sm:inline">Change to Delivery</span>
+                    </button>
+                  ) : null}
+
                   {!isArchivedView && !isCompletedView ? (
                     <button
                       type="button"
@@ -1021,6 +1112,121 @@ export default function OrderBuildsPage({
               className="min-h-0 flex-1 bg-slate-100"
             />
           </div>
+        </div>
+      ) : null}
+
+      {deliveryConversion ? (
+        <div
+          className="fixed inset-0 z-[125] flex items-center justify-center bg-slate-950/65 p-3 backdrop-blur-sm sm:p-6"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="convert-delivery-title"
+          onMouseDown={(event) => {
+            if (
+              event.target === event.currentTarget &&
+              !isConvertingDelivery
+            ) {
+              setDeliveryConversion(null);
+            }
+          }}
+        >
+          <form
+            onSubmit={convertToDelivery}
+            className="w-full max-w-2xl overflow-hidden rounded-[2rem] bg-white shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-5 sm:px-7">
+              <div>
+                <p className="text-xs font-black uppercase tracking-[0.18em] text-[#FC2C38]">
+                  Will Call · Order {deliveryConversion.orderNumber || "No order #"}
+                </p>
+                <h2
+                  id="convert-delivery-title"
+                  className="mt-1 text-2xl font-black tracking-tight text-slate-950 sm:text-3xl"
+                >
+                  Change to Delivery
+                </h2>
+                <p className="mt-1 text-sm font-bold text-slate-500">
+                  {deliveryConversion.customerLabel} will move onto the Delivery
+                  Calendar as Needs Dispatch.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeliveryConversion(null)}
+                disabled={isConvertingDelivery}
+                className="rounded-2xl border border-slate-200 p-3 text-slate-500 transition hover:bg-slate-100 hover:text-slate-950 disabled:cursor-not-allowed disabled:opacity-50"
+                aria-label="Close change to delivery"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="grid gap-5 px-5 py-5 sm:grid-cols-[0.72fr_1.28fr] sm:px-7 sm:py-6">
+              <label className="grid content-start gap-2 text-xs font-black uppercase tracking-[0.12em] text-slate-500">
+                Delivery date
+                <span className="relative block">
+                  <CalendarDays
+                    className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#FC2C38]"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="date"
+                    required
+                    value={deliveryConversion.deliveryDate}
+                    onChange={(event) =>
+                      setDeliveryConversion((current) => ({
+                        ...current,
+                        deliveryDate: event.target.value,
+                      }))
+                    }
+                    className="h-14 w-full rounded-2xl border border-slate-200 bg-white pl-12 pr-4 text-base font-black normal-case tracking-normal text-slate-950 outline-none transition focus:border-[#FC2C38] focus:ring-4 focus:ring-red-50"
+                  />
+                </span>
+              </label>
+
+              <label className="grid gap-2 text-xs font-black uppercase tracking-[0.12em] text-slate-500">
+                Delivery address
+                <AddressAutocompleteInput
+                  value={deliveryConversion.deliveryAddress}
+                  onChange={(value) =>
+                    setDeliveryConversion((current) => ({
+                      ...current,
+                      deliveryAddress: value,
+                    }))
+                  }
+                  placeholder="Start typing the delivery address..."
+                  className="h-14 w-full rounded-2xl border border-slate-200 bg-white px-4 text-base font-bold normal-case tracking-normal text-slate-950 outline-none transition focus:border-[#FC2C38] focus:ring-4 focus:ring-red-50"
+                  showStatus={false}
+                  enableLocalFallback
+                />
+              </label>
+            </div>
+
+            {deliveryConversionError ? (
+              <div className="mx-5 mb-5 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-black text-red-700 sm:mx-7">
+                {deliveryConversionError}
+              </div>
+            ) : null}
+
+            <div className="flex flex-col-reverse gap-3 border-t border-slate-200 bg-slate-50 px-5 py-4 sm:flex-row sm:justify-end sm:px-7">
+              <button
+                type="button"
+                onClick={() => setDeliveryConversion(null)}
+                disabled={isConvertingDelivery}
+                className="h-12 rounded-xl border border-slate-200 bg-white px-5 text-sm font-black text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isConvertingDelivery}
+                className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[#FC2C38] px-6 text-sm font-black text-white transition hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <Truck className="h-4 w-4" aria-hidden="true" />
+                {isConvertingDelivery ? "Creating delivery..." : "Create Delivery"}
+              </button>
+            </div>
+          </form>
         </div>
       ) : null}
 

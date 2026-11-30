@@ -4779,6 +4779,227 @@ export default function App() {
     setSyncError("");
   }
 
+  async function handleConvertWillCallToDelivery(
+    orderBuildId: string,
+    conversion: { deliveryDate: string; deliveryAddress: string },
+  ) {
+    const orderBuild = orderBuilds.find(
+      (currentOrderBuild) => currentOrderBuild.id === orderBuildId,
+    );
+
+    if (!orderBuild) {
+      throw new Error("That will-call order could not be found.");
+    }
+
+    const linkedSalesOrder =
+      salesOrders.find(
+        (salesOrder) => salesOrder.id === String(orderBuild.orderId || ""),
+      ) ||
+      salesOrders.find(
+        (salesOrder) =>
+          normalizeSearchNumber(salesOrder.orderNumber) ===
+          normalizeSearchNumber(orderBuild.orderNumber),
+      );
+    const customerId = String(
+      orderBuild.customerId || linkedSalesOrder?.customerId || "",
+    ).trim();
+    const customer = customers.find(
+      (currentCustomer) => currentCustomer.id === customerId,
+    );
+    const contactId = String(
+      orderBuild.customerContactId || linkedSalesOrder?.contactId || "",
+    ).trim();
+    const contact = customer?.contacts?.find(
+      (currentContact) => currentContact.id === contactId,
+    );
+    const deliveryDate = String(conversion.deliveryDate || "").trim();
+    const deliveryAddress = String(
+      conversion.deliveryAddress ||
+        orderBuild.deliveryAddress ||
+        linkedSalesOrder?.deliveryAddress ||
+        customer?.address ||
+        customer?.streetAddress ||
+        "",
+    ).trim();
+
+    if (!deliveryDate) {
+      throw new Error("Select a delivery date.");
+    }
+
+    if (!deliveryAddress) {
+      throw new Error("Enter the delivery address.");
+    }
+
+    const now = new Date().toISOString();
+    const orderNumber = String(
+      orderBuild.orderNumber || linkedSalesOrder?.orderNumber || "",
+    ).trim();
+    const customerName = String(
+      orderBuild.customerName ||
+        linkedSalesOrder?.customerName ||
+        contact?.name ||
+        customer?.name ||
+        "",
+    ).trim();
+    const businessName = String(
+      orderBuild.businessName ||
+        linkedSalesOrder?.businessName ||
+        customer?.companyName ||
+        "",
+    ).trim();
+    const customerDisplayName = businessName || customerName || "Customer";
+    const contactLabel = String(
+      orderBuild.customerContactLabel ||
+        linkedSalesOrder?.contactLabel ||
+        contact?.label ||
+        "",
+    ).trim();
+    const contactEmail = String(
+      orderBuild.customerContactEmail ||
+        linkedSalesOrder?.contactEmail ||
+        contact?.email ||
+        customer?.email ||
+        "",
+    ).trim();
+    const phoneNumber = String(
+      orderBuild.phoneNumber ||
+        linkedSalesOrder?.phoneNumber ||
+        linkedSalesOrder?.phone ||
+        contact?.phone ||
+        "",
+    ).trim();
+    const waitingItems = Array.isArray(orderBuild.waitingItems)
+      ? (orderBuild.waitingItems as Array<Record<string, unknown>>)
+      : Array.isArray(orderBuild.items)
+        ? (orderBuild.items as Array<Record<string, unknown>>).filter(
+            (item) => item.path !== "inStock",
+          )
+        : [];
+    const stockItems = Array.isArray(orderBuild.stockItems)
+      ? (orderBuild.stockItems as Array<Record<string, unknown>>)
+      : Array.isArray(orderBuild.items)
+        ? (orderBuild.items as Array<Record<string, unknown>>).filter(
+            (item) => item.path === "inStock",
+          )
+        : [];
+    const cleanItems = normalizeOrderFlowItems([
+      ...waitingItems,
+      ...stockItems,
+    ]);
+    let linkedDeliveryId = String(orderBuild.linkedDeliveryId || "").trim();
+    const linkedDelivery = linkedDeliveryId
+      ? deliveries.find((delivery) => delivery.id === linkedDeliveryId)
+      : undefined;
+
+    if (linkedDelivery) {
+      const updatedDeliveries = await updateDelivery(linkedDelivery.id, {
+        deliveryDate,
+        address: deliveryAddress,
+        dispatchStatus: linkedDelivery.driver ? "assigned" : "needsDispatch",
+        status: "open",
+        updatedAt: now,
+      });
+      setDeliveries(updatedDeliveries);
+    } else {
+      linkedDeliveryId = createId();
+
+      const delivery: Delivery = {
+        id: linkedDeliveryId,
+        orderNumber,
+        customerId,
+        deliveryTitle: customerDisplayName,
+        customerName: customerDisplayName,
+        address: deliveryAddress,
+        contactId,
+        contactLabel,
+        contactName: customerName,
+        contactEmail,
+        contactPhone: phoneNumber,
+        phoneNumber,
+        customerTextUpdatesEnabled: Boolean(
+          orderBuild.customerTextUpdatesEnabled ??
+            linkedSalesOrder?.customerTextUpdatesEnabled,
+        ),
+        driver: "",
+        drivers: [],
+        dispatchAssignments: [],
+        deliveryType: "Standard",
+        routeStopType: "delivery",
+        returnNumber: "",
+        returnDate: "",
+        returnNotes: "",
+        unloadType: String(linkedSalesOrder?.unloadType || "Forklift"),
+        hasHardware: Boolean(linkedSalesOrder?.hasHardware),
+        needsTarp: Boolean(linkedSalesOrder?.needsTarp),
+        hardwareChecked: false,
+        deliveryLocationNotes: String(
+          linkedSalesOrder?.deliveryLocationNotes || "",
+        ),
+        generalNotes: String(
+          linkedSalesOrder?.deliveryNotes || linkedSalesOrder?.notes || "",
+        ),
+        deliveryNotes: String(
+          linkedSalesOrder?.deliveryNotes || linkedSalesOrder?.notes || "",
+        ),
+        items: cleanItems.map((item) => ({
+          id: String(item.id || createId()),
+          quantity: item.quantity,
+          itemNumber: item.itemNumber,
+          description: item.description,
+          vendor: item.vendor,
+          poNumber: item.poNumber,
+          fulfillmentPath: item.path,
+          delivered: false,
+        })),
+        deliveryPhoto: null,
+        deliveryPhotos: [],
+        hardwarePhoto: null,
+        hardwarePhotos: [],
+        deliveredAt: "",
+        dispatchStatus: "needsDispatch",
+        deliveryScope: "full",
+        deliveryScopeNotes: "",
+        deliveryDate,
+        deliveryTimeSlot: "",
+        deliveryOriginName: "Capital Lumber",
+        deliveryOriginAddress: capitalLumberAddress,
+        status: "open",
+        sourceOrderId: String(linkedSalesOrder?.id || orderBuild.orderId || ""),
+        sourceOrderNumber: orderNumber,
+        orderedBy: String(
+          orderBuild.orderedBy || currentUserCreator.name || "",
+        ),
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      await handleAddDelivery(stripUndefinedFields(delivery));
+    }
+
+    const updatedOrderBuilds = await saveOrderBuild({
+      ...orderBuild,
+      handoffType: "delivery",
+      deliveryDate,
+      deliveryAddress,
+      linkedDeliveryId,
+      updatedAt: now,
+    });
+    setOrderBuilds(updatedOrderBuilds);
+
+    if (linkedSalesOrder) {
+      const updatedSalesOrders = await saveSalesOrder({
+        ...linkedSalesOrder,
+        handoffType: "delivery",
+        deliveryDate,
+        deliveryAddress,
+        updatedAt: now,
+      });
+      setSalesOrders(updatedSalesOrders);
+    }
+
+    setSyncError("");
+  }
+
   async function handleArchiveOrderBuild(orderBuildId: string) {
     const orderBuild = orderBuilds.find(
       (currentOrderBuild) => currentOrderBuild.id === orderBuildId,
@@ -9355,6 +9576,7 @@ export default function App() {
         return effectiveAllowedPageIds.includes("order-builds") ? (
           <OrderBuildsPage
             builds={orderBuilds}
+            customers={customers}
             salesOrders={salesOrders}
             deliveries={deliveries}
             podPickups={podPickups}
@@ -9366,6 +9588,7 @@ export default function App() {
             onCompleteOrder={handleCompleteOrderBuild}
             onDeleteOrder={handleDeleteOrderBuild}
             onUpdateOrder={handleUpdateOpenOrder}
+            onConvertToDelivery={handleConvertWillCallToDelivery}
             onPageChange={navigateToPage}
           />
         ) : null;

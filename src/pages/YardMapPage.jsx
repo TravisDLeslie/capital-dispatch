@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Camera,
   Check,
+  ChevronDown,
+  ChevronUp,
   Crosshair,
   Edit3,
   Expand,
@@ -35,6 +37,13 @@ import {
 } from "../utils/yardMapStorage";
 
 const YARD_MAP_URL = "/yard/final-yard.png";
+const YARD_MAP_ASPECT_RATIO = 2560 / 1763;
+const MIN_MAP_ZOOM = 1;
+const MAX_MAP_ZOOM = 3.5;
+const GPS_SAMPLE_WINDOW_MS = 20000;
+const GPS_SAMPLE_LIMIT = 8;
+const MAX_PRECISE_GPS_ACCURACY_FEET = 65;
+const MAX_CALIBRATION_ACCURACY_FEET = 60;
 
 const YARD_ITEM_CATALOG = [...new Map(
   inventoryCatalogItems
@@ -53,6 +62,43 @@ function normalizeItemSearch(value) {
 
 function clampPercentage(value) {
   return Math.max(0, Math.min(100, Number(value) || 0));
+}
+
+function getSmoothedGpsPosition(samples) {
+  if (!samples.length) return null;
+
+  const bestAccuracy = Math.min(
+    ...samples.map((sample) => Math.max(Number(sample.accuracy) || 9999, 1)),
+  );
+  const acceptedSamples = samples.filter(
+    (sample) =>
+      Number(sample.accuracy) <= Math.max(bestAccuracy * 1.75, 35 / 3.28084),
+  );
+  const weightedSamples = acceptedSamples.length ? acceptedSamples : samples;
+  let totalWeight = 0;
+  let latitude = 0;
+  let longitude = 0;
+
+  weightedSamples.forEach((sample) => {
+    const accuracy = Math.max(Number(sample.accuracy) || 100, 3);
+    const weight = 1 / accuracy ** 2;
+    totalWeight += weight;
+    latitude += Number(sample.latitude) * weight;
+    longitude += Number(sample.longitude) * weight;
+  });
+
+  return {
+    coords: {
+      latitude: latitude / totalWeight,
+      longitude: longitude / totalWeight,
+      accuracy: bestAccuracy,
+      altitude: null,
+      altitudeAccuracy: null,
+      heading: null,
+      speed: null,
+    },
+    timestamp: weightedSamples[weightedSamples.length - 1]?.timestamp || Date.now(),
+  };
 }
 
 function beginGpsWatch(watchIdRef, setGpsState) {
@@ -74,9 +120,28 @@ function beginGpsWatch(watchIdRef, setGpsState) {
     status: "locating",
     error: "",
   }));
+  const samples = [];
   watchIdRef.current = navigator.geolocation.watchPosition(
-    (position) =>
-      setGpsState({ status: "tracking", position, error: "" }),
+    (position) => {
+      const timestamp = Number(position.timestamp) || Date.now();
+      samples.push({
+        latitude: Number(position.coords.latitude),
+        longitude: Number(position.coords.longitude),
+        accuracy: Number(position.coords.accuracy) || 9999,
+        timestamp,
+      });
+      const cutoff = timestamp - GPS_SAMPLE_WINDOW_MS;
+      const recentSamples = samples
+        .filter((sample) => sample.timestamp >= cutoff)
+        .slice(-GPS_SAMPLE_LIMIT);
+      samples.splice(0, samples.length, ...recentSamples);
+      setGpsState({
+        status: "tracking",
+        position: getSmoothedGpsPosition(recentSamples),
+        sampleCount: recentSamples.length,
+        error: "",
+      });
+    },
     (error) =>
       setGpsState({
         status: "error",
@@ -86,7 +151,7 @@ function beginGpsWatch(watchIdRef, setGpsState) {
             ? "Location access is off. Allow location access in your browser to walk the yard map."
             : "Your current yard position could not be found. Tap Locate me to try again.",
       }),
-    { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 },
+    { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 },
   );
 }
 
@@ -151,7 +216,19 @@ function getLocalGpsCoordinates(latitude, longitude, origin) {
 }
 
 function getGpsMapPosition(position, settings) {
-  const calibrationPoints = normalizeCalibrationPoints(settings);
+  const savedCalibrationPoints = normalizeCalibrationPoints(settings);
+  const preciseCalibrationPoints = savedCalibrationPoints.filter((point) => {
+    const accuracyFeet = Number(point.accuracyFeet);
+    return (
+      Number.isFinite(accuracyFeet) &&
+      accuracyFeet > 0 &&
+      accuracyFeet <= MAX_CALIBRATION_ACCURACY_FEET
+    );
+  });
+  const calibrationPoints =
+    preciseCalibrationPoints.length >= 2
+      ? preciseCalibrationPoints
+      : savedCalibrationPoints;
   if (calibrationPoints.length < 2) return null;
 
   const origin = calibrationPoints[0];
@@ -164,6 +241,10 @@ function getGpsMapPosition(position, settings) {
     ...getLocalGpsCoordinates(point.latitude, point.longitude, origin),
     x: Number(point.x),
     y: Number(point.y),
+    weight:
+      1 /
+      Math.max(Number(point.accuracyFeet) || MAX_CALIBRATION_ACCURACY_FEET, 12) **
+        2,
   }));
 
   let x;
@@ -181,11 +262,11 @@ function getGpsMapPosition(position, settings) {
     references.forEach((reference) => {
       const row = [reference.east, reference.north, 1];
       for (let rowIndex = 0; rowIndex < 3; rowIndex += 1) {
-        xValues[rowIndex] += row[rowIndex] * reference.x;
-        yValues[rowIndex] += row[rowIndex] * reference.y;
+        xValues[rowIndex] += row[rowIndex] * reference.x * reference.weight;
+        yValues[rowIndex] += row[rowIndex] * reference.y * reference.weight;
         for (let columnIndex = 0; columnIndex < 3; columnIndex += 1) {
           normalMatrix[rowIndex][columnIndex] +=
-            row[rowIndex] * row[columnIndex];
+            row[rowIndex] * row[columnIndex] * reference.weight;
         }
       }
     });
@@ -233,6 +314,8 @@ function getGpsMapPosition(position, settings) {
     y,
     isInside: x >= 0 && x <= 100 && y >= 0 && y <= 100,
     referenceCount: calibrationPoints.length,
+    ignoredReferenceCount:
+      savedCalibrationPoints.length - calibrationPoints.length,
   };
 }
 
@@ -313,7 +396,7 @@ function LocationMarker({ location, isSelected, onSelect }) {
   );
 }
 
-function LivePositionMarker({ gpsPosition, accuracy }) {
+function LivePositionMarker({ gpsPosition, accuracy, isPrecise }) {
   if (!gpsPosition?.isInside) {
     return null;
   }
@@ -323,12 +406,25 @@ function LivePositionMarker({ gpsPosition, accuracy }) {
       className="pointer-events-none absolute z-30 -translate-x-1/2 -translate-y-1/2"
       style={{ left: `${gpsPosition.x}%`, top: `${gpsPosition.y}%` }}
     >
-      <span className="absolute left-1/2 top-1/2 h-12 w-12 -translate-x-1/2 -translate-y-1/2 animate-ping rounded-full bg-blue-500/30" />
-      <span className="relative flex h-7 w-7 items-center justify-center rounded-full border-4 border-white bg-blue-600 shadow-xl">
+      <span
+        className={`absolute left-1/2 top-1/2 h-12 w-12 -translate-x-1/2 -translate-y-1/2 animate-ping rounded-full ${
+          isPrecise ? "bg-blue-500/30" : "bg-amber-500/30"
+        }`}
+      />
+      <span
+        className={`relative flex h-7 w-7 items-center justify-center rounded-full border-4 border-white shadow-xl ${
+          isPrecise ? "bg-blue-600" : "bg-amber-500"
+        }`}
+      >
         <Navigation aria-hidden="true" className="h-3.5 w-3.5 fill-white text-white" />
       </span>
-      <span className="absolute left-1/2 top-full mt-2 -translate-x-1/2 whitespace-nowrap rounded-lg bg-blue-700 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-white shadow-lg">
-        You are here{accuracy ? ` · ±${Math.round(accuracy)} ft` : ""}
+      <span
+        className={`absolute left-1/2 top-full mt-2 -translate-x-1/2 whitespace-nowrap rounded-lg px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-white shadow-lg ${
+          isPrecise ? "bg-blue-700" : "bg-amber-600"
+        }`}
+      >
+        {isPrecise ? "You are here" : "Approximate GPS"}
+        {accuracy ? ` · ±${Math.round(accuracy)} ft` : ""}
       </span>
     </div>
   );
@@ -357,11 +453,13 @@ function YardMapCanvas({
   editMode,
   gpsPosition,
   gpsAccuracy,
+  gpsIsPrecise,
   locations,
   moveLocationId,
   onMapClick,
   onDrawZone,
   onSelectLocation,
+  onZoomChange,
   onZoomIn,
   onZoomOut,
   selectedLocationId,
@@ -370,7 +468,279 @@ function YardMapCanvas({
 }) {
   const [drawStart, setDrawStart] = useState(null);
   const [drawCurrent, setDrawCurrent] = useState(null);
+  const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
+  const [mapPan, setMapPan] = useState({ x: 0, y: 0 });
+  const viewportRef = useRef(null);
   const drawPointerIdRef = useRef(null);
+  const navigationPointersRef = useRef(new Map());
+  const navigationGestureRef = useRef(null);
+  const previousZoomRef = useRef(zoom);
+  const skipNextZoomAdjustmentRef = useRef(false);
+  const hasPositionedMapRef = useRef(false);
+  const suppressLocationClickRef = useRef(false);
+
+  const navigationEnabled = !drawZoneMode && !calibrationTapMode && !moveLocationId;
+  const baseMapSize = useMemo(() => {
+    if (!viewportSize.width || !viewportSize.height) {
+      return { width: 1, height: 1 };
+    }
+    const width = Math.max(
+      viewportSize.width,
+      viewportSize.height * YARD_MAP_ASPECT_RATIO,
+    );
+    return { width, height: width / YARD_MAP_ASPECT_RATIO };
+  }, [viewportSize]);
+
+  const constrainPan = useCallback(
+    (nextPan, nextZoom = zoom) => {
+      const scaledWidth = baseMapSize.width * nextZoom;
+      const scaledHeight = baseMapSize.height * nextZoom;
+      const minX = Math.min(0, viewportSize.width - scaledWidth);
+      const minY = Math.min(0, viewportSize.height - scaledHeight);
+      const centeredX = (viewportSize.width - scaledWidth) / 2;
+      const centeredY = (viewportSize.height - scaledHeight) / 2;
+      return {
+        x:
+          scaledWidth <= viewportSize.width
+            ? centeredX
+            : Math.max(minX, Math.min(0, nextPan.x)),
+        y:
+          scaledHeight <= viewportSize.height
+            ? centeredY
+            : Math.max(minY, Math.min(0, nextPan.y)),
+      };
+    },
+    [
+      baseMapSize.height,
+      baseMapSize.width,
+      viewportSize.height,
+      viewportSize.width,
+      zoom,
+    ],
+  );
+
+  const selectedLocation = useMemo(
+    () => locations.find((candidate) => candidate.id === selectedLocationId) || null,
+    [locations, selectedLocationId],
+  );
+
+  function getPointerDistance(firstPointer, secondPointer) {
+    return Math.hypot(
+      secondPointer.x - firstPointer.x,
+      secondPointer.y - firstPointer.y,
+    );
+  }
+
+  function getPointerMidpoint(firstPointer, secondPointer) {
+    return {
+      x: (firstPointer.x + secondPointer.x) / 2,
+      y: (firstPointer.y + secondPointer.y) / 2,
+    };
+  }
+
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport) return undefined;
+
+    const updateViewport = () => {
+      const bounds = viewport.getBoundingClientRect();
+      setViewportSize({ width: bounds.width, height: bounds.height });
+    };
+    updateViewport();
+    const observer = new ResizeObserver(updateViewport);
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!viewportSize.width || !viewportSize.height) return;
+    setMapPan((currentPan) => {
+      if (!hasPositionedMapRef.current) {
+        hasPositionedMapRef.current = true;
+        return constrainPan({
+          x: (viewportSize.width - baseMapSize.width * zoom) / 2,
+          y: (viewportSize.height - baseMapSize.height * zoom) / 2,
+        });
+      }
+      return constrainPan(currentPan);
+    });
+  }, [
+    baseMapSize.height,
+    baseMapSize.width,
+    constrainPan,
+    viewportSize.height,
+    viewportSize.width,
+    zoom,
+  ]);
+
+  useEffect(() => {
+    const previousZoom = previousZoomRef.current;
+    previousZoomRef.current = zoom;
+    if (!viewportSize.width || previousZoom === zoom) return;
+    if (skipNextZoomAdjustmentRef.current) {
+      skipNextZoomAdjustmentRef.current = false;
+      return;
+    }
+    const focus = { x: viewportSize.width / 2, y: viewportSize.height / 2 };
+    setMapPan((currentPan) => {
+      const contentX = (focus.x - currentPan.x) / previousZoom;
+      const contentY = (focus.y - currentPan.y) / previousZoom;
+      return constrainPan(
+        {
+          x: focus.x - contentX * zoom,
+          y: focus.y - contentY * zoom,
+        },
+        zoom,
+      );
+    });
+  }, [constrainPan, zoom, viewportSize.height, viewportSize.width]);
+
+  useEffect(() => {
+    if (!selectedLocation || !viewportSize.width || !viewportSize.height) return;
+    setMapPan(
+      constrainPan({
+        x:
+          viewportSize.width / 2 -
+          (Number(selectedLocation.x) / 100) * baseMapSize.width * zoom,
+        y:
+          viewportSize.height / 2 -
+          (Number(selectedLocation.y) / 100) * baseMapSize.height * zoom,
+      }),
+    );
+  }, [
+    baseMapSize.height,
+    baseMapSize.width,
+    constrainPan,
+    selectedLocation,
+    viewportSize.height,
+    viewportSize.width,
+    zoom,
+  ]);
+
+  function beginNavigation(event) {
+    if (!navigationEnabled || (event.pointerType === "mouse" && event.button !== 0)) return;
+    const viewport = viewportRef.current;
+    const bounds = viewport.getBoundingClientRect();
+    navigationPointersRef.current.set(event.pointerId, {
+      x: event.clientX - bounds.left,
+      y: event.clientY - bounds.top,
+    });
+    viewport.setPointerCapture?.(event.pointerId);
+    const pointers = [...navigationPointersRef.current.values()];
+    if (pointers.length === 1) {
+      navigationGestureRef.current = {
+        type: "pan",
+        startPointer: pointers[0],
+        startPan: mapPan,
+      };
+    } else if (pointers.length === 2) {
+      navigationGestureRef.current = {
+        type: "pinch",
+        startDistance: Math.max(1, getPointerDistance(pointers[0], pointers[1])),
+        startMidpoint: getPointerMidpoint(pointers[0], pointers[1]),
+        startPan: mapPan,
+        startZoom: zoom,
+      };
+    }
+  }
+
+  function updateNavigation(event) {
+    if (!navigationEnabled || !navigationPointersRef.current.has(event.pointerId)) return;
+    event.preventDefault();
+    const bounds = viewportRef.current.getBoundingClientRect();
+    navigationPointersRef.current.set(event.pointerId, {
+      x: event.clientX - bounds.left,
+      y: event.clientY - bounds.top,
+    });
+    const pointers = [...navigationPointersRef.current.values()];
+    const gesture = navigationGestureRef.current;
+    if (!gesture) return;
+
+    if (pointers.length === 1 && gesture.type === "pan") {
+      const deltaX = pointers[0].x - gesture.startPointer.x;
+      const deltaY = pointers[0].y - gesture.startPointer.y;
+      if (Math.abs(deltaX) + Math.abs(deltaY) > 6) {
+        suppressLocationClickRef.current = true;
+      }
+      setMapPan(
+        constrainPan({
+          x: gesture.startPan.x + deltaX,
+          y: gesture.startPan.y + deltaY,
+        }),
+      );
+      return;
+    }
+
+    if (pointers.length === 2 && gesture.type === "pinch") {
+      suppressLocationClickRef.current = true;
+      const midpoint = getPointerMidpoint(pointers[0], pointers[1]);
+      const nextZoom = Math.max(
+        MIN_MAP_ZOOM,
+        Math.min(
+          MAX_MAP_ZOOM,
+          gesture.startZoom * (getPointerDistance(pointers[0], pointers[1]) / gesture.startDistance),
+        ),
+      );
+      const contentX = (gesture.startMidpoint.x - gesture.startPan.x) / gesture.startZoom;
+      const contentY = (gesture.startMidpoint.y - gesture.startPan.y) / gesture.startZoom;
+      setMapPan(
+        constrainPan(
+          {
+            x: midpoint.x - contentX * nextZoom,
+            y: midpoint.y - contentY * nextZoom,
+          },
+          nextZoom,
+        ),
+      );
+      skipNextZoomAdjustmentRef.current = true;
+      onZoomChange(nextZoom);
+    }
+  }
+
+  function endNavigation(event) {
+    navigationPointersRef.current.delete(event.pointerId);
+    const pointers = [...navigationPointersRef.current.values()];
+    if (pointers.length === 1) {
+      navigationGestureRef.current = {
+        type: "pan",
+        startPointer: pointers[0],
+        startPan: mapPan,
+      };
+    } else {
+      navigationGestureRef.current = null;
+    }
+    window.setTimeout(() => {
+      suppressLocationClickRef.current = false;
+    }, 120);
+  }
+
+  function zoomAtPoint(nextZoom, focus) {
+    const normalizedZoom = Math.max(MIN_MAP_ZOOM, Math.min(MAX_MAP_ZOOM, nextZoom));
+    const contentX = (focus.x - mapPan.x) / zoom;
+    const contentY = (focus.y - mapPan.y) / zoom;
+    setMapPan(
+      constrainPan(
+        {
+          x: focus.x - contentX * normalizedZoom,
+          y: focus.y - contentY * normalizedZoom,
+        },
+        normalizedZoom,
+      ),
+    );
+    skipNextZoomAdjustmentRef.current = true;
+    onZoomChange(normalizedZoom);
+  }
+
+  function handleWheel(event) {
+    if (!navigationEnabled) return;
+    event.preventDefault();
+    const bounds = viewportRef.current.getBoundingClientRect();
+    const zoomFactor = event.deltaY < 0 ? 1.12 : 0.89;
+    zoomAtPoint(zoom * zoomFactor, {
+      x: event.clientX - bounds.left,
+      y: event.clientY - bounds.top,
+    });
+  }
 
   const instruction = calibrationTapMode
     ? "Tap the exact spot where you are standing"
@@ -436,18 +806,25 @@ function YardMapCanvas({
 
   return (
     <div
-      className={`relative overflow-auto overscroll-contain rounded-2xl bg-slate-100 p-1.5 [scrollbar-width:thin] sm:p-3 ${
+      ref={viewportRef}
+      className={`relative overflow-hidden overscroll-contain rounded-2xl bg-slate-100 ${
         fillViewport
           ? "h-full min-h-0"
           : "h-[58svh] min-h-[420px] sm:h-full sm:min-h-0"
       }`}
+      style={{ touchAction: "none" }}
+      onPointerDown={beginNavigation}
+      onPointerMove={updateNavigation}
+      onPointerUp={endNavigation}
+      onPointerCancel={endNavigation}
+      onWheel={handleWheel}
     >
-      <div className="sticky left-0 top-0 z-50 flex h-0 justify-end sm:hidden">
+      <div className="absolute right-2 top-2 z-50 sm:hidden">
         <div className="m-2 flex overflow-hidden rounded-xl border border-slate-200 bg-white/95 shadow-lg backdrop-blur">
           <button
             type="button"
             onClick={onZoomOut}
-            disabled={zoom <= 1}
+            disabled={zoom <= MIN_MAP_ZOOM}
             className="flex h-11 w-11 items-center justify-center border-r border-slate-200 text-slate-800 disabled:opacity-35"
             aria-label="Zoom yard map out"
           >
@@ -456,7 +833,7 @@ function YardMapCanvas({
           <button
             type="button"
             onClick={onZoomIn}
-            disabled={zoom >= 2.25}
+            disabled={zoom >= MAX_MAP_ZOOM}
             className="flex h-11 w-11 items-center justify-center text-slate-800 disabled:opacity-35"
             aria-label="Zoom yard map in"
           >
@@ -465,19 +842,22 @@ function YardMapCanvas({
         </div>
       </div>
       <div
-        className={`relative mx-auto min-w-[var(--yard-map-mobile-width)] overflow-hidden rounded-xl border border-slate-300 bg-white shadow-inner sm:min-w-[var(--yard-map-desktop-width)] ${
+        className={`absolute left-0 top-0 overflow-hidden border border-slate-300 bg-white shadow-inner ${
           moveLocationId || calibrationTapMode
             ? "cursor-crosshair"
-            : "cursor-default"
+            : navigationEnabled
+              ? "cursor-grab active:cursor-grabbing"
+              : "cursor-default"
         }`}
         style={{
-          width: `${Math.round(zoom * 100)}%`,
-          "--yard-map-mobile-width": `${Math.round(590 * zoom)}px`,
-          "--yard-map-desktop-width": `${Math.round(760 * zoom)}px`,
+          width: `${baseMapSize.width}px`,
+          height: `${baseMapSize.height}px`,
+          transform: `translate3d(${mapPan.x}px, ${mapPan.y}px, 0) scale(${zoom})`,
+          transformOrigin: "0 0",
           touchAction:
             drawZoneMode || calibrationTapMode || moveLocationId
               ? "none"
-              : "pan-x pan-y",
+              : "auto",
         }}
         onPointerDown={beginZoneDraw}
         onPointerMove={updateZoneDraw}
@@ -491,7 +871,7 @@ function YardMapCanvas({
         <img
           src={YARD_MAP_URL}
           alt="Capital Lumber yard map"
-          className="block h-auto w-full select-none"
+          className="block h-full w-full select-none"
           draggable="false"
         />
         {instruction ? (
@@ -523,7 +903,9 @@ function YardMapCanvas({
             key={location.id}
             location={location}
             isSelected={selectedLocationId === location.id}
-            onSelect={onSelectLocation}
+            onSelect={(location) => {
+              if (!suppressLocationClickRef.current) onSelectLocation(location);
+            }}
           />
         ))}
         {editMode
@@ -535,10 +917,11 @@ function YardMapCanvas({
               />
             ))
           : null}
-        <LivePositionMarker
-          gpsPosition={gpsPosition}
-          accuracy={gpsAccuracy}
-        />
+      <LivePositionMarker
+        gpsPosition={gpsPosition}
+        accuracy={gpsAccuracy}
+        isPrecise={gpsIsPrecise}
+      />
       </div>
     </div>
   );
@@ -1025,6 +1408,9 @@ export default function YardMapPage({ canManage = false }) {
   const [calibrationTapMode, setCalibrationTapMode] = useState(false);
   const [fullScreen, setFullScreen] = useState(false);
   const [mapZoom, setMapZoom] = useState(1);
+  const [mobileSheetExpanded, setMobileSheetExpanded] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [mobileMapSearch, setMobileMapSearch] = useState("");
   const [saving, setSaving] = useState(false);
   const [gpsState, setGpsState] = useState({
     status: "idle",
@@ -1067,6 +1453,12 @@ export default function YardMapPage({ canManage = false }) {
     };
   }, []);
 
+  useEffect(() => {
+    if (window.matchMedia("(max-width: 639px)").matches) {
+      setFullScreen(true);
+    }
+  }, []);
+
   const mapLocations = useMemo(
     () => (draftZone ? [...locations, draftZone] : locations),
     [draftZone, locations],
@@ -1078,6 +1470,20 @@ export default function YardMapPage({ canManage = false }) {
       null,
     [draftZone, locations, selectedLocationId],
   );
+  const mobileSearchResults = useMemo(() => {
+    const query = normalizeItemSearch(mobileMapSearch);
+    const searchableLocations = query
+      ? mapLocations.filter((location) => {
+          const itemText = normalizeYardLocationItems(location.items)
+            .map((item) => `${item.itemNumber} ${item.description}`)
+            .join(" ");
+          return normalizeItemSearch(
+            `${location.name} ${location.category} ${location.notes} ${itemText}`,
+          ).includes(query);
+        })
+      : mapLocations;
+    return searchableLocations.slice(0, 10);
+  }, [mapLocations, mobileMapSearch]);
   const calibrationPoints = useMemo(
     () => normalizeCalibrationPoints(settings),
     [settings],
@@ -1087,6 +1493,24 @@ export default function YardMapPage({ canManage = false }) {
     [draftSettings],
   );
   const calibrationReady = calibrationPoints.length >= 2;
+  const lowAccuracyCalibrationPoints = useMemo(
+    () =>
+      calibrationPoints.filter((point) => {
+        const accuracyFeet = Number(point.accuracyFeet);
+        return (
+          Number.isFinite(accuracyFeet) &&
+          accuracyFeet > MAX_CALIBRATION_ACCURACY_FEET
+        );
+      }),
+    [calibrationPoints],
+  );
+  const gpsAccuracyFeet = gpsState.position?.coords?.accuracy
+    ? gpsState.position.coords.accuracy * 3.28084
+    : 0;
+  const gpsIsPrecise =
+    gpsState.status === "tracking" &&
+    gpsAccuracyFeet > 0 &&
+    gpsAccuracyFeet <= MAX_PRECISE_GPS_ACCURACY_FEET;
   const gpsMapPosition = useMemo(
     () =>
       gpsState.position
@@ -1128,10 +1552,28 @@ export default function YardMapPage({ canManage = false }) {
     setMessage("Yard map editing finished.");
   }
 
+  function setMapZoomLevel(nextZoom) {
+    setMapZoom(
+      Math.max(
+        MIN_MAP_ZOOM,
+        Math.min(MAX_MAP_ZOOM, Number(Number(nextZoom).toFixed(3)) || 1),
+      ),
+    );
+  }
+
   function changeMapZoom(amount) {
     setMapZoom((currentZoom) =>
-      Math.max(1, Math.min(2.25, Number((currentZoom + amount).toFixed(2)))),
+      Math.max(
+        MIN_MAP_ZOOM,
+        Math.min(MAX_MAP_ZOOM, Number((currentZoom + amount).toFixed(2))),
+      ),
     );
+  }
+
+  function selectMapLocation(location) {
+    setSelectedLocationId(location.id);
+    setMobileSheetExpanded(false);
+    setMobileSearchOpen(false);
   }
 
   function startGps() {
@@ -1156,11 +1598,11 @@ export default function YardMapPage({ canManage = false }) {
 
         const accuracyFeet =
           (gpsState.position.coords.accuracy || 0) * 3.28084;
-        if (accuracyFeet > 300) {
+        if (accuracyFeet > MAX_CALIBRATION_ACCURACY_FEET) {
           setMessage(
             `GPS accuracy is currently ±${Math.round(
               accuracyFeet,
-            )} ft. Keep this screen open, move outdoors, and wait for the accuracy to improve before tapping the landmark again.`,
+            )} ft. This is not precise enough to save a yard reference. Keep this screen open, stand outside at the landmark, and wait until accuracy is ±${MAX_CALIBRATION_ACCURACY_FEET} ft or better.`,
           );
           return;
         }
@@ -1202,10 +1644,10 @@ export default function YardMapPage({ canManage = false }) {
         await saveYardMapSettings(nextSettings);
         setCalibrationTapMode(false);
         const accuracyWarning =
-          accuracyFeet > 90
+          accuracyFeet > 35
             ? ` The browser reported low GPS accuracy (±${Math.round(
                 accuracyFeet,
-              )} ft), so replace this reference later from a phone outdoors for a more precise walking position.`
+              )} ft). A second reading from this landmark on a phone outdoors can improve precision.`
             : "";
         setMessage(
           nextPoints.length === 1
@@ -1247,6 +1689,7 @@ export default function YardMapPage({ canManage = false }) {
     };
     setDraftZone(nextDraftZone);
     setSelectedLocationId(nextDraftZone.id);
+    setMobileSheetExpanded(true);
     setMessage("Zone drawn. Give it a name, then choose Save yard location.");
   }
 
@@ -1409,14 +1852,14 @@ export default function YardMapPage({ canManage = false }) {
         calibrationTapMode={calibrationTapMode}
         fillViewport={fillViewport}
         gpsPosition={gpsMapPosition}
-        gpsAccuracy={gpsState.position?.coords?.accuracy
-          ? gpsState.position.coords.accuracy * 3.28084
-          : 0}
+        gpsAccuracy={gpsAccuracyFeet}
+        gpsIsPrecise={gpsIsPrecise}
         locations={mapLocations}
         moveLocationId={moveLocationId}
         onMapClick={handleMapClick}
         onDrawZone={drawYardZone}
-        onSelectLocation={(location) => setSelectedLocationId(location.id)}
+        onSelectLocation={selectMapLocation}
+        onZoomChange={setMapZoomLevel}
         onZoomIn={() => changeMapZoom(0.25)}
         onZoomOut={() => changeMapZoom(-0.25)}
         selectedLocationId={selectedLocationId}
@@ -1529,6 +1972,16 @@ export default function YardMapPage({ canManage = false }) {
           GPS is on, but this drawing is not calibrated yet, so no location marker is shown. Open Edit yard map, choose Match GPS, and save two distant reference points.
         </div>
       ) : null}
+      {gpsState.status === "tracking" && calibrationReady && !gpsIsPrecise ? (
+        <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-900">
+          GPS is still approximate at ±{Math.round(gpsAccuracyFeet || 0)} ft, so it can place the back door in a neighboring yard area. Stand outdoors with a clear sky view and keep this screen open; the marker turns blue when it is accurate enough for the yard map.
+        </div>
+      ) : null}
+      {lowAccuracyCalibrationPoints.length > 0 ? (
+        <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-900">
+          {lowAccuracyCalibrationPoints.length} saved GPS reference{lowAccuracyCalibrationPoints.length === 1 ? " was" : "s were"} captured too broadly for precise yard positioning. Add a fresh Back Door reference from a phone outdoors after the GPS marker turns blue; precise references are used first automatically.
+        </div>
+      ) : null}
       {gpsState.status === "tracking" && gpsMapPosition && !gpsMapPosition.isInside ? (
         <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-900">
           GPS is working, but your position is outside the calibrated yard drawing. Add another GPS reference near this part of the yard in Edit mode.
@@ -1630,15 +2083,33 @@ export default function YardMapPage({ canManage = false }) {
 
       {fullScreen ? (
         <div className="fixed inset-0 z-[140] flex flex-col bg-slate-950/95 sm:p-4">
-          <header className="flex items-center justify-between gap-2 bg-white px-3 py-2 shadow-xl sm:mb-3 sm:gap-3 sm:rounded-2xl sm:px-4 sm:py-3">
+          <header
+            className="relative z-[180] flex items-center justify-between gap-2 bg-white px-3 pb-2 shadow-xl sm:mb-3 sm:gap-3 sm:rounded-2xl sm:px-4 sm:py-3"
+            style={{ paddingTop: "max(0.5rem, env(safe-area-inset-top))" }}
+          >
             <div className="flex items-center gap-3">
               <img src={YARD_MAP_URL} alt="" className="hidden h-11 w-16 rounded-lg border object-cover sm:block" />
-              <div>
-                <p className="text-[10px] font-black uppercase tracking-[0.2em] text-red-500">Walkable yard map</p>
-                <p className="text-sm font-black text-slate-950 sm:text-base">Tap a zone for material details</p>
+              <div className="min-w-0">
+                <p className="text-[10px] font-black uppercase tracking-[0.2em] text-red-500 sm:block">Yard map</p>
+                <p className="truncate text-xs font-black text-slate-950 sm:text-base">
+                  <span className="sm:hidden">Pinch to zoom · drag to move</span>
+                  <span className="hidden sm:inline">Tap a zone for material details</span>
+                </p>
               </div>
             </div>
             <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setMobileSearchOpen((isOpen) => !isOpen)}
+                className={`flex h-11 w-11 items-center justify-center rounded-xl border sm:hidden ${
+                  mobileSearchOpen
+                    ? "border-blue-300 bg-blue-50 text-blue-700"
+                    : "border-slate-200 text-slate-800"
+                }`}
+                aria-label="Search yard locations and material"
+              >
+                <Search className="h-5 w-5" />
+              </button>
               {canManage ? (
                 <button
                   type="button"
@@ -1682,7 +2153,10 @@ export default function YardMapPage({ canManage = false }) {
               </button>
               <button
                 type="button"
-                onClick={() => setFullScreen(false)}
+                onClick={() => {
+                  setFullScreen(false);
+                  setMobileSearchOpen(false);
+                }}
                 className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-200"
                 aria-label="Close full screen yard map"
               >
@@ -1690,6 +2164,68 @@ export default function YardMapPage({ canManage = false }) {
               </button>
             </div>
           </header>
+          {mobileSearchOpen ? (
+            <div className="absolute inset-x-3 top-[70px] z-[175] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl sm:hidden">
+              <label className="flex items-center gap-2 border-b border-slate-200 px-3 py-2.5">
+                <Search className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+                <input
+                  autoFocus
+                  value={mobileMapSearch}
+                  onChange={(event) => setMobileMapSearch(event.target.value)}
+                  placeholder="Search item # or yard location"
+                  className="min-w-0 flex-1 bg-transparent text-sm font-bold text-slate-950 outline-none placeholder:text-slate-400"
+                />
+                {mobileMapSearch ? (
+                  <button
+                    type="button"
+                    onClick={() => setMobileMapSearch("")}
+                    className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100"
+                    aria-label="Clear yard map search"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                ) : null}
+              </label>
+              <div className="max-h-[44svh] overflow-y-auto p-1.5">
+                {mobileSearchResults.length ? (
+                  mobileSearchResults.map((location) => {
+                    const storedItems = normalizeYardLocationItems(location.items);
+                    return (
+                      <button
+                        type="button"
+                        key={location.id}
+                        onClick={() => selectMapLocation(location)}
+                        className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left hover:bg-slate-50"
+                      >
+                        {location.photoUrl ? (
+                          <img src={location.photoUrl} alt="" className="h-11 w-11 shrink-0 rounded-lg object-cover" />
+                        ) : (
+                          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-700">
+                            <MapPinned className="h-5 w-5" />
+                          </span>
+                        )}
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-black text-slate-950">
+                            {location.name || "New material zone"}
+                          </span>
+                          <span className="block truncate text-xs font-semibold text-slate-500">
+                            {storedItems.length
+                              ? storedItems.slice(0, 2).map((item) => item.itemNumber).join(" · ")
+                              : location.category || "Yard location"}
+                          </span>
+                        </span>
+                        <Navigation className="h-4 w-4 shrink-0 text-blue-600" />
+                      </button>
+                    );
+                  })
+                ) : (
+                  <p className="px-3 py-5 text-center text-sm font-bold text-slate-500">
+                    No yard location or item matches that search.
+                  </p>
+                )}
+              </div>
+            </div>
+          ) : null}
           {editMode ? <div className="mb-3">{editToolbar}</div> : null}
           {message ? (
             <div className="mx-2 mb-3 flex items-start justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm font-bold text-blue-900 shadow-lg sm:mx-0">
@@ -1710,7 +2246,7 @@ export default function YardMapPage({ canManage = false }) {
             </div>
           ) : null}
           <div className="grid min-h-0 flex-1 gap-3 xl:grid-cols-[minmax(0,1fr)_360px]">
-            <div className="min-h-0 overflow-hidden bg-white p-1 sm:rounded-2xl sm:p-2">{renderMapCanvas({ fillViewport: true })}</div>
+            <div className="min-h-0 overflow-hidden bg-white p-0 sm:rounded-2xl sm:p-2">{renderMapCanvas({ fillViewport: true })}</div>
             <div className="hidden min-h-0 space-y-3 overflow-auto rounded-2xl bg-white p-3 xl:block">
               <LocationEditor
                 canManage={canManage && editMode}
@@ -1739,40 +2275,88 @@ export default function YardMapPage({ canManage = false }) {
       ) : null}
 
       {selectedLocation ? (
-        <div className="fixed inset-x-0 bottom-0 z-[160] max-h-[72svh] overflow-y-auto rounded-t-3xl border-t border-slate-200 bg-white p-2 shadow-[0_-18px_45px_rgba(15,23,42,0.28)] xl:hidden">
-          <div className="sticky top-0 z-10 mb-1 flex items-center justify-between rounded-2xl bg-white/95 px-3 py-2 backdrop-blur">
-            <div className="min-w-0">
-              <p className="text-[10px] font-black uppercase tracking-[0.18em] text-red-500">
-                Yard location
-              </p>
-              <p className="truncate text-base font-black text-slate-950">
-                {selectedLocation.name || "New material zone"}
-              </p>
+        <div
+          className={`fixed inset-x-0 bottom-0 z-[190] rounded-t-3xl border-t border-slate-200 bg-white shadow-[0_-18px_45px_rgba(15,23,42,0.28)] transition-[max-height] duration-200 xl:hidden ${
+            mobileSheetExpanded
+              ? "max-h-[70svh] overflow-y-auto"
+              : "max-h-[102px] overflow-hidden"
+          }`}
+          style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+        >
+          <div className="sticky top-0 z-10 bg-white/95 px-3 pb-2 pt-2 backdrop-blur">
+            <span className="mx-auto mb-2 block h-1 w-10 rounded-full bg-slate-300" />
+            <div className="flex items-center gap-2 rounded-2xl px-1">
+              <button
+                type="button"
+                onClick={() => setMobileSheetExpanded((isExpanded) => !isExpanded)}
+                className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                aria-expanded={mobileSheetExpanded}
+              >
+              {selectedLocation.photoUrl ? (
+                <img
+                  src={selectedLocation.photoUrl}
+                  alt=""
+                  className="h-12 w-12 shrink-0 rounded-xl object-cover"
+                />
+              ) : (
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
+                  <MapPinned className="h-5 w-5" />
+                </span>
+              )}
+              <span className="min-w-0 flex-1">
+                <span className="block text-[10px] font-black uppercase tracking-[0.18em] text-red-500">
+                  {selectedLocation.category || "Yard location"}
+                </span>
+                <span className="block truncate text-base font-black text-slate-950">
+                  {selectedLocation.name || "New material zone"}
+                </span>
+                <span className="block truncate text-xs font-bold text-slate-500">
+                  {normalizeYardLocationItems(selectedLocation.items).length
+                    ? `${normalizeYardLocationItems(selectedLocation.items).length} item${normalizeYardLocationItems(selectedLocation.items).length === 1 ? "" : "s"} stored here`
+                    : "Tap for location details"}
+                </span>
+              </span>
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-700">
+                {mobileSheetExpanded ? (
+                  <ChevronDown className="h-5 w-5" />
+                ) : (
+                  <ChevronUp className="h-5 w-5" />
+                )}
+              </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedLocationId("");
+                  setMobileSheetExpanded(false);
+                }}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700"
+                aria-label="Close yard location details"
+              >
+                <X className="h-5 w-5" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setSelectedLocationId("")}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700"
-              aria-label="Close yard location details"
-            >
-              <X className="h-5 w-5" />
-            </button>
           </div>
-          <LocationEditor
-            canManage={canManage && editMode}
-            location={selectedLocation}
-            onDelete={deleteLocation}
-            onMove={(location) => {
-              setMoveLocationId(location.id);
-              setAddLocationMode(false);
-              setCalibrationTapMode(false);
-              setSelectedLocationId("");
-              setMessage("Tap the new center of this yard zone.");
-            }}
-            onSave={saveLocation}
-            onUploadPhoto={uploadLocationPhoto}
-            saving={saving}
-          />
+          {mobileSheetExpanded ? (
+            <div className="px-2 pb-3">
+              <LocationEditor
+                canManage={canManage && editMode}
+                location={selectedLocation}
+                onDelete={deleteLocation}
+                onMove={(location) => {
+                  setMoveLocationId(location.id);
+                  setAddLocationMode(false);
+                  setCalibrationTapMode(false);
+                  setSelectedLocationId("");
+                  setMobileSheetExpanded(false);
+                  setMessage("Tap the new center of this yard zone.");
+                }}
+                onSave={saveLocation}
+                onUploadPhoto={uploadLocationPhoto}
+                saving={saving}
+              />
+            </div>
+          ) : null}
         </div>
       ) : null}
     </PageContainer>
