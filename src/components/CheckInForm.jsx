@@ -24,7 +24,10 @@ import {
 } from "../data/options";
 import { getFirebaseErrorMessage } from "../utils/firebaseErrorMessages";
 import { createId } from "../utils/idHelpers";
-import { uploadReceivingPhoto } from "../utils/photoStorage";
+import {
+  compactReceivingPhoto,
+  uploadReceivingPhoto,
+} from "../utils/photoStorage";
 import { formatCustomerName } from "../utils/textFormatters";
 import SearchableSelect from "./SearchableSelect";
 
@@ -168,18 +171,39 @@ function getUniqueOptions(options) {
 
 function getMaterialLocationPhotos(material) {
   if (Array.isArray(material.locationPhotos)) {
-    return material.locationPhotos.filter(Boolean);
+    return material.locationPhotos
+      .map(compactReceivingPhoto)
+      .filter(Boolean);
   }
 
-  return material.locationPhoto ? [material.locationPhoto] : [];
+  const locationPhoto = compactReceivingPhoto(material.locationPhoto);
+
+  return locationPhoto ? [locationPhoto] : [];
 }
 
 function getMaterialDamagePhotos(material) {
   if (Array.isArray(material.damagePhotos)) {
-    return material.damagePhotos.filter(Boolean);
+    return material.damagePhotos
+      .map(compactReceivingPhoto)
+      .filter(Boolean);
   }
 
-  return material.damagePhoto ? [material.damagePhoto] : [];
+  const damagePhoto = compactReceivingPhoto(material.damagePhoto);
+
+  return damagePhoto ? [damagePhoto] : [];
+}
+
+function compactMaterialPhotos(material) {
+  const locationPhotos = getMaterialLocationPhotos(material);
+  const damagePhotos = getMaterialDamagePhotos(material);
+
+  return {
+    ...material,
+    locationPhoto: locationPhotos[0] || null,
+    locationPhotos,
+    damagePhoto: damagePhotos[0] || null,
+    damagePhotos,
+  };
 }
 
 function getMaterialStatus(material) {
@@ -715,14 +739,18 @@ export default function CheckInForm({
     }
 
     if (Array.isArray(draft.materials) && draft.materials.length > 0) {
-      setMaterials(draft.materials);
+      const compactedDraftMaterials = draft.materials.map(compactMaterialPhotos);
+
+      setMaterials(compactedDraftMaterials);
       setOpenMaterialId(
         draft.openMaterialId ||
-          draft.materials.find(
+          compactedDraftMaterials.find(
             (material) => getMaterialStatus(material) !== "ready",
           )?.id ||
           "",
       );
+
+      draft.materials = compactedDraftMaterials;
     }
 
     if (draft.currentStep) {

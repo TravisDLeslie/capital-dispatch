@@ -15,6 +15,7 @@ import {
   findLatestCompletedDeliveryForTruck,
   findLatestYardDeparture,
   findLatestYardReturn,
+  getLocalDayKey,
   getLocalDayWindow,
   getTruckOperationalState,
   isInsideCapitalLumberYard,
@@ -131,6 +132,7 @@ export default function useTruckYardActivity({
 
   const vehicles = providedVehicles ?? internalVehicles;
   const vehicleSettings = providedVehicleSettings ?? internalVehicleSettings;
+  const activityDayKey = getLocalDayKey();
 
   useEffect(() => {
     if (providedVehicleSettings != null) return undefined;
@@ -218,6 +220,7 @@ export default function useTruckYardActivity({
 
     const abortController = new AbortController();
     const dayWindow = getLocalDayWindow();
+    const dayKey = getLocalDayKey();
 
     async function loadDepartures() {
       const yardTripEntries = await Promise.all(
@@ -226,7 +229,7 @@ export default function useTruckYardActivity({
           const imei = getVehicleImei(vehicle);
 
           if (!imei) {
-            return [vehicleId, { departure: null, yardReturn: null }];
+            return [vehicleId, { dayKey, departure: null, yardReturn: null }];
           }
 
           try {
@@ -242,7 +245,10 @@ export default function useTruckYardActivity({
             const data = await readApiJson(response, "Bouncie trips route");
 
             if (!response.ok) {
-              return [vehicleId, { departure: null, yardReturn: null }];
+              return [
+                vehicleId,
+                { dayKey, departure: null, yardReturn: null },
+              ];
             }
 
             const trips = Array.isArray(data.trips) ? data.trips : [];
@@ -250,6 +256,7 @@ export default function useTruckYardActivity({
             return [
               vehicleId,
               {
+                dayKey,
                 departure: findLatestYardDeparture(trips),
                 yardReturn: findLatestYardReturn(trips),
               },
@@ -258,7 +265,7 @@ export default function useTruckYardActivity({
             if (loadError.name !== "AbortError") {
               console.error("Unable to load a truck's yard departure:", loadError);
             }
-            return [vehicleId, { departure: null, yardReturn: null }];
+            return [vehicleId, { dayKey, departure: null, yardReturn: null }];
           }
         }),
       );
@@ -302,8 +309,13 @@ export default function useTruckYardActivity({
           .map(normalizeTruckIdentifier)
           .filter(Boolean);
         const yardTrips = yardTripsByVehicleId[id] || {};
-        const departure = yardTrips.departure || null;
-        const yardReturn = yardTrips.yardReturn || null;
+        const hasCurrentDayTrips = yardTrips.dayKey === activityDayKey;
+        const departure = hasCurrentDayTrips
+          ? yardTrips.departure || null
+          : null;
+        const yardReturn = hasCurrentDayTrips
+          ? yardTrips.yardReturn || null
+          : null;
         const atYard = coordinates
           ? isInsideCapitalLumberYard(coordinates)
           : null;
@@ -313,6 +325,7 @@ export default function useTruckYardActivity({
           assignedDelivery: findAssignedDeliveryForTruck(
             deliveries,
             identifiers,
+            activityDayKey,
           ),
           atYard,
           coordinates,
@@ -323,6 +336,7 @@ export default function useTruckYardActivity({
           latestCompletedDelivery: findLatestCompletedDeliveryForTruck(
             deliveries,
             identifiers,
+            activityDayKey,
           ),
           locationAddress: getVehicleLocationAddress(vehicle),
           operationalState: getTruckOperationalState({
@@ -344,7 +358,7 @@ export default function useTruckYardActivity({
           message: buildTruckYardActivityMessage(activity),
         };
       }),
-    [deliveries, vehicleSettings, vehicles, yardTripsByVehicleId],
+    [activityDayKey, deliveries, vehicleSettings, vehicles, yardTripsByVehicleId],
   );
 
   return {

@@ -270,7 +270,6 @@ function getDeliveryCompletedAt(delivery) {
     delivery?.deliveredAt ||
       delivery?.completedAt ||
       delivery?.deliveryOverrideAt ||
-      delivery?.updatedAt ||
       "",
   ).trim();
 }
@@ -331,15 +330,29 @@ export function findLatestCompletedDeliveryForTruck(
     .filter((delivery) => isDeliveryComplete(delivery))
     .filter((delivery) => {
       const completedAt = getDeliveryCompletedAt(delivery);
-      return completedAt && getLocalDayKey(completedAt) === dayKey;
+
+      if (completedAt) {
+        return getLocalDayKey(completedAt) === dayKey;
+      }
+
+      return String(delivery?.deliveryDate || "") === dayKey;
     })
     .filter((delivery) =>
       deliveryMatchesTruckIdentifiers(delivery, normalizedTruckIdentifiers),
     )
     .sort(
-      (firstDelivery, secondDelivery) =>
-        new Date(getDeliveryCompletedAt(secondDelivery)).getTime() -
-        new Date(getDeliveryCompletedAt(firstDelivery)).getTime(),
+      (firstDelivery, secondDelivery) => {
+        const firstCompletedAt = getDeliveryCompletedAt(firstDelivery);
+        const secondCompletedAt = getDeliveryCompletedAt(secondDelivery);
+        const firstTimestamp = firstCompletedAt
+          ? new Date(firstCompletedAt).getTime()
+          : new Date(`${firstDelivery?.deliveryDate || ""}T00:00:00`).getTime();
+        const secondTimestamp = secondCompletedAt
+          ? new Date(secondCompletedAt).getTime()
+          : new Date(`${secondDelivery?.deliveryDate || ""}T00:00:00`).getTime();
+
+        return secondTimestamp - firstTimestamp;
+      },
     )[0] || null;
 }
 

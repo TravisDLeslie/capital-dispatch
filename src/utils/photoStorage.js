@@ -146,13 +146,10 @@ export async function uploadReceivingPhoto({
   const capturedAt = new Date().toISOString();
   const safeMaterialId = safePathSegment(materialId, "receiving material ID");
   const safeCategory = safePathSegment(category, "receiving photo category");
-  const [{ blob, width, height }, dataUrl] = await Promise.all([
-    compressImageFile(file, {
-      maxWidth: 2048,
-      quality: 0.86,
-    }),
-    createImagePreviewDataUrl(file),
-  ]);
+  const { blob, width, height } = await compressImageFile(file, {
+    maxWidth: 2048,
+    quality: 0.86,
+  });
   const fileName = `${Date.now()}-${safeFileName(file.name || category)}.jpg`;
   const path = `receiving/${safeMaterialId}/${safeCategory}/${fileName}`;
   const photoRef = ref(storage, path);
@@ -166,13 +163,51 @@ export async function uploadReceivingPhoto({
   return {
     url,
     path,
-    dataUrl,
+    // Keep dataUrl for compatibility with existing receiving-photo views, but
+    // point it at Storage instead of embedding a large Base64 copy in the
+    // Firestore check-in document.
+    dataUrl: url,
+    previewUrl: url,
     name: file.name || fileName,
     type: "image/jpeg",
     size: blob.size,
     width,
     height,
     capturedAt,
+  };
+}
+
+export function compactReceivingPhoto(photo) {
+  if (!photo) {
+    return null;
+  }
+
+  if (typeof photo === "string") {
+    const url = photo.trim();
+
+    return url
+      ? {
+          url,
+          dataUrl: url,
+          previewUrl: url,
+        }
+      : null;
+  }
+
+  const storageUrl = String(photo.url || "").trim();
+  const existingDataUrl = String(photo.dataUrl || "").trim();
+  const remoteUrl =
+    storageUrl || (/^https?:\/\//i.test(existingDataUrl) ? existingDataUrl : "");
+
+  if (!remoteUrl) {
+    return photo;
+  }
+
+  return {
+    ...photo,
+    url: remoteUrl,
+    dataUrl: remoteUrl,
+    previewUrl: remoteUrl,
   };
 }
 
