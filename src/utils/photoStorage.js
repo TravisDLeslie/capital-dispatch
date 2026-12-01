@@ -95,8 +95,14 @@ function safePathSegment(value, label) {
 }
 
 export async function compressImageFile(file, options = {}) {
-  const originalDataUrl = await readFileAsDataUrl(file);
-  const image = await loadImage(originalDataUrl);
+  const objectUrl = URL.createObjectURL(file);
+  let image;
+
+  try {
+    image = await loadImage(objectUrl);
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
   const maxWidth = options.maxWidth || 1200;
   const scale = Math.min(maxWidth / image.width, 1);
   const width = Math.round(image.width * scale);
@@ -147,8 +153,8 @@ export async function uploadReceivingPhoto({
   const safeMaterialId = safePathSegment(materialId, "receiving material ID");
   const safeCategory = safePathSegment(category, "receiving photo category");
   const { blob, width, height } = await compressImageFile(file, {
-    maxWidth: 2048,
-    quality: 0.86,
+    maxWidth: 1920,
+    quality: 0.8,
   });
   const fileName = `${Date.now()}-${safeFileName(file.name || category)}.jpg`;
   const path = `receiving/${safeMaterialId}/${safeCategory}/${fileName}`;

@@ -32,6 +32,8 @@ import { formatCustomerName } from "../utils/textFormatters";
 import SearchableSelect from "./SearchableSelect";
 
 const CHECK_IN_DRAFTS_STORAGE_KEY = "dispatch-cl-check-in-item-drafts-v1";
+const MAX_RECEIVING_PHOTOS_PER_MATERIAL = 15;
+const RECEIVING_PHOTO_UPLOAD_BATCH_SIZE = 2;
 
 function createEmptyMaterial() {
   return {
@@ -1225,21 +1227,70 @@ export default function CheckInForm({
       return;
     }
 
+    const currentMaterial = materials.find(
+      (material) => material.id === materialId,
+    );
+    const currentPhotos =
+      photoField === "damagePhoto"
+        ? getMaterialDamagePhotos(currentMaterial || {})
+        : getMaterialLocationPhotos(currentMaterial || {});
+    const availablePhotoSlots = Math.max(
+      MAX_RECEIVING_PHOTOS_PER_MATERIAL - currentPhotos.length,
+      0,
+    );
+
+    if (availablePhotoSlots === 0) {
+      setError(
+        `This material already has the maximum of ${MAX_RECEIVING_PHOTOS_PER_MATERIAL} ${
+          photoField === "damagePhoto" ? "damage" : "location"
+        } photos. Remove one before adding another.`,
+      );
+      event.target.value = "";
+      return;
+    }
+
+    if (files.length > availablePhotoSlots) {
+      setError(
+        `You can add ${availablePhotoSlots} more ${
+          photoField === "damagePhoto" ? "damage" : "location"
+        } ${availablePhotoSlots === 1 ? "photo" : "photos"} to this material (${MAX_RECEIVING_PHOTOS_PER_MATERIAL} maximum).`,
+      );
+      event.target.value = "";
+      return;
+    }
+
     setProcessingPhotoMaterialId(materialId);
     clearError();
 
     try {
       const category =
         photoField === "damagePhoto" ? "damage" : "location";
-      const photos = await Promise.all(
-        files.map((file) =>
-          uploadReceivingPhoto({
-            materialId,
-            category,
-            file,
-          }),
-        ),
-      );
+      const photos = [];
+
+      // A modern phone can easily run out of memory when several full-size
+      // camera images are decoded at once. Keep the upload batches small so a
+      // full 15-photo semi delivery remains reliable on mobile connections.
+      for (
+        let fileIndex = 0;
+        fileIndex < files.length;
+        fileIndex += RECEIVING_PHOTO_UPLOAD_BATCH_SIZE
+      ) {
+        const fileBatch = files.slice(
+          fileIndex,
+          fileIndex + RECEIVING_PHOTO_UPLOAD_BATCH_SIZE,
+        );
+        const uploadedBatch = await Promise.all(
+          fileBatch.map((file) =>
+            uploadReceivingPhoto({
+              materialId,
+              category,
+              file,
+            }),
+          ),
+        );
+
+        photos.push(...uploadedBatch);
+      }
       setMaterials((currentMaterials) =>
         currentMaterials.map((material) => {
           if (material.id !== materialId) {
@@ -2541,7 +2592,7 @@ export default function CheckInForm({
                           Location Photos *
                         </p>
                         <p className="mt-1 text-xs font-semibold text-slate-500">
-                          Add one or more wide photos showing where this material was placed.
+                          Add up to {MAX_RECEIVING_PHOTOS_PER_MATERIAL} wide photos showing where this material was placed.
                         </p>
                       </div>
                       {materialLocationPhotos.length > 0 ? (
@@ -2607,7 +2658,7 @@ export default function CheckInForm({
                           : "Add Location Photo"}
                       </span>
                       <span className="mt-1 text-xs font-semibold text-slate-500">
-                        Please take a wide photo showing where this material was placed.
+                        {materialLocationPhotos.length} of {MAX_RECEIVING_PHOTOS_PER_MATERIAL} photos added
                       </span>
                     </label>
                     <input
@@ -2620,7 +2671,10 @@ export default function CheckInForm({
                         handleMaterialPhotoChange(material.id, event)
                       }
                       disabled={
-                        isSubmitting || Boolean(processingPhotoMaterialId)
+                        isSubmitting ||
+                        Boolean(processingPhotoMaterialId) ||
+                        materialLocationPhotos.length >=
+                          MAX_RECEIVING_PHOTOS_PER_MATERIAL
                       }
                       className="sr-only"
                     />
@@ -2634,7 +2688,7 @@ export default function CheckInForm({
                             Damage Photos *
                           </p>
                           <p className="mt-1 text-xs font-semibold text-red-700">
-                            Capture one or more close-ups of the damaged part.
+                            Capture up to {MAX_RECEIVING_PHOTOS_PER_MATERIAL} close-ups of the damaged part.
                           </p>
                         </div>
                         {materialDamagePhotos.length > 0 ? (
@@ -2704,6 +2758,9 @@ export default function CheckInForm({
                             ? "Add Another Damage Photo"
                             : "Add Damage Photo"}
                         </span>
+                        <span className="mt-1 text-xs font-semibold text-red-700">
+                          {materialDamagePhotos.length} of {MAX_RECEIVING_PHOTOS_PER_MATERIAL} photos added
+                        </span>
                       </label>
                       <input
                         id={`damage-photo-${material.id}`}
@@ -2719,7 +2776,10 @@ export default function CheckInForm({
                           )
                         }
                         disabled={
-                          isSubmitting || Boolean(processingPhotoMaterialId)
+                          isSubmitting ||
+                          Boolean(processingPhotoMaterialId) ||
+                          materialDamagePhotos.length >=
+                            MAX_RECEIVING_PHOTOS_PER_MATERIAL
                         }
                         className="sr-only"
                       />
@@ -2749,7 +2809,7 @@ export default function CheckInForm({
 
             {processingPhotoMaterialId ? (
               <p className="rounded-xl bg-slate-100 px-4 py-3 text-sm font-bold text-slate-600">
-                Preparing photo...
+                Preparing and uploading photos in small batches. Keep this screen open...
               </p>
             ) : null}
           </div>
