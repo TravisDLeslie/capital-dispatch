@@ -10169,6 +10169,10 @@ export default function App() {
           <>
             <DeliveryCalendarPage
               deliveries={visibleDeliveries}
+              orderBuilds={orderBuilds}
+              supplierRuns={southLookupSupplierRuns}
+              theirTruckPOs={theirTruckPOs}
+              checkIns={checkIns}
               calendarBlockOffs={deliverySettings.calendarBlockOffs || []}
               vehicleOptions={southVehicleOptions}
               employeeOptions={deliveryDriverOptions}

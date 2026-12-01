@@ -56,6 +56,7 @@ import {
 } from "../utils/deliverySchedule";
 import { isDeliveryComplete } from "../utils/deliveryStatus";
 import { subscribeToDispatchNotes } from "../utils/dispatchNoteStorage";
+import { getReceivingItemStates } from "../utils/poReceivingSummary";
 import {
   getCompassDirection,
   getPolylineDestinationCoordinate,
@@ -1613,6 +1614,353 @@ function DeliveryDayFullPartialClosureNotice({
         </span>
       </span>
     </div>
+  );
+}
+
+function normalizeReceivingLinkValue(value) {
+  return String(value || "").trim().toLowerCase();
+}
+
+function normalizeReceivingPONumber(value) {
+  return String(value || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+}
+
+function getDeliveryOrderBuildForReceiving(delivery, orderBuilds) {
+  const deliveryId = String(delivery?.id || "");
+  const sourceOrderId = normalizeReceivingLinkValue(delivery?.sourceOrderId);
+  const orderNumber = normalizeReceivingPONumber(
+    delivery?.sourceOrderNumber || delivery?.orderNumber,
+  );
+
+  return (
+    orderBuilds.find((orderBuild) => {
+      const linkedDeliveryIds = [
+        orderBuild?.linkedDeliveryId,
+        ...(Array.isArray(orderBuild?.linkedDeliveryIds)
+          ? orderBuild.linkedDeliveryIds
+          : []),
+      ]
+        .map(String)
+        .filter(Boolean);
+
+      return deliveryId && linkedDeliveryIds.includes(deliveryId);
+    }) ||
+    orderBuilds.find((orderBuild) => {
+      const buildOrderIds = [
+        orderBuild?.id,
+        orderBuild?.orderId,
+        orderBuild?.sourceOrderId,
+      ].map(normalizeReceivingLinkValue);
+
+      return sourceOrderId && buildOrderIds.includes(sourceOrderId);
+    }) ||
+    orderBuilds.find(
+      (orderBuild) =>
+        orderNumber &&
+        normalizeReceivingPONumber(
+          orderBuild?.orderNumber || orderBuild?.sourceOrderNumber,
+        ) === orderNumber,
+    ) ||
+    null
+  );
+}
+
+function getDeliveryReceivingRecords(
+  delivery,
+  orderBuild,
+  records,
+  linkedIdField,
+) {
+  const linkedIds = new Set(
+    (Array.isArray(orderBuild?.[linkedIdField])
+      ? orderBuild[linkedIdField]
+      : []
+    )
+      .map(String)
+      .filter(Boolean),
+  );
+
+  if (linkedIds.size > 0) {
+    return records.filter((record) => linkedIds.has(String(record?.id || "")));
+  }
+
+  const sourceOrderIds = new Set(
+    [delivery?.sourceOrderId, orderBuild?.id, orderBuild?.orderId]
+      .map(normalizeReceivingLinkValue)
+      .filter(Boolean),
+  );
+  const orderNumber = normalizeReceivingPONumber(
+    delivery?.sourceOrderNumber ||
+      delivery?.orderNumber ||
+      orderBuild?.orderNumber,
+  );
+
+  return records.filter((record) => {
+    const recordSourceOrderId = normalizeReceivingLinkValue(
+      record?.sourceOrderId,
+    );
+
+    if (recordSourceOrderId && sourceOrderIds.has(recordSourceOrderId)) {
+      return true;
+    }
+
+    return Boolean(
+      orderNumber &&
+        normalizeReceivingPONumber(
+          record?.sourceOrderNumber || record?.orderNumber,
+        ) === orderNumber,
+    );
+  });
+}
+
+function checkInMatchesReceivingRecord(checkIn, record, source) {
+  if (
+    source === "south" &&
+    String(checkIn?.sourceSupplierRunId || "") === String(record?.id || "")
+  ) {
+    return true;
+  }
+
+  if (
+    source === "theirTruck" &&
+    String(checkIn?.sourceTheirTruckPOId || "") === String(record?.id || "")
+  ) {
+    return true;
+  }
+
+  if (checkIn?.sourceType && checkIn.sourceType !== source) {
+    return false;
+  }
+
+  const recordPO = normalizeReceivingPONumber(record?.poNumber);
+
+  return Boolean(
+    recordPO &&
+      [
+        checkIn?.poNumber,
+        checkIn?.sourceSupplierRunPoNumber,
+        checkIn?.sourceTheirTruckPONumber,
+      ].some(
+        (value) => normalizeReceivingPONumber(value) === recordPO,
+      ),
+  );
+}
+
+function getReceivingCheckInMaterials(checkIn, source) {
+  const materials = Array.isArray(checkIn?.materials)
+    ? checkIn.materials
+    : Array.isArray(checkIn?.items)
+      ? checkIn.items
+      : [];
+
+  if (materials.length > 0) {
+    return materials;
+  }
+
+  const sourceItemIds =
+    source === "south"
+      ? checkIn?.sourceSupplierRunItemIds
+      : checkIn?.sourceTheirTruckItemIds;
+
+  return Array.isArray(sourceItemIds)
+    ? sourceItemIds.map((sourceItemId) => ({ sourceItemId }))
+    : [];
+}
+
+function getSourceReceivingState(records, checkIns, source) {
+  const expectedItems = records.flatMap((record) =>
+    Array.isArray(record?.items) ? record.items : [],
+  );
+  const receivedItems = records.flatMap((record) =>
+    checkIns
+      .filter((checkIn) =>
+        checkInMatchesReceivingRecord(checkIn, record, source),
+      )
+      .flatMap((checkIn) => getReceivingCheckInMaterials(checkIn, source)),
+  );
+  const itemStates = getReceivingItemStates(expectedItems, receivedItems);
+
+  return {
+    expectedItems,
+    receivedCount: itemStates.filter((itemState) => itemState.isReceived).length,
+    totalCount: itemStates.length,
+    isReady:
+      itemStates.length > 0 &&
+      itemStates.every((itemState) => itemState.isReceived),
+  };
+}
+
+function getDeliveryReceivingReadiness(
+  delivery,
+  orderBuilds,
+  supplierRuns,
+  theirTruckPOs,
+  checkIns,
+) {
+  const orderBuild = getDeliveryOrderBuildForReceiving(delivery, orderBuilds);
+  const southRecords = getDeliveryReceivingRecords(
+    delivery,
+    orderBuild,
+    supplierRuns,
+    "linkedSouthRunIds",
+  );
+  const theirTruckRecords = getDeliveryReceivingRecords(
+    delivery,
+    orderBuild,
+    theirTruckPOs,
+    "linkedTheirTruckPOIds",
+  );
+  const waitingItems = Array.isArray(orderBuild?.waitingItems)
+    ? orderBuild.waitingItems
+    : Array.isArray(orderBuild?.items)
+      ? orderBuild.items
+      : [];
+  const expectsSouth = waitingItems.some((item) => item?.path === "wePickup");
+  const expectsTheirTruck = waitingItems.some(
+    (item) => item?.path === "supplierDelivery",
+  );
+  const hasSouthDependency = expectsSouth || southRecords.length > 0;
+  const hasTheirTruckDependency =
+    expectsTheirTruck || theirTruckRecords.length > 0;
+
+  if (!hasSouthDependency && !hasTheirTruckDependency) {
+    return {
+      isReady: true,
+      hasInboundDependency: false,
+      receivedCount: 0,
+      totalCount: 0,
+      pendingSources: [],
+    };
+  }
+
+  const southState = getSourceReceivingState(southRecords, checkIns, "south");
+  const theirTruckState = getSourceReceivingState(
+    theirTruckRecords,
+    checkIns,
+    "theirTruck",
+  );
+  const southReady = !hasSouthDependency || southState.isReady;
+  const theirTruckReady =
+    !hasTheirTruckDependency || theirTruckState.isReady;
+
+  return {
+    isReady: southReady && theirTruckReady,
+    hasInboundDependency: true,
+    receivedCount: southState.receivedCount + theirTruckState.receivedCount,
+    totalCount:
+      southState.totalCount +
+      theirTruckState.totalCount +
+      (expectsSouth && southState.totalCount === 0 ? 1 : 0) +
+      (expectsTheirTruck && theirTruckState.totalCount === 0 ? 1 : 0),
+    pendingSources: [
+      ...(!southReady ? ["South"] : []),
+      ...(!theirTruckReady ? ["Their Truck"] : []),
+    ],
+  };
+}
+
+function DeliveryPendingTray({ deliveries, onSelectDelivery }) {
+  const [isExpanded, setIsExpanded] = useState(false);
+  const hasPendingDeliveries = deliveries.length > 0;
+
+  return (
+    <section className="max-w-full overflow-hidden rounded-xl border border-amber-200 bg-amber-50/70 shadow-sm">
+      <button
+        type="button"
+        onClick={() => {
+          if (hasPendingDeliveries) {
+            setIsExpanded((currentValue) => !currentValue);
+          }
+        }}
+        aria-expanded={isExpanded}
+        aria-controls="delivery-pending-list"
+        className={`flex min-h-12 w-full items-center gap-3 px-3 py-2 text-left transition ${
+          hasPendingDeliveries
+            ? "hover:bg-amber-100/70"
+            : "cursor-default"
+        }`}
+      >
+        <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-amber-700 shadow-sm ring-1 ring-inset ring-amber-200">
+          {hasPendingDeliveries ? (
+            <Package className="h-4 w-4" aria-hidden="true" />
+          ) : (
+            <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+          )}
+          {hasPendingDeliveries ? (
+            <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border-2 border-amber-50 bg-amber-500" />
+          ) : null}
+        </span>
+        <span className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-3">
+          <span className="flex items-center gap-2">
+            <span className="text-[11px] font-black uppercase tracking-[0.12em] text-amber-900">
+              Delivery Pending
+            </span>
+            <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-amber-200 px-1.5 py-0.5 text-[10px] font-black text-amber-900">
+              {deliveries.length}
+            </span>
+          </span>
+          <span className="block truncate text-[10px] font-bold text-amber-700 sm:text-xs">
+            {hasPendingDeliveries
+              ? "Waiting for South or Their Truck material check-in"
+              : "No deliveries waiting on material"}
+          </span>
+        </span>
+        {hasPendingDeliveries ? (
+          <span className="flex shrink-0 items-center gap-2 text-[10px] font-black uppercase tracking-[0.1em] text-amber-800">
+            {isExpanded ? "Hide" : "View"}
+            <ChevronDown
+              className={`h-4 w-4 transition-transform ${
+                isExpanded ? "rotate-180" : ""
+              }`}
+              aria-hidden="true"
+            />
+          </span>
+        ) : null}
+      </button>
+
+      {hasPendingDeliveries && isExpanded ? (
+        <div
+          id="delivery-pending-list"
+          className="flex min-w-0 gap-2 overflow-x-auto border-t border-amber-200 p-2"
+        >
+          {deliveries.map(({ delivery, readiness }) => {
+            const customerLabel =
+              delivery.deliveryTitle ||
+              formatCustomerName(delivery.customerName) ||
+              "Delivery";
+
+            return (
+              <button
+                key={delivery.id}
+                type="button"
+                onClick={() => onSelectDelivery(delivery)}
+                className="flex min-w-64 max-w-72 shrink-0 items-center gap-2 rounded-xl border border-amber-200 bg-white px-3 py-2 text-left shadow-sm transition hover:border-amber-400 hover:shadow-md"
+                title={`${customerLabel} is waiting for ${readiness.pendingSources.join(" and ")} material to be checked in.`}
+              >
+                <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700">
+                  <Package className="h-4 w-4" aria-hidden="true" />
+                  <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-amber-500" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-xs font-black text-slate-950">
+                    {customerLabel}
+                  </span>
+                  <span className="block truncate text-[10px] font-bold text-slate-500">
+                    Order {delivery.orderNumber || "—"} · {readiness.pendingSources.join(" + ")}
+                  </span>
+                </span>
+                <span className="shrink-0 rounded-full bg-amber-100 px-2 py-1 text-[10px] font-black text-amber-800">
+                  {readiness.receivedCount}/{readiness.totalCount} in
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+    </section>
   );
 }
 
@@ -4279,6 +4627,10 @@ function CompactDeliveryCard({
 
 export default function DeliveryCalendarPage({
   deliveries,
+  orderBuilds = /** @type {Array<Record<string, any>>} */ ([]),
+  supplierRuns = /** @type {Array<Record<string, any>>} */ ([]),
+  theirTruckPOs = /** @type {Array<Record<string, any>>} */ ([]),
+  checkIns = /** @type {Array<Record<string, any>>} */ ([]),
   calendarBlockOffs = /** @type {Array<{ id: string, date: string, reason: string, icon?: string, backgroundColor?: string, mode?: "allDay" | "limitedHours", openStart?: string, openEnd?: string }>} */ ([]),
   vehicleOptions = /** @type {Array<{ id: string, title: string, badge: string }>} */ ([]),
   employeeOptions = /** @type {string[]} */ ([]),
@@ -4452,6 +4804,50 @@ export default function DeliveryCalendarPage({
           ),
         ),
     [safeDeliveries],
+  );
+  const dateTbdReceivingReadinessById = useMemo(() => {
+    const safeOrderBuilds = Array.isArray(orderBuilds) ? orderBuilds : [];
+    const safeSupplierRuns = Array.isArray(supplierRuns) ? supplierRuns : [];
+    const safeTheirTruckPOs = Array.isArray(theirTruckPOs)
+      ? theirTruckPOs
+      : [];
+    const safeCheckIns = Array.isArray(checkIns) ? checkIns : [];
+
+    return dateTbdDeliveries.reduce((readinessById, delivery) => {
+      readinessById[delivery.id] = getDeliveryReceivingReadiness(
+        delivery,
+        safeOrderBuilds,
+        safeSupplierRuns,
+        safeTheirTruckPOs,
+        safeCheckIns,
+      );
+      return readinessById;
+    }, {});
+  }, [
+    checkIns,
+    dateTbdDeliveries,
+    orderBuilds,
+    supplierRuns,
+    theirTruckPOs,
+  ]);
+  const readyDateTbdDeliveries = useMemo(
+    () =>
+      dateTbdDeliveries.filter(
+        (delivery) =>
+          dateTbdReceivingReadinessById[delivery.id]?.isReady !== false,
+      ),
+    [dateTbdDeliveries, dateTbdReceivingReadinessById],
+  );
+  const pendingDateTbdDeliveries = useMemo(
+    () =>
+      dateTbdDeliveries.flatMap((delivery) => {
+        const readiness = dateTbdReceivingReadinessById[delivery.id];
+
+        return readiness && !readiness.isReady
+          ? [{ delivery, readiness }]
+          : [];
+      }),
+    [dateTbdDeliveries, dateTbdReceivingReadinessById],
   );
   const fiveDayOverview = useMemo(
     () =>
@@ -5823,16 +6219,22 @@ export default function DeliveryCalendarPage({
               onPointerCancel={resetDayFullDrag}
             />
           ) : null}
-          <DeliveryDateTbdTray
-            deliveries={dateTbdDeliveries}
-            onSelectDelivery={openDeliveryFromCalendar}
-            deliveryDirectionsById={deliveryDirectionsById}
-            deliveryRouteAreasById={deliveryRouteAreasById}
-            canMoveDeliveries={canMoveCalendarDeliveries}
-            showDragHandles={isIPadDevice}
-            deliveryDrag={calendarDeliveryDrag}
-            embedded
-          />
+          <div className="min-w-0 space-y-2">
+            <DeliveryDateTbdTray
+              deliveries={readyDateTbdDeliveries}
+              onSelectDelivery={openDeliveryFromCalendar}
+              deliveryDirectionsById={deliveryDirectionsById}
+              deliveryRouteAreasById={deliveryRouteAreasById}
+              canMoveDeliveries={canMoveCalendarDeliveries}
+              showDragHandles={isIPadDevice}
+              deliveryDrag={calendarDeliveryDrag}
+              embedded
+            />
+            <DeliveryPendingTray
+              deliveries={pendingDateTbdDeliveries}
+              onSelectDelivery={openDeliveryFromCalendar}
+            />
+          </div>
         </div>
       ) : null}
 
