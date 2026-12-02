@@ -1261,6 +1261,7 @@ type VendorSettings = {
 type InventorySettings = {
   id?: string;
   removedItemNumbers: string[];
+  customItems: Array<Record<string, unknown>>;
   updatedAt?: string;
   [key: string]: unknown;
 };
@@ -5291,6 +5292,18 @@ export default function App() {
     const savedInventorySettings = await saveInventorySettings({
       ...inventorySettings,
       removedItemNumbers,
+    });
+
+    setInventorySettings(savedInventorySettings);
+    setSyncError("");
+  }
+
+  async function handleSaveCustomInventoryItems(
+    customItems: Array<Record<string, unknown>>,
+  ) {
+    const savedInventorySettings = await saveInventorySettings({
+      ...inventorySettings,
+      customItems,
     });
 
     setInventorySettings(savedInventorySettings);
@@ -9753,6 +9766,7 @@ export default function App() {
             vendorOptions={vendorOptions}
             supplierAddressMap={supplierAddressMap}
             removedInventoryItemNumbers={inventorySettings.removedItemNumbers}
+            customInventoryItems={inventorySettings.customItems || []}
             calendarBlockOffs={deliverySettings.calendarBlockOffs || []}
             existingOrderSources={{
               salesOrders,
@@ -9965,6 +9979,7 @@ export default function App() {
             vendorDisplayNameMap={vendorDisplayNameMap}
             employeeAliasMap={employeeAliasMap}
             viewerRole={southViewerRole}
+            canAssignRoute={canAssignSouthRoutes}
             canReorderRoute={canAssignSouthRoutes}
             canEditSupplierRuns={canManageAllSouthSupplierRuns}
             createdBy={currentUserCreator}
@@ -9999,6 +10014,7 @@ export default function App() {
             vendorDisplayNameMap={vendorDisplayNameMap}
             employeeAliasMap={employeeAliasMap}
             viewerRole={southViewerRole}
+            canAssignRoute={canAssignSouthRoutes}
             canReorderRoute={canAssignSouthRoutes}
             canEditSupplierRuns={canManageAllSouthSupplierRuns}
             createdBy={currentUserCreator}
@@ -10588,8 +10604,10 @@ export default function App() {
         return canReadDocuments ? (
           <InventoryPage
             removedItemNumbers={inventorySettings.removedItemNumbers}
+            customItems={inventorySettings.customItems || []}
             canManage={["superAdmin", "admin"].includes(effectiveUserRole)}
             onSaveRemovedItemNumbers={handleSaveRemovedInventoryItems}
+            onSaveCustomItems={handleSaveCustomInventoryItems}
             onPageChange={setCurrentPage}
           />
         ) : null;

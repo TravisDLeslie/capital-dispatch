@@ -36,6 +36,11 @@ const navigationItems = [
     label: "Open Orders",
   },
   {
+    group: "Inventory",
+    id: "inventory",
+    label: "Inventory",
+  },
+  {
     group: "Yard",
     id: "yard-tasks",
     label: "Yard Tasks",
@@ -112,6 +117,7 @@ const navigationItems = [
 const navigationGroupOrder = [
   "Dashboard",
   "Orders",
+  "Inventory",
   "Dispatch",
   "South",
   "Deliveries",
@@ -129,6 +135,7 @@ const navigationGroupOrder = [
 const navigationGroupSections = {
   Dashboard: "Main",
   Orders: "Main",
+  Inventory: "Main",
   Dispatch: "Operations",
   South: "Operations",
   Deliveries: "Operations",
@@ -257,6 +264,10 @@ function getCurrentPageLabel(currentPage) {
     return "Orders";
   }
 
+  if (currentPage === "inventory") {
+    return "Inventory";
+  }
+
   if (
     String(currentPage || "").startsWith("customers-") ||
     currentPage === "sales-orders" ||
@@ -273,7 +284,6 @@ function getCurrentPageLabel(currentPage) {
       "trex-price-book",
       "timbertech-price-book",
       "woodgrain-price-book",
-      "inventory",
     ].includes(currentPage)
   ) {
     return "Documents";
@@ -377,6 +387,10 @@ function getCurrentPageGroup(currentPage) {
     return "Orders";
   }
 
+  if (currentPage === "inventory") {
+    return "Inventory";
+  }
+
   if (
     currentPage === "sales" ||
     String(currentPage || "").startsWith("customers-") ||
@@ -398,7 +412,6 @@ function getCurrentPageGroup(currentPage) {
       "trex-price-book",
       "timbertech-price-book",
       "woodgrain-price-book",
-      "inventory",
     ].includes(currentPage)
   ) {
     return "Documents";
@@ -455,6 +468,10 @@ function getNavGroupIcon(group) {
 
   if (group === "Orders") {
     return ClipboardList;
+  }
+
+  if (group === "Inventory") {
+    return Package;
   }
 
   if (group === "Deliveries") {
@@ -543,6 +560,7 @@ export default function AppHeader({
     "New Home": false,
     Dashboard: true,
     Orders: false,
+    Inventory: false,
     Yard: false,
     "Yard Documents": false,
     Dispatch: false,
@@ -580,6 +598,7 @@ export default function AppHeader({
       "New Home": false,
       Dashboard: false,
       Orders: false,
+      Inventory: false,
       Yard: false,
       "Yard Documents": false,
       Dispatch: false,
@@ -631,6 +650,7 @@ export default function AppHeader({
         "New Home": false,
         Dashboard: false,
         Orders: false,
+        Inventory: false,
         Yard: false,
         "Yard Documents": false,
         Dispatch: false,
@@ -997,7 +1017,6 @@ export default function AppHeader({
                 "trex-price-book",
                 "timbertech-price-book",
                 "woodgrain-price-book",
-                "inventory",
               ].includes(pageId),
             )) ||
           (item.id === "accounting" &&
@@ -1069,6 +1088,7 @@ export default function AppHeader({
       const isSinglePageGroup = [
         "Dashboard",
         "New Home",
+        "Inventory",
         "Yard Documents",
         "Dispatch",
         "South",

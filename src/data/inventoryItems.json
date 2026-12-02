@@ -45,7 +45,9 @@
     "turns": 8.14,
     "onHand": 592.0,
     "stockValue": 6021.48,
-    "gmroi": 3.12
+    "gmroi": 3.12,
+    "imageUrl": "https://framerusercontent.com/images/Rjyy2HMAfrW7DzLYElBXSZiTVg.png?width=640&height=640",
+    "productName": "7/16\" - OSB Sheathing Panel"
   },
   {
     "itemNumber": "01",
@@ -61,7 +63,9 @@
     "turns": 11.17,
     "onHand": 1509.0,
     "stockValue": 6361.72,
-    "gmroi": 3.82
+    "gmroi": 3.82,
+    "imageUrl": "https://framerusercontent.com/images/RCPWZmMTgzQEmJ8CJPKEFYfLQY.webp?width=640&height=640",
+    "productName": "2x4 - Douglas Fir-Larch"
   },
   {
     "itemNumber": "7042",
@@ -93,7 +97,9 @@
     "turns": 6.17,
     "onHand": 512.0,
     "stockValue": 6842.18,
-    "gmroi": 2.34
+    "gmroi": 2.34,
+    "imageUrl": "https://framerusercontent.com/images/oo1uT5EUx7QEyWk1WMVGDc2MigU.webp?width=640&height=640",
+    "productName": "2x6 - Douglas Fir-Larch"
   },
   {
     "itemNumber": "05",
@@ -109,7 +115,9 @@
     "turns": 6.27,
     "onHand": 552.0,
     "stockValue": 4546.24,
-    "gmroi": 2.19
+    "gmroi": 2.19,
+    "imageUrl": "https://framerusercontent.com/images/RCPWZmMTgzQEmJ8CJPKEFYfLQY.webp?width=640&height=640",
+    "productName": "2x4 - Douglas Fir-Larch"
   },
   {
     "itemNumber": "10",
@@ -125,7 +133,9 @@
     "turns": 9.42,
     "onHand": 577.0,
     "stockValue": 5216.4,
-    "gmroi": 3.34
+    "gmroi": 3.34,
+    "imageUrl": "https://framerusercontent.com/images/oo1uT5EUx7QEyWk1WMVGDc2MigU.webp?width=640&height=640",
+    "productName": "2x6 - Douglas Fir-Larch"
   },
   {
     "itemNumber": "7033",
@@ -141,7 +151,9 @@
     "turns": 15.02,
     "onHand": 384.0,
     "stockValue": 1018.37,
-    "gmroi": 4.67
+    "gmroi": 4.67,
+    "imageUrl": "https://framerusercontent.com/images/KBmcUWAvUUEBxbyTfX9sJPqfvhM.jpg?width=640&height=640",
+    "productName": "TJI® 110 Series"
   },
   {
     "itemNumber": "903",
@@ -157,7 +169,9 @@
     "turns": 10.09,
     "onHand": 151.0,
     "stockValue": 2602.03,
-    "gmroi": 3.91
+    "gmroi": 3.91,
+    "imageUrl": "https://framerusercontent.com/images/OyQ6R53wmAZksY47MuikbYrtf4.png?width=640&height=640",
+    "productName": "3/4\" - OSB Tongue & Groove"
   },
   {
     "itemNumber": "7041",
@@ -173,7 +187,9 @@
     "turns": -136.21,
     "onHand": 568.0,
     "stockValue": 3158.08,
-    "gmroi": -48.54
+    "gmroi": -48.54,
+    "imageUrl": "https://framerusercontent.com/images/SuOqDW1BCqk0isNqxHdoXx86feM.jpg?width=640&height=640",
+    "productName": "Microllam® LVL 2.0"
   },
   {
     "itemNumber": "7059",
@@ -189,7 +205,9 @@
     "turns": 7.2,
     "onHand": 934.5,
     "stockValue": 2383.16,
-    "gmroi": 2.57
+    "gmroi": 2.57,
+    "imageUrl": "https://framerusercontent.com/images/KBmcUWAvUUEBxbyTfX9sJPqfvhM.jpg?width=640&height=640",
+    "productName": "TJI® 110 Series"
   },
   {
     "itemNumber": "1303",
@@ -221,7 +239,9 @@
     "turns": 7.18,
     "onHand": 345.0,
     "stockValue": 1794.37,
-    "gmroi": 2.68
+    "gmroi": 2.68,
+    "imageUrl": "https://framerusercontent.com/images/RCPWZmMTgzQEmJ8CJPKEFYfLQY.webp?width=640&height=640",
+    "productName": "2x4 - Douglas Fir-Larch"
   },
   {
     "itemNumber": "877",
@@ -237,7 +257,9 @@
     "turns": 5.04,
     "onHand": 16.0,
     "stockValue": 691.65,
-    "gmroi": 1.09
+    "gmroi": 1.09,
+    "imageUrl": "https://framerusercontent.com/images/Me3KiTjXDsdNicSfQSOQlyIzoQ.png?width=640&height=640",
+    "productName": "7/8\" - AdvanTech Subflooring, T&G"
   },
   {
     "itemNumber": "905",
@@ -253,7 +275,9 @@
     "turns": 3.78,
     "onHand": 316.0,
     "stockValue": 2996.21,
-    "gmroi": 1.15
+    "gmroi": 1.15,
+    "imageUrl": "https://framerusercontent.com/images/gPGktHOOsMuDx5XTnKomcRivsPU.png?width=640&height=640",
+    "productName": "15/32\" - OSB Sheathing Panel"
   },
   {
     "itemNumber": "11",
@@ -269,7 +293,9 @@
     "turns": 2.52,
     "onHand": 940.0,
     "stockValue": 10372.38,
-    "gmroi": 0.91
+    "gmroi": 0.91,
+    "imageUrl": "https://framerusercontent.com/images/oo1uT5EUx7QEyWk1WMVGDc2MigU.webp?width=640&height=640",
+    "productName": "2x6 - Douglas Fir-Larch"
   },
   {
     "itemNumber": "03",
@@ -285,7 +311,9 @@
     "turns": 2.36,
     "onHand": 641.0,
     "stockValue": 3896.58,
-    "gmroi": 0.86
+    "gmroi": 0.86,
+    "imageUrl": "https://framerusercontent.com/images/RCPWZmMTgzQEmJ8CJPKEFYfLQY.webp?width=640&height=640",
+    "productName": "2x4 - Douglas Fir-Larch"
   },
   {
     "itemNumber": "MISC",
@@ -317,7 +345,9 @@
     "turns": 10.86,
     "onHand": 224.0,
     "stockValue": 2007.04,
-    "gmroi": 5.08
+    "gmroi": 5.08,
+    "imageUrl": "https://framerusercontent.com/images/IrI4y9YrHChGU4KmUjUcu1DCZiE.png?width=640&height=640",
+    "productName": "1x4 - MiraTEC Composite Trim"
   },
   {
     "itemNumber": "4778",
@@ -333,7 +363,9 @@
     "turns": 6.92,
     "onHand": 385.0,
     "stockValue": 2331.56,
-    "gmroi": 2.2
+    "gmroi": 2.2,
+    "imageUrl": "https://framerusercontent.com/images/qQCo3FwVHVq4i8iabITPKd49png.png?width=640&height=640",
+    "productName": "2x6 - Douglas Fir-Larch Stud Framing"
   },
   {
     "itemNumber": "823",
@@ -349,7 +381,9 @@
     "turns": 3.29,
     "onHand": 175.0,
     "stockValue": 3238.71,
-    "gmroi": 0.83
+    "gmroi": 0.83,
+    "imageUrl": "https://framerusercontent.com/images/U3LSvHleUGbQLsxlPPF3uDvDM.png?width=640&height=640",
+    "productName": "7/16\" ZIP OSB Sheathing Panel"
   },
   {
     "itemNumber": "897",
@@ -381,7 +415,9 @@
     "turns": 7.67,
     "onHand": 159.0,
     "stockValue": 822.01,
-    "gmroi": 3.39
+    "gmroi": 3.39,
+    "imageUrl": "https://framerusercontent.com/images/Sph7MluZu7QIM15F9pRLKbVSdaA.png?width=640&height=640",
+    "productName": "80 lb. - Handy Concrete Mix"
   },
   {
     "itemNumber": "7885",
@@ -397,7 +433,9 @@
     "turns": 5.42,
     "onHand": 13.0,
     "stockValue": 643.76,
-    "gmroi": 1.44
+    "gmroi": 1.44,
+    "imageUrl": "https://framerusercontent.com/images/MMOEnQurdIXX9rs5UU6LN8kOM.webp?width=640&height=640",
+    "productName": "2x6 - Redwood Board"
   },
   {
     "itemNumber": "14",
@@ -413,7 +451,9 @@
     "turns": 4.78,
     "onHand": 306.0,
     "stockValue": 4767.88,
-    "gmroi": 1.73
+    "gmroi": 1.73,
+    "imageUrl": "https://framerusercontent.com/images/oo1uT5EUx7QEyWk1WMVGDc2MigU.webp?width=640&height=640",
+    "productName": "2x6 - Douglas Fir-Larch"
   },
   {
     "itemNumber": "5197",
@@ -445,7 +485,9 @@
     "turns": 7.73,
     "onHand": -11.0,
     "stockValue": -222.93,
-    "gmroi": 2.81
+    "gmroi": 2.81,
+    "imageUrl": "https://framerusercontent.com/images/D1z8WgXOpQnG1SWEwVRRyBjnoQ.png?width=640&height=640",
+    "productName": "16\" - TruWood Cottage Lap - 3 Course"
   },
   {
     "itemNumber": "2888",
@@ -493,7 +535,9 @@
     "turns": 6.17,
     "onHand": 6.0,
     "stockValue": 194.31,
-    "gmroi": 2.27
+    "gmroi": 2.27,
+    "imageUrl": "https://framerusercontent.com/images/PBBgxPDDLz8A5RKRUoYFp4RgC8.webp?width=640&height=640",
+    "productName": "2x10 - Pressure-Treated Douglas Fir"
   },
   {
     "itemNumber": "08",
@@ -509,7 +553,9 @@
     "turns": 6.67,
     "onHand": 254.0,
     "stockValue": 1768.4,
-    "gmroi": 2.29
+    "gmroi": 2.29,
+    "imageUrl": "https://framerusercontent.com/images/T0bLyjA02eZ7xDIVmXNgAIQ1vew.png?width=640&height=640",
+    "productName": "2x6 - Douglas Fir-Larch - Select Structural"
   },
   {
     "itemNumber": "1298",
@@ -541,7 +587,9 @@
     "turns": 4.08,
     "onHand": 189.0,
     "stockValue": 2763.68,
-    "gmroi": 1.29
+    "gmroi": 1.29,
+    "imageUrl": "https://framerusercontent.com/images/a6jKbHvYzQlVS2SEA8RF28ZoO8.png?width=640&height=640",
+    "productName": "5/8\" - OSB Sheathing Panel"
   },
   {
     "itemNumber": "6564",
@@ -557,7 +605,9 @@
     "turns": 5.2,
     "onHand": 49.0,
     "stockValue": 925.99,
-    "gmroi": 2.04
+    "gmroi": 2.04,
+    "imageUrl": "https://framerusercontent.com/images/CfI4Pq70HuFY0jdwa9saBQnyr4U.webp?width=640&height=640",
+    "productName": "2x6 - Pressure-Treated Douglas Fir"
   },
   {
     "itemNumber": "881",
@@ -621,7 +671,9 @@
     "turns": 3.6,
     "onHand": 557.0,
     "stockValue": 4256.98,
-    "gmroi": 1.62
+    "gmroi": 1.62,
+    "imageUrl": "https://framerusercontent.com/images/oo1uT5EUx7QEyWk1WMVGDc2MigU.webp?width=640&height=640",
+    "productName": "2x6 - Douglas Fir-Larch"
   },
   {
     "itemNumber": "66",
@@ -637,7 +689,9 @@
     "turns": 8.09,
     "onHand": 336.0,
     "stockValue": 1053.2,
-    "gmroi": 2.83
+    "gmroi": 2.83,
+    "imageUrl": "https://framerusercontent.com/images/f4JGRTZrZhgdiYO1sLQnHcERgIA.png?width=640&height=640",
+    "productName": "2x4 - Douglas Fir-Larch Stud Framing"
   },
   {
     "itemNumber": "1789",
@@ -653,7 +707,9 @@
     "turns": 4.61,
     "onHand": -78.0,
     "stockValue": -257.56,
-    "gmroi": 1.4
+    "gmroi": 1.4,
+    "imageUrl": "https://framerusercontent.com/images/6DDEzrzbeNwmey2xPKaIxrEPI0.webp?width=640&height=640",
+    "productName": "Dog-Ear Cedar Picket"
   },
   {
     "itemNumber": "42563",
@@ -685,7 +741,9 @@
     "turns": 7.78,
     "onHand": 191.0,
     "stockValue": 844.22,
-    "gmroi": 3.65
+    "gmroi": 3.65,
+    "imageUrl": "https://framerusercontent.com/images/OaD4QoXlMo28KnqW7fD3CXiQ.webp?width=640&height=640",
+    "productName": "60 lb. - Concrete Mix"
   },
   {
     "itemNumber": "4067",
@@ -701,7 +759,9 @@
     "turns": 0.57,
     "onHand": 549.0,
     "stockValue": 7559.89,
-    "gmroi": 0.53
+    "gmroi": 0.53,
+    "imageUrl": "https://framerusercontent.com/images/iE6BAwEd9vT7cGdqBuwZ8ZLVVA4.jpg?width=640&height=640",
+    "productName": "50 lb. - Casting Plaster"
   },
   {
     "itemNumber": "19",
@@ -717,7 +777,9 @@
     "turns": 5.03,
     "onHand": 176.0,
     "stockValue": 2969.13,
-    "gmroi": 1.72
+    "gmroi": 1.72,
+    "imageUrl": "https://framerusercontent.com/images/s1UmqybnmSwsJkzXIF6wlNGYN88.webp?width=640&height=640",
+    "productName": "2x8 - Douglas Fir-Larch"
   },
   {
     "itemNumber": "4001",
@@ -733,7 +795,9 @@
     "turns": 4.12,
     "onHand": 989.0,
     "stockValue": 3765.95,
-    "gmroi": 1.4
+    "gmroi": 1.4,
+    "imageUrl": "https://framerusercontent.com/images/f4JGRTZrZhgdiYO1sLQnHcERgIA.png?width=640&height=640",
+    "productName": "2x4 - Douglas Fir-Larch Stud Framing"
   },
   {
     "itemNumber": "04",
@@ -749,7 +813,9 @@
     "turns": 2.12,
     "onHand": 971.0,
     "stockValue": 6807.93,
-    "gmroi": 0.78
+    "gmroi": 0.78,
+    "imageUrl": "https://framerusercontent.com/images/RCPWZmMTgzQEmJ8CJPKEFYfLQY.webp?width=640&height=640",
+    "productName": "2x4 - Douglas Fir-Larch"
   },
   {
     "itemNumber": "68",
@@ -765,7 +831,9 @@
     "turns": 2.6,
     "onHand": 608.0,
     "stockValue": 2689.34,
-    "gmroi": 0.91
+    "gmroi": 0.91,
+    "imageUrl": "https://framerusercontent.com/images/qQCo3FwVHVq4i8iabITPKd49png.png?width=640&height=640",
+    "productName": "2x6 - Douglas Fir-Larch Stud Framing"
   },
   {
     "itemNumber": "7060",
@@ -797,7 +865,9 @@
     "turns": 4.06,
     "onHand": 61.0,
     "stockValue": 1469.62,
-    "gmroi": 1.43
+    "gmroi": 1.43,
+    "imageUrl": "https://framerusercontent.com/images/WfFds4QnLIe3vsTP5xygYvZPE8g.webp?width=640&height=640",
+    "productName": "2x8 - Pressure-Treated Douglas Fir"
   },
   {
     "itemNumber": "70009",
@@ -877,7 +947,9 @@
     "turns": 5.99,
     "onHand": 9.0,
     "stockValue": 220.26,
-    "gmroi": 2.14
+    "gmroi": 2.14,
+    "imageUrl": "https://framerusercontent.com/images/PBBgxPDDLz8A5RKRUoYFp4RgC8.webp?width=640&height=640",
+    "productName": "2x10 - Pressure-Treated Douglas Fir"
   },
   {
     "itemNumber": "80002",
@@ -909,7 +981,9 @@
     "turns": 3.25,
     "onHand": 17.0,
     "stockValue": 272.42,
-    "gmroi": 1.13
+    "gmroi": 1.13,
+    "imageUrl": "https://framerusercontent.com/images/WfFds4QnLIe3vsTP5xygYvZPE8g.webp?width=640&height=640",
+    "productName": "2x8 - Pressure-Treated Douglas Fir"
   },
   {
     "itemNumber": "7923",
@@ -973,7 +1047,9 @@
     "turns": 4.26,
     "onHand": 200.0,
     "stockValue": 2296.95,
-    "gmroi": 1.48
+    "gmroi": 1.48,
+    "imageUrl": "https://framerusercontent.com/images/ciryoOuvVjFEfRyJ7OmJOmrTaTQ.webp?width=640&height=640",
+    "productName": "½″ Standard Gypsum Board"
   },
   {
     "itemNumber": "7886",
@@ -1021,7 +1097,9 @@
     "turns": 5.96,
     "onHand": 49.0,
     "stockValue": 1471.5,
-    "gmroi": 2.16
+    "gmroi": 2.16,
+    "imageUrl": "https://framerusercontent.com/images/R7ItiFeiPnPHiaW4rHuVrQUFjg.png?width=640&height=640",
+    "productName": "1-1/8\" - OSB Sheathing T&G"
   },
   {
     "itemNumber": "2515",
@@ -1101,7 +1179,9 @@
     "turns": 7.72,
     "onHand": -18.0,
     "stockValue": -668.52,
-    "gmroi": 1.99
+    "gmroi": 1.99,
+    "imageUrl": "https://framerusercontent.com/images/MMOEnQurdIXX9rs5UU6LN8kOM.webp?width=640&height=640",
+    "productName": "2x6 - Redwood Board"
   },
   {
     "itemNumber": "910",
@@ -1181,7 +1261,9 @@
     "turns": 2.36,
     "onHand": 589.0,
     "stockValue": 3732.55,
-    "gmroi": 1.02
+    "gmroi": 1.02,
+    "imageUrl": "https://framerusercontent.com/images/qQCo3FwVHVq4i8iabITPKd49png.png?width=640&height=640",
+    "productName": "2x6 - Douglas Fir-Larch Stud Framing"
   },
   {
     "itemNumber": "2963",
@@ -1213,7 +1295,9 @@
     "turns": 4.21,
     "onHand": 134.0,
     "stockValue": 1445.93,
-    "gmroi": 1.62
+    "gmroi": 1.62,
+    "imageUrl": "https://framerusercontent.com/images/T0bLyjA02eZ7xDIVmXNgAIQ1vew.png?width=640&height=640",
+    "productName": "2x6 - Douglas Fir-Larch - Select Structural"
   },
   {
     "itemNumber": "7025",
@@ -1245,7 +1329,9 @@
     "turns": 1.79,
     "onHand": 54.0,
     "stockValue": 4036.27,
-    "gmroi": 0.81
+    "gmroi": 0.81,
+    "imageUrl": "https://framerusercontent.com/images/yQhv9YgrYM64N3WFE8hySl6rxE.webp?width=640&height=640",
+    "productName": "6x6 - Cedar Post"
   },
   {
     "itemNumber": "2961",
@@ -1261,7 +1347,9 @@
     "turns": 6.38,
     "onHand": 3.0,
     "stockValue": 102.1,
-    "gmroi": 1.58
+    "gmroi": 1.58,
+    "imageUrl": "https://framerusercontent.com/images/uq86MfdMOs3V71tBuXnXuOiZLsU.jpg?width=640&height=640",
+    "productName": "2x4 / 2x6 - TimberStrand® LSL Framing"
   },
   {
     "itemNumber": "33",
@@ -1293,7 +1381,9 @@
     "turns": 2.37,
     "onHand": 188.0,
     "stockValue": 905.74,
-    "gmroi": 1.43
+    "gmroi": 1.43,
+    "imageUrl": "https://framerusercontent.com/images/oo1uT5EUx7QEyWk1WMVGDc2MigU.webp?width=640&height=640",
+    "productName": "2x6 - Douglas Fir-Larch"
   },
   {
     "itemNumber": "4118",
@@ -1309,7 +1399,9 @@
     "turns": 3.65,
     "onHand": 102.0,
     "stockValue": 1370.89,
-    "gmroi": 1.77
+    "gmroi": 1.77,
+    "imageUrl": "https://framerusercontent.com/images/IrI4y9YrHChGU4KmUjUcu1DCZiE.png?width=640&height=640",
+    "productName": "1x6 - MiraTEC Composite Trim"
   },
   {
     "itemNumber": "2466",
@@ -1325,7 +1417,9 @@
     "turns": 4.5,
     "onHand": 64.0,
     "stockValue": 1464.03,
-    "gmroi": 1.53
+    "gmroi": 1.53,
+    "imageUrl": "https://framerusercontent.com/images/lPKd94ryOYd8FETA4EhYxgEFhUQ.png?width=640&height=640",
+    "productName": "7/8\" - OSB Sheathing T&G"
   },
   {
     "itemNumber": "7028",
@@ -1341,7 +1435,9 @@
     "turns": 9.11,
     "onHand": -109.0,
     "stockValue": -489.16,
-    "gmroi": 2.48
+    "gmroi": 2.48,
+    "imageUrl": "https://framerusercontent.com/images/SuOqDW1BCqk0isNqxHdoXx86feM.jpg?width=640&height=640",
+    "productName": "Microllam® LVL 2.0"
   },
   {
     "itemNumber": "4119",
@@ -1357,7 +1453,9 @@
     "turns": 3.63,
     "onHand": 70.0,
     "stockValue": 1260.93,
-    "gmroi": 1.5
+    "gmroi": 1.5,
+    "imageUrl": "https://framerusercontent.com/images/IrI4y9YrHChGU4KmUjUcu1DCZiE.png?width=640&height=640",
+    "productName": "1x8 - MiraTEC Composite Trim"
   },
   {
     "itemNumber": "7032",
@@ -1373,7 +1471,9 @@
     "turns": 7.35,
     "onHand": 266.0,
     "stockValue": 913.66,
-    "gmroi": 2.64
+    "gmroi": 2.64,
+    "imageUrl": "https://framerusercontent.com/images/SuOqDW1BCqk0isNqxHdoXx86feM.jpg?width=640&height=640",
+    "productName": "Microllam® LVL 2.0"
   },
   {
     "itemNumber": "2869",
@@ -1405,7 +1505,9 @@
     "turns": 9.8,
     "onHand": -9.0,
     "stockValue": -908.61,
-    "gmroi": 2.18
+    "gmroi": 2.18,
+    "imageUrl": "https://framerusercontent.com/images/WvDm0SdkvXXy9FC6IjWY2S1jw.webp?width=640&height=640",
+    "productName": "6x6 - Douglas Fir Post"
   },
   {
     "itemNumber": "5763",
@@ -1437,7 +1539,9 @@
     "turns": 2.81,
     "onHand": 28.0,
     "stockValue": 2133.91,
-    "gmroi": 0.97
+    "gmroi": 0.97,
+    "imageUrl": "https://framerusercontent.com/images/B47ETOrpk1vNSN8AoZJxIf69IE0.webp?width=640&height=640",
+    "productName": "6x6 - Pressure-Treated Douglas Fir"
   },
   {
     "itemNumber": "011",
@@ -1453,7 +1557,9 @@
     "turns": 1.52,
     "onHand": 0.0,
     "stockValue": 0.0,
-    "gmroi": 0.33
+    "gmroi": 0.33,
+    "imageUrl": "https://framerusercontent.com/images/T0bLyjA02eZ7xDIVmXNgAIQ1vew.png?width=640&height=640",
+    "productName": "2x6 - Douglas Fir-Larch - Select Structural"
   },
   {
     "itemNumber": "LSL2616",
@@ -1469,7 +1575,9 @@
     "turns": 2.96,
     "onHand": 126.0,
     "stockValue": 3521.1,
-    "gmroi": 0.91
+    "gmroi": 0.91,
+    "imageUrl": "https://framerusercontent.com/images/uq86MfdMOs3V71tBuXnXuOiZLsU.jpg?width=640&height=640",
+    "productName": "2x4 / 2x6 - TimberStrand® LSL Framing"
   },
   {
     "itemNumber": "6736",
@@ -1485,7 +1593,9 @@
     "turns": 6.06,
     "onHand": 34.0,
     "stockValue": 1069.45,
-    "gmroi": 2.4
+    "gmroi": 2.4,
+    "imageUrl": "https://framerusercontent.com/images/G7eU2VqtiCk5MSeQwrcS3orHyg.webp?width=640&height=640",
+    "productName": "2x12 - Pressure-Treated Douglas Fir"
   },
   {
     "itemNumber": "8127",
@@ -1501,7 +1611,9 @@
     "turns": 7.75,
     "onHand": -48.76,
     "stockValue": -173.8,
-    "gmroi": 5.64
+    "gmroi": 5.64,
+    "imageUrl": "https://framerusercontent.com/images/2hwtP9v8xfuBZENcR3pOM0.webp?width=640&height=640",
+    "productName": "#9 x 3\" - Tan Deck Screw"
   },
   {
     "itemNumber": "709",
@@ -1549,7 +1661,9 @@
     "turns": 75.43,
     "onHand": -7.0,
     "stockValue": -290.35,
-    "gmroi": 31.39
+    "gmroi": 31.39,
+    "imageUrl": "https://framerusercontent.com/images/WvDm0SdkvXXy9FC6IjWY2S1jw.webp?width=640&height=640",
+    "productName": "6x6 - Douglas Fir Post"
   },
   {
     "itemNumber": "666",
@@ -1565,7 +1679,9 @@
     "turns": 19.88,
     "onHand": -43.0,
     "stockValue": -1665.19,
-    "gmroi": 2.55
+    "gmroi": 2.55,
+    "imageUrl": "https://framerusercontent.com/images/t4Dj0inaDAXsq2FicxS6NeooxQ.webp?width=640&height=640",
+    "productName": "1x8 - Cedar Board"
   },
   {
     "itemNumber": "2973",
@@ -1629,7 +1745,9 @@
     "turns": 12.55,
     "onHand": 119.0,
     "stockValue": 374.16,
-    "gmroi": 5.4
+    "gmroi": 5.4,
+    "imageUrl": "https://framerusercontent.com/images/KBmcUWAvUUEBxbyTfX9sJPqfvhM.jpg?width=640&height=640",
+    "productName": "TJI® 110 Series"
   },
   {
     "itemNumber": "5429",
@@ -1645,7 +1763,9 @@
     "turns": 4.96,
     "onHand": 8.0,
     "stockValue": 44.06,
-    "gmroi": 2.09
+    "gmroi": 2.09,
+    "imageUrl": "https://framerusercontent.com/images/ljnAguQ5wrPWV8VW0KfsZCCAsLU.webp?width=640&height=640",
+    "productName": "2x4 - Pressure-Treated Douglas Fir"
   },
   {
     "itemNumber": "9129",
@@ -1661,7 +1781,9 @@
     "turns": 4.21,
     "onHand": 39.0,
     "stockValue": 620.59,
-    "gmroi": 1.73
+    "gmroi": 1.73,
+    "imageUrl": "https://framerusercontent.com/images/6M8Be7PqAaJs7ruUojCDiJzbHAw.webp?width=640&height=640",
+    "productName": "4x4 - Pressure-Treated Douglas Fir"
   },
   {
     "itemNumber": "1079",
@@ -1709,7 +1831,9 @@
     "turns": 3.91,
     "onHand": 210.0,
     "stockValue": 2363.42,
-    "gmroi": 1.89
+    "gmroi": 1.89,
+    "imageUrl": "https://framerusercontent.com/images/IrI4y9YrHChGU4KmUjUcu1DCZiE.png?width=640&height=640",
+    "productName": "5/4x4 - MiraTEC Composite Trim"
   },
   {
     "itemNumber": "7653",
@@ -1725,7 +1849,9 @@
     "turns": 1.22,
     "onHand": 1170.0,
     "stockValue": 5260.83,
-    "gmroi": 0.45
+    "gmroi": 0.45,
+    "imageUrl": "https://framerusercontent.com/images/f4JGRTZrZhgdiYO1sLQnHcERgIA.png?width=640&height=640",
+    "productName": "2x4 - Douglas Fir-Larch Stud Framing"
   },
   {
     "itemNumber": "829",
@@ -1741,7 +1867,9 @@
     "turns": 1.39,
     "onHand": 95.0,
     "stockValue": 3139.34,
-    "gmroi": 0.33
+    "gmroi": 0.33,
+    "imageUrl": "https://framerusercontent.com/images/Zp37aXiIVRSAVogz6WzfSnxvY.png?width=640&height=640",
+    "productName": "3/4″ - AdvanTech Subflooring"
   },
   {
     "itemNumber": "7061",
@@ -1789,7 +1917,9 @@
     "turns": 1.49,
     "onHand": 125.0,
     "stockValue": 1441.69,
-    "gmroi": 0.56
+    "gmroi": 0.56,
+    "imageUrl": "https://framerusercontent.com/images/ljnAguQ5wrPWV8VW0KfsZCCAsLU.webp?width=640&height=640",
+    "productName": "2x4 - Pressure-Treated Douglas Fir"
   },
   {
     "itemNumber": "4111",
@@ -1805,7 +1935,9 @@
     "turns": 6.03,
     "onHand": 317.0,
     "stockValue": 1507.75,
-    "gmroi": 3.42
+    "gmroi": 3.42,
+    "imageUrl": "https://framerusercontent.com/images/IrI4y9YrHChGU4KmUjUcu1DCZiE.png?width=640&height=640",
+    "productName": "1x2 - MiraTEC Composite Trim"
   },
   {
     "itemNumber": "656",
@@ -1821,7 +1953,9 @@
     "turns": 42.4,
     "onHand": 20.0,
     "stockValue": 257.25,
-    "gmroi": 18.92
+    "gmroi": 18.92,
+    "imageUrl": "https://framerusercontent.com/images/yhrMqqJkWa0mIjNDIrBGIVSxcgo.webp?width=640&height=640",
+    "productName": "1x6 - Cedar Board"
   },
   {
     "itemNumber": "7272",
@@ -1869,7 +2003,9 @@
     "turns": 2.15,
     "onHand": 21.0,
     "stockValue": 1896.61,
-    "gmroi": 0.95
+    "gmroi": 0.95,
+    "imageUrl": "https://framerusercontent.com/images/B47ETOrpk1vNSN8AoZJxIf69IE0.webp?width=640&height=640",
+    "productName": "6x6 - Pressure-Treated Douglas Fir"
   },
   {
     "itemNumber": "684",
@@ -1949,7 +2085,9 @@
     "turns": 5.64,
     "onHand": 28.0,
     "stockValue": 418.55,
-    "gmroi": 2.64
+    "gmroi": 2.64,
+    "imageUrl": "https://framerusercontent.com/images/zlqBgtaS1OU6yNa0xDgodwiAe0E.webp?width=640&height=640",
+    "productName": "4x4 - Cedar Post"
   },
   {
     "itemNumber": "4830",
@@ -1997,7 +2135,9 @@
     "turns": 3.02,
     "onHand": 286.0,
     "stockValue": 3216.85,
-    "gmroi": 1.04
+    "gmroi": 1.04,
+    "imageUrl": "https://framerusercontent.com/images/s1UmqybnmSwsJkzXIF6wlNGYN88.webp?width=640&height=640",
+    "productName": "2x8 - Douglas Fir-Larch"
   },
   {
     "itemNumber": "9696",
@@ -2013,7 +2153,9 @@
     "turns": 4.38,
     "onHand": 11.0,
     "stockValue": 522.5,
-    "gmroi": 1.86
+    "gmroi": 1.86,
+    "imageUrl": "https://framerusercontent.com/images/mpj89UTe1Ofn6285nHV6B1s82ss.png?width=640&height=640",
+    "productName": "3/4\" - MDF Panel"
   },
   {
     "itemNumber": "898",
@@ -2045,7 +2187,9 @@
     "turns": 3.85,
     "onHand": 23.0,
     "stockValue": 483.0,
-    "gmroi": 1.26
+    "gmroi": 1.26,
+    "imageUrl": "https://framerusercontent.com/images/uq86MfdMOs3V71tBuXnXuOiZLsU.jpg?width=640&height=640",
+    "productName": "2x4 / 2x6 - TimberStrand® LSL Framing"
   },
   {
     "itemNumber": "652",
@@ -2061,7 +2205,9 @@
     "turns": -342.59,
     "onHand": -116.0,
     "stockValue": -869.5,
-    "gmroi": -168.2
+    "gmroi": -168.2,
+    "imageUrl": "https://framerusercontent.com/images/OyNvxZqyys9s05jLxZMum1AhQ08.webp?width=640&height=640",
+    "productName": "1x4 - Cedar Board"
   },
   {
     "itemNumber": "9968",
@@ -2093,7 +2239,9 @@
     "turns": 2.41,
     "onHand": 22.0,
     "stockValue": 698.14,
-    "gmroi": 0.62
+    "gmroi": 0.62,
+    "imageUrl": "https://framerusercontent.com/images/tVcwSKFjAymVydmj5mEZWy72SMw.webp?width=640&height=640",
+    "productName": "2x4 - Redwood Board"
   },
   {
     "itemNumber": "012",
@@ -2109,7 +2257,9 @@
     "turns": 1.68,
     "onHand": 157.0,
     "stockValue": 2328.47,
-    "gmroi": 0.72
+    "gmroi": 0.72,
+    "imageUrl": "https://framerusercontent.com/images/T0bLyjA02eZ7xDIVmXNgAIQ1vew.png?width=640&height=640",
+    "productName": "2x6 - Douglas Fir-Larch - Select Structural"
   },
   {
     "itemNumber": "899",
@@ -2125,7 +2275,9 @@
     "turns": 8.59,
     "onHand": 17.0,
     "stockValue": 1129.76,
-    "gmroi": 3.0
+    "gmroi": 3.0,
+    "imageUrl": "https://framerusercontent.com/images/g4mQayfikGNI4ntGp7ISPqTikGU.png?width=640&height=640",
+    "productName": "3/4\" - Pressure-Treated CDX Plywood"
   },
   {
     "itemNumber": "1882",
@@ -2237,7 +2389,9 @@
     "turns": 3.17,
     "onHand": 80.0,
     "stockValue": 720.15,
-    "gmroi": 1.41
+    "gmroi": 1.41,
+    "imageUrl": "https://framerusercontent.com/images/CfI4Pq70HuFY0jdwa9saBQnyr4U.webp?width=640&height=640",
+    "productName": "2x6 - Pressure-Treated Douglas Fir"
   },
   {
     "itemNumber": "16",
@@ -2253,7 +2407,9 @@
     "turns": 3.87,
     "onHand": 131.0,
     "stockValue": 1185.53,
-    "gmroi": 1.51
+    "gmroi": 1.51,
+    "imageUrl": "https://framerusercontent.com/images/s1UmqybnmSwsJkzXIF6wlNGYN88.webp?width=640&height=640",
+    "productName": "2x8 - Douglas Fir-Larch"
   },
   {
     "itemNumber": "LSL2416",
@@ -2269,7 +2425,9 @@
     "turns": 3.07,
     "onHand": 9.0,
     "stockValue": 151.2,
-    "gmroi": 0.89
+    "gmroi": 0.89,
+    "imageUrl": "https://framerusercontent.com/images/uq86MfdMOs3V71tBuXnXuOiZLsU.jpg?width=640&height=640",
+    "productName": "2x4 / 2x6 - TimberStrand® LSL Framing"
   },
   {
     "itemNumber": "1835",
@@ -2301,7 +2459,9 @@
     "turns": 1.69,
     "onHand": 90.0,
     "stockValue": 1207.58,
-    "gmroi": 0.75
+    "gmroi": 0.75,
+    "imageUrl": "https://framerusercontent.com/images/CfI4Pq70HuFY0jdwa9saBQnyr4U.webp?width=640&height=640",
+    "productName": "2x6 - Pressure-Treated Douglas Fir"
   },
   {
     "itemNumber": "1018",
@@ -2397,7 +2557,9 @@
     "turns": 17.49,
     "onHand": 16.0,
     "stockValue": 247.52,
-    "gmroi": 7.69
+    "gmroi": 7.69,
+    "imageUrl": "https://framerusercontent.com/images/yhrMqqJkWa0mIjNDIrBGIVSxcgo.webp?width=640&height=640",
+    "productName": "1x6 - Cedar Board"
   },
   {
     "itemNumber": "131",
@@ -2445,7 +2607,9 @@
     "turns": 79.64,
     "onHand": -68.0,
     "stockValue": -730.64,
-    "gmroi": 9.11
+    "gmroi": 9.11,
+    "imageUrl": "https://framerusercontent.com/images/OyNvxZqyys9s05jLxZMum1AhQ08.webp?width=640&height=640",
+    "productName": "1x4 - Cedar Board"
   },
   {
     "itemNumber": "2256",
@@ -2525,7 +2689,9 @@
     "turns": 2.9,
     "onHand": 50.0,
     "stockValue": 1416.98,
-    "gmroi": 1.24
+    "gmroi": 1.24,
+    "imageUrl": "https://framerusercontent.com/images/IrI4y9YrHChGU4KmUjUcu1DCZiE.png?width=640&height=640",
+    "productName": "1x12 - MiraTEC Composite Trim"
   },
   {
     "itemNumber": "2903",
@@ -2557,7 +2723,9 @@
     "turns": 7.47,
     "onHand": -23.63,
     "stockValue": -86.77,
-    "gmroi": 3.74
+    "gmroi": 3.74,
+    "imageUrl": "https://framerusercontent.com/images/veTgK1CfWmwVCLePgYx3DSjo4.webp?width=640&height=640",
+    "productName": "#9 x 2-1/2\" - Tan Deck Screw"
   },
   {
     "itemNumber": "658",
@@ -2573,7 +2741,9 @@
     "turns": 24.0,
     "onHand": -38.0,
     "stockValue": -773.52,
-    "gmroi": 11.74
+    "gmroi": 11.74,
+    "imageUrl": "https://framerusercontent.com/images/yhrMqqJkWa0mIjNDIrBGIVSxcgo.webp?width=640&height=640",
+    "productName": "1x6 - Cedar Board"
   },
   {
     "itemNumber": "1850",
@@ -2621,7 +2791,9 @@
     "turns": 2.46,
     "onHand": 22.0,
     "stockValue": 239.9,
-    "gmroi": 1.11
+    "gmroi": 1.11,
+    "imageUrl": "https://framerusercontent.com/images/CfI4Pq70HuFY0jdwa9saBQnyr4U.webp?width=640&height=640",
+    "productName": "2x6 - Pressure-Treated Douglas Fir"
   },
   {
     "itemNumber": "7044",
@@ -2637,7 +2809,9 @@
     "turns": 33.72,
     "onHand": 8.0,
     "stockValue": 79.16,
-    "gmroi": 12.74
+    "gmroi": 12.74,
+    "imageUrl": "https://framerusercontent.com/images/SuOqDW1BCqk0isNqxHdoXx86feM.jpg?width=640&height=640",
+    "productName": "Microllam® LVL 2.0"
   },
   {
     "itemNumber": "8331",
@@ -2653,7 +2827,9 @@
     "turns": 1.6,
     "onHand": 36.0,
     "stockValue": 1067.49,
-    "gmroi": 0.25
+    "gmroi": 0.25,
+    "imageUrl": "https://framerusercontent.com/images/xqaq9eAWsslOn07h6Sfzj8OXAxw.webp?width=640&height=640",
+    "productName": "PostMaster V3 7′6″ Galvanized Line Post"
   },
   {
     "itemNumber": "1866",
@@ -2685,7 +2861,9 @@
     "turns": 0.91,
     "onHand": 137.0,
     "stockValue": 2961.02,
-    "gmroi": 0.43
+    "gmroi": 0.43,
+    "imageUrl": "https://framerusercontent.com/images/D1z8WgXOpQnG1SWEwVRRyBjnoQ.png?width=640&height=640",
+    "productName": "16\" - TruWood Cottage Lap - 3 Course"
   },
   {
     "itemNumber": "6823",
@@ -2781,7 +2959,9 @@
     "turns": 9.4,
     "onHand": 17.0,
     "stockValue": 325.67,
-    "gmroi": 4.24
+    "gmroi": 4.24,
+    "imageUrl": "https://framerusercontent.com/images/b7lMppnYt1Te3OQJu6VgOFLUo.webp?width=640&height=640",
+    "productName": "4x4 - Douglas Fir Post"
   },
   {
     "itemNumber": "2155",
@@ -2797,7 +2977,9 @@
     "turns": 2.8,
     "onHand": 15.0,
     "stockValue": 600.0,
-    "gmroi": 1.37
+    "gmroi": 1.37,
+    "imageUrl": "https://framerusercontent.com/images/1WzlHWAfKGUmikKFzSRDSAg0A.webp?width=640&height=640",
+    "productName": "Sun Frog Wood Sealer - Cedar - 1 Gallon"
   },
   {
     "itemNumber": "271",
@@ -2845,7 +3027,9 @@
     "turns": 2.77,
     "onHand": 109.0,
     "stockValue": 692.7,
-    "gmroi": 1.3
+    "gmroi": 1.3,
+    "imageUrl": "https://framerusercontent.com/images/s1UmqybnmSwsJkzXIF6wlNGYN88.webp?width=640&height=640",
+    "productName": "2x8 - Douglas Fir-Larch"
   },
   {
     "itemNumber": "650",
@@ -2877,7 +3061,9 @@
     "turns": 1.96,
     "onHand": 46.0,
     "stockValue": 1037.42,
-    "gmroi": 0.96
+    "gmroi": 0.96,
+    "imageUrl": "https://framerusercontent.com/images/IrI4y9YrHChGU4KmUjUcu1DCZiE.png?width=640&height=640",
+    "productName": "5/4x8 - MiraTEC Composite Trim"
   },
   {
     "itemNumber": "1021",
@@ -2909,7 +3095,9 @@
     "turns": 6.51,
     "onHand": 6.0,
     "stockValue": 31.44,
-    "gmroi": 3.22
+    "gmroi": 3.22,
+    "imageUrl": "https://framerusercontent.com/images/3E94VGDjtFpO8LV1cEdymSJY.webp?width=640&height=640",
+    "productName": "50 lb. - Sakrete Fast-Setting Concrete Mix"
   },
   {
     "itemNumber": "7713",
@@ -2941,7 +3129,9 @@
     "turns": 1.59,
     "onHand": 149.0,
     "stockValue": 1906.98,
-    "gmroi": 0.43
+    "gmroi": 0.43,
+    "imageUrl": "https://framerusercontent.com/images/k2FubvITQo5Ag5INmx7vTDtbfB0.webp?width=640&height=640",
+    "productName": "⅝″ Type X Fire-Rated Board"
   },
   {
     "itemNumber": "824",
@@ -2957,7 +3147,9 @@
     "turns": 3.21,
     "onHand": 29.0,
     "stockValue": 843.26,
-    "gmroi": 0.86
+    "gmroi": 0.86,
+    "imageUrl": "https://framerusercontent.com/images/yKisvaI9hXqABTX5O3F0GdeLXU.png?width=640&height=640",
+    "productName": "5/8\" - ZIP System Sheathing, T&G"
   },
   {
     "itemNumber": "2233",
@@ -2973,7 +3165,9 @@
     "turns": 1.56,
     "onHand": 6.0,
     "stockValue": 1170.0,
-    "gmroi": 1.04
+    "gmroi": 1.04,
+    "imageUrl": "https://framerusercontent.com/images/5w8YJRDdiL1XCNclcN6YCo9OjA.webp?width=640&height=640",
+    "productName": "Sun Frog Wood Sealer - Cedar - 5 Gallon"
   },
   {
     "itemNumber": "1459",
@@ -3005,7 +3199,9 @@
     "turns": 6.49,
     "onHand": 12.0,
     "stockValue": 346.53,
-    "gmroi": 2.83
+    "gmroi": 2.83,
+    "imageUrl": "https://framerusercontent.com/images/b7lMppnYt1Te3OQJu6VgOFLUo.webp?width=640&height=640",
+    "productName": "4x4 - Douglas Fir Post"
   },
   {
     "itemNumber": "13",
@@ -3085,7 +3281,9 @@
     "turns": 2.04,
     "onHand": 58.0,
     "stockValue": 1454.61,
-    "gmroi": 1.11
+    "gmroi": 1.11,
+    "imageUrl": "https://framerusercontent.com/images/IrI4y9YrHChGU4KmUjUcu1DCZiE.png?width=640&height=640",
+    "productName": "1x10 - MiraTEC Composite Trim"
   },
   {
     "itemNumber": "711",
@@ -3133,7 +3331,9 @@
     "turns": 2.64,
     "onHand": 60.0,
     "stockValue": 660.94,
-    "gmroi": 1.29
+    "gmroi": 1.29,
+    "imageUrl": "https://framerusercontent.com/images/s1UmqybnmSwsJkzXIF6wlNGYN88.webp?width=640&height=640",
+    "productName": "2x8 - Douglas Fir-Larch"
   },
   {
     "itemNumber": "92",
@@ -3165,7 +3365,9 @@
     "turns": 2.1,
     "onHand": 13.0,
     "stockValue": 986.43,
-    "gmroi": 0.82
+    "gmroi": 0.82,
+    "imageUrl": "https://framerusercontent.com/images/WvDm0SdkvXXy9FC6IjWY2S1jw.webp?width=640&height=640",
+    "productName": "6x6 - Douglas Fir Post"
   },
   {
     "itemNumber": "5873",
@@ -3229,7 +3431,9 @@
     "turns": 9.88,
     "onHand": 6.0,
     "stockValue": 91.98,
-    "gmroi": 4.72
+    "gmroi": 4.72,
+    "imageUrl": "https://framerusercontent.com/images/b7lMppnYt1Te3OQJu6VgOFLUo.webp?width=640&height=640",
+    "productName": "4x4 - Douglas Fir Post"
   },
   {
     "itemNumber": "07653",
@@ -3277,7 +3481,9 @@
     "turns": 1.32,
     "onHand": 6.0,
     "stockValue": 1170.0,
-    "gmroi": 0.57
+    "gmroi": 0.57,
+    "imageUrl": "https://framerusercontent.com/images/ioWAa7lG7HdAoHlmO3KoBtylkA.webp?width=640&height=640",
+    "productName": "Sun Frog Wood Sealer - Redwood - 5 Gallon"
   },
   {
     "itemNumber": "31",
@@ -3325,7 +3531,9 @@
     "turns": 3.63,
     "onHand": 1.0,
     "stockValue": 80.45,
-    "gmroi": 1.7
+    "gmroi": 1.7,
+    "imageUrl": "https://framerusercontent.com/images/yQhv9YgrYM64N3WFE8hySl6rxE.webp?width=640&height=640",
+    "productName": "6x6 - Cedar Post"
   },
   {
     "itemNumber": "272",
@@ -3485,7 +3693,9 @@
     "turns": 1.54,
     "onHand": 77.0,
     "stockValue": 1326.51,
-    "gmroi": 0.71
+    "gmroi": 0.71,
+    "imageUrl": "https://framerusercontent.com/images/IrI4y9YrHChGU4KmUjUcu1DCZiE.png?width=640&height=640",
+    "productName": "5/4x6 - MiraTEC Composite Trim"
   },
   {
     "itemNumber": "676",
@@ -3597,7 +3807,9 @@
     "turns": 3.59,
     "onHand": 30.03,
     "stockValue": 111.81,
-    "gmroi": 1.85
+    "gmroi": 1.85,
+    "imageUrl": "https://framerusercontent.com/images/fOnumgAvHth6qCX9SPrHFj5DIFc.webp?width=640&height=640",
+    "productName": "#8 x 1-5/8\" - Tan Deck Screw"
   },
   {
     "itemNumber": "45275",
@@ -3613,7 +3825,9 @@
     "turns": 2.7,
     "onHand": 16.0,
     "stockValue": 572.35,
-    "gmroi": 1.17
+    "gmroi": 1.17,
+    "imageUrl": "https://framerusercontent.com/images/b7lMppnYt1Te3OQJu6VgOFLUo.webp?width=640&height=640",
+    "productName": "4x4 - Douglas Fir Post"
   },
   {
     "itemNumber": "136",
@@ -3629,7 +3843,9 @@
     "turns": 7.86,
     "onHand": 13.0,
     "stockValue": 434.63,
-    "gmroi": 4.83
+    "gmroi": 4.83,
+    "imageUrl": "https://framerusercontent.com/images/WvDm0SdkvXXy9FC6IjWY2S1jw.webp?width=640&height=640",
+    "productName": "6x6 - Douglas Fir Post"
   },
   {
     "itemNumber": "1237",
@@ -3661,7 +3877,9 @@
     "turns": 1.69,
     "onHand": 54.0,
     "stockValue": 958.38,
-    "gmroi": 0.42
+    "gmroi": 0.42,
+    "imageUrl": "https://framerusercontent.com/images/6M8Be7PqAaJs7ruUojCDiJzbHAw.webp?width=640&height=640",
+    "productName": "4x4 - Pressure-Treated Douglas Fir"
   },
   {
     "itemNumber": "664",
@@ -3677,7 +3895,9 @@
     "turns": 4.06,
     "onHand": 23.0,
     "stockValue": 627.03,
-    "gmroi": 2.02
+    "gmroi": 2.02,
+    "imageUrl": "https://framerusercontent.com/images/t4Dj0inaDAXsq2FicxS6NeooxQ.webp?width=640&height=640",
+    "productName": "1x8 - Cedar Board"
   },
   {
     "itemNumber": "2",
@@ -3741,7 +3961,9 @@
     "turns": 11.1,
     "onHand": 8.0,
     "stockValue": 89.25,
-    "gmroi": 4.71
+    "gmroi": 4.71,
+    "imageUrl": "https://framerusercontent.com/images/BzTe4fHi5Z1Pm01uyX9v1zyfeFU.png?width=640&height=640",
+    "productName": "2x4 - Cedar Board"
   },
   {
     "itemNumber": "UFS34",
@@ -3773,7 +3995,9 @@
     "turns": 6.12,
     "onHand": 2.0,
     "stockValue": 104.4,
-    "gmroi": 2.42
+    "gmroi": 2.42,
+    "imageUrl": "https://framerusercontent.com/images/B47ETOrpk1vNSN8AoZJxIf69IE0.webp?width=640&height=640",
+    "productName": "6x6 - Pressure-Treated Douglas Fir"
   },
   {
     "itemNumber": "3",
@@ -3853,7 +4077,9 @@
     "turns": 1.12,
     "onHand": 40.0,
     "stockValue": 1398.58,
-    "gmroi": 0.52
+    "gmroi": 0.52,
+    "imageUrl": "https://framerusercontent.com/images/IrI4y9YrHChGU4KmUjUcu1DCZiE.png?width=640&height=640",
+    "productName": "5/4x12 - MiraTEC Composite Trim"
   },
   {
     "itemNumber": "162",
@@ -4173,7 +4399,9 @@
     "turns": 5.15,
     "onHand": 15.0,
     "stockValue": 408.59,
-    "gmroi": 2.25
+    "gmroi": 2.25,
+    "imageUrl": "https://framerusercontent.com/images/yhrMqqJkWa0mIjNDIrBGIVSxcgo.webp?width=640&height=640",
+    "productName": "1x6 - Cedar Board"
   },
   {
     "itemNumber": "5874",
@@ -4253,7 +4481,9 @@
     "turns": 5.62,
     "onHand": -1.0,
     "stockValue": -15.35,
-    "gmroi": 2.22
+    "gmroi": 2.22,
+    "imageUrl": "https://framerusercontent.com/images/t3IvyZ58ZzJJSBnQnlW3eb8X0A.webp?width=640&height=640",
+    "productName": "1x8 - Pine Board"
   },
   {
     "itemNumber": "140",
@@ -4317,7 +4547,9 @@
     "turns": 0.93,
     "onHand": 185.0,
     "stockValue": 1341.82,
-    "gmroi": 0.34
+    "gmroi": 0.34,
+    "imageUrl": "https://framerusercontent.com/images/ljnAguQ5wrPWV8VW0KfsZCCAsLU.webp?width=640&height=640",
+    "productName": "2x4 - Pressure-Treated Douglas Fir"
   },
   {
     "itemNumber": "193",
@@ -4333,7 +4565,9 @@
     "turns": 27.66,
     "onHand": 4.0,
     "stockValue": 19.59,
-    "gmroi": 16.5
+    "gmroi": 16.5,
+    "imageUrl": "https://framerusercontent.com/images/fJ1L5Ky40YFaazhIfNV62FkPPWQ.webp?width=640&height=640",
+    "productName": "1x4 - Pine Board"
   },
   {
     "itemNumber": "194",
@@ -4349,7 +4583,9 @@
     "turns": 15.42,
     "onHand": 11.0,
     "stockValue": 67.35,
-    "gmroi": 9.1
+    "gmroi": 9.1,
+    "imageUrl": "https://framerusercontent.com/images/fJ1L5Ky40YFaazhIfNV62FkPPWQ.webp?width=640&height=640",
+    "productName": "1x4 - Pine Board"
   },
   {
     "itemNumber": "663",
@@ -4365,7 +4601,9 @@
     "turns": 3.91,
     "onHand": 37.0,
     "stockValue": 803.35,
-    "gmroi": 1.87
+    "gmroi": 1.87,
+    "imageUrl": "https://framerusercontent.com/images/t4Dj0inaDAXsq2FicxS6NeooxQ.webp?width=640&height=640",
+    "productName": "1x8 - Cedar Board"
   },
   {
     "itemNumber": "199",
@@ -4381,7 +4619,9 @@
     "turns": 12.85,
     "onHand": 4.0,
     "stockValue": 29.55,
-    "gmroi": 7.52
+    "gmroi": 7.52,
+    "imageUrl": "https://framerusercontent.com/images/N0vjjYkgDNuIiuawgAmtsqat5uM.webp?width=640&height=640",
+    "productName": "1x6 - Pine Board"
   },
   {
     "itemNumber": "1236",
@@ -4493,7 +4733,9 @@
     "turns": 3.05,
     "onHand": 15.0,
     "stockValue": 232.5,
-    "gmroi": 1.19
+    "gmroi": 1.19,
+    "imageUrl": "https://framerusercontent.com/images/PoPdcoXSeWOMASGG0QZYhXgDo.png?width=640&height=640",
+    "productName": "1/4\" - MDF Panel"
   },
   {
     "itemNumber": "0573",
@@ -4541,7 +4783,9 @@
     "turns": 1.67,
     "onHand": 11.0,
     "stockValue": 427.77,
-    "gmroi": 1.04
+    "gmroi": 1.04,
+    "imageUrl": "https://framerusercontent.com/images/U51aDFbuhCh1LMcXl3Rtjt5Rk.webp?width=640&height=640",
+    "productName": "Sun Frog Wood Sealer - Redwood - 1 Gallon"
   },
   {
     "itemNumber": "683",
@@ -4589,7 +4833,9 @@
     "turns": 3.57,
     "onHand": 14.0,
     "stockValue": 246.32,
-    "gmroi": 1.9
+    "gmroi": 1.9,
+    "imageUrl": "https://framerusercontent.com/images/t3IvyZ58ZzJJSBnQnlW3eb8X0A.webp?width=640&height=640",
+    "productName": "1x8 - Pine Board"
   },
   {
     "itemNumber": "1834",
@@ -4653,7 +4899,9 @@
     "turns": 6.7,
     "onHand": 9.0,
     "stockValue": 166.62,
-    "gmroi": 3.32
+    "gmroi": 3.32,
+    "imageUrl": "https://framerusercontent.com/images/t4Dj0inaDAXsq2FicxS6NeooxQ.webp?width=640&height=640",
+    "productName": "1x8 - Cedar Board"
   },
   {
     "itemNumber": "20010",
@@ -4669,7 +4917,9 @@
     "turns": 8.21,
     "onHand": 9.0,
     "stockValue": 204.75,
-    "gmroi": 2.58
+    "gmroi": 2.58,
+    "imageUrl": "https://framerusercontent.com/images/zlqBgtaS1OU6yNa0xDgodwiAe0E.webp?width=640&height=640",
+    "productName": "4x4 - Cedar Post"
   },
   {
     "itemNumber": "1192",
@@ -4765,7 +5015,9 @@
     "turns": 1.53,
     "onHand": -18.0,
     "stockValue": -144.0,
-    "gmroi": -0.63
+    "gmroi": -0.63,
+    "imageUrl": "https://framerusercontent.com/images/dYWsjcvpzHmL06kog8LxflrDHU.png?width=640&height=640",
+    "productName": "7/16″ - LP WeatherLogic Sheathing"
   },
   {
     "itemNumber": "952",
@@ -4845,7 +5097,9 @@
     "turns": 1.91,
     "onHand": 4.0,
     "stockValue": 331.06,
-    "gmroi": 0.34
+    "gmroi": 0.34,
+    "imageUrl": "https://framerusercontent.com/images/fsQgJRGes4m7tKPk6EHLLWa8oEc.png?width=640&height=640",
+    "productName": "2-3/8\" x .113 - Fanaco Ring-Shank Framing Nails, HDG"
   },
   {
     "itemNumber": "197",
@@ -4861,7 +5115,9 @@
     "turns": 10.06,
     "onHand": 16.0,
     "stockValue": 150.15,
-    "gmroi": 5.73
+    "gmroi": 5.73,
+    "imageUrl": "https://framerusercontent.com/images/fJ1L5Ky40YFaazhIfNV62FkPPWQ.webp?width=640&height=640",
+    "productName": "1x4 - Pine Board"
   },
   {
     "itemNumber": "1233",
@@ -4989,7 +5245,9 @@
     "turns": 3.87,
     "onHand": 19.0,
     "stockValue": 295.79,
-    "gmroi": 1.9
+    "gmroi": 1.9,
+    "imageUrl": "https://framerusercontent.com/images/N0vjjYkgDNuIiuawgAmtsqat5uM.webp?width=640&height=640",
+    "productName": "1x6 - Pine Board"
   },
   {
     "itemNumber": "6931",
@@ -5069,7 +5327,9 @@
     "turns": 4.13,
     "onHand": 8.0,
     "stockValue": 329.48,
-    "gmroi": 1.23
+    "gmroi": 1.23,
+    "imageUrl": "https://framerusercontent.com/images/MMOEnQurdIXX9rs5UU6LN8kOM.webp?width=640&height=640",
+    "productName": "2x6 - Redwood Board"
   },
   {
     "itemNumber": "0576",
@@ -5165,7 +5425,9 @@
     "turns": 1.19,
     "onHand": 656.0,
     "stockValue": 570.72,
-    "gmroi": 2.59
+    "gmroi": 2.59,
+    "imageUrl": "https://framerusercontent.com/images/PzN0s8PWYc74uT6duSiZud8tr4.webp?width=640&height=640",
+    "productName": "Panel Mould / Chair Rail"
   },
   {
     "itemNumber": "0571",
@@ -5213,7 +5475,9 @@
     "turns": 1.33,
     "onHand": 41.0,
     "stockValue": 605.81,
-    "gmroi": 0.55
+    "gmroi": 0.55,
+    "imageUrl": "https://framerusercontent.com/images/FSHhk7BKfz1emorg4ckZfZa9yZY.webp?width=640&height=640",
+    "productName": "½″ Moisture & Mold Resistant (M2Tech)"
   },
   {
     "itemNumber": "4394",
@@ -5245,7 +5509,9 @@
     "turns": 9.39,
     "onHand": 3.0,
     "stockValue": 50.96,
-    "gmroi": 2.93
+    "gmroi": 2.93,
+    "imageUrl": "https://framerusercontent.com/images/s1UmqybnmSwsJkzXIF6wlNGYN88.webp?width=640&height=640",
+    "productName": "2x8 - Douglas Fir-Larch"
   },
   {
     "itemNumber": "1889",
@@ -5261,7 +5527,9 @@
     "turns": 2.07,
     "onHand": 46.0,
     "stockValue": 833.51,
-    "gmroi": 0.98
+    "gmroi": 0.98,
+    "imageUrl": "https://framerusercontent.com/images/kAWICtELHyb7OK5F4ZSVRqHnI.png?width=640&height=640",
+    "productName": "Round Steel Post"
   },
   {
     "itemNumber": "681",
@@ -5309,7 +5577,9 @@
     "turns": 0.45,
     "onHand": 266.0,
     "stockValue": 2303.7,
-    "gmroi": 0.16
+    "gmroi": 0.16,
+    "imageUrl": "https://framerusercontent.com/images/ljnAguQ5wrPWV8VW0KfsZCCAsLU.webp?width=640&height=640",
+    "productName": "2x4 - Pressure-Treated Douglas Fir"
   },
   {
     "itemNumber": "70005",
@@ -5469,7 +5739,9 @@
     "turns": 2.4,
     "onHand": 0.0,
     "stockValue": 0.0,
-    "gmroi": 1.34
+    "gmroi": 1.34,
+    "imageUrl": "https://framerusercontent.com/images/6LKCBHOKAJDWDtHQXneCuPKhT3Y.webp?width=640&height=640",
+    "productName": "Sun Frog Wood Sealer - Clear - 5 Gallon"
   },
   {
     "itemNumber": "2960",
@@ -5581,7 +5853,9 @@
     "turns": 13.27,
     "onHand": 27.0,
     "stockValue": 402.99,
-    "gmroi": 9.23
+    "gmroi": 9.23,
+    "imageUrl": "https://framerusercontent.com/images/JqTD2Q6G4nvveEYqPMCCpY4Awl8.png?width=640&height=640",
+    "productName": "1/8\" - Tempered Hardboard"
   },
   {
     "itemNumber": "8755",
@@ -5661,7 +5935,9 @@
     "turns": 3.07,
     "onHand": 1.0,
     "stockValue": 24.56,
-    "gmroi": 1.15
+    "gmroi": 1.15,
+    "imageUrl": "https://framerusercontent.com/images/JdIN9oMYX1PsJwzJtSubDMSayAs.png?width=640&height=640",
+    "productName": "5/4 x 6 Cedar Decking"
   },
   {
     "itemNumber": "1312",
@@ -5933,7 +6209,9 @@
     "turns": 8.44,
     "onHand": 15.0,
     "stockValue": 140.48,
-    "gmroi": 4.43
+    "gmroi": 4.43,
+    "imageUrl": "https://framerusercontent.com/images/N0vjjYkgDNuIiuawgAmtsqat5uM.webp?width=640&height=640",
+    "productName": "1x6 - Pine Board"
   },
   {
     "itemNumber": "6748",
@@ -5949,7 +6227,9 @@
     "turns": 0.38,
     "onHand": 72.0,
     "stockValue": 2866.38,
-    "gmroi": 0.15
+    "gmroi": 0.15,
+    "imageUrl": "https://framerusercontent.com/images/G7eU2VqtiCk5MSeQwrcS3orHyg.webp?width=640&height=640",
+    "productName": "2x12 - Pressure-Treated Douglas Fir"
   },
   {
     "itemNumber": "17003",
@@ -6013,7 +6293,9 @@
     "turns": 1.3,
     "onHand": 104.4,
     "stockValue": 411.58,
-    "gmroi": 0.94
+    "gmroi": 0.94,
+    "imageUrl": "https://framerusercontent.com/images/iSSPsFHyRN5Ze4ZdkZCUluFESrA.webp?width=640&height=640",
+    "productName": "#8 x 2\" - Tan Deck Screw"
   },
   {
     "itemNumber": "104",
@@ -6157,7 +6439,9 @@
     "turns": 0.59,
     "onHand": 39.0,
     "stockValue": 1139.85,
-    "gmroi": 0.24
+    "gmroi": 0.24,
+    "imageUrl": "https://framerusercontent.com/images/IrI4y9YrHChGU4KmUjUcu1DCZiE.png?width=640&height=640",
+    "productName": "5/4x10 - MiraTEC Composite Trim"
   },
   {
     "itemNumber": "COMMENT",
@@ -6189,7 +6473,9 @@
     "turns": 3.34,
     "onHand": -9.39,
     "stockValue": -44.53,
-    "gmroi": 1.58
+    "gmroi": 1.58,
+    "imageUrl": "https://framerusercontent.com/images/DkAplOzEnlU5MnwaQx8blN0t30.webp?width=640&height=640",
+    "productName": "#10 x 4\" - Tan Deck Screw"
   },
   {
     "itemNumber": "1184",
@@ -6253,7 +6539,9 @@
     "turns": 1.66,
     "onHand": 52.0,
     "stockValue": 406.5,
-    "gmroi": 0.82
+    "gmroi": 0.82,
+    "imageUrl": "https://framerusercontent.com/images/RT290a63TEDsWsmDBrxVmO7g.png?width=640&height=640",
+    "productName": "80 lb. - Handy Type S Mortar"
   },
   {
     "itemNumber": "D023",
@@ -6365,7 +6653,9 @@
     "turns": 52.0,
     "onHand": 0.0,
     "stockValue": 0.0,
-    "gmroi": 16.36
+    "gmroi": 16.36,
+    "imageUrl": "https://framerusercontent.com/images/B47ETOrpk1vNSN8AoZJxIf69IE0.webp?width=640&height=640",
+    "productName": "6x6 - Pressure-Treated Douglas Fir"
   },
   {
     "itemNumber": "8965",
@@ -6525,7 +6815,9 @@
     "turns": 3.64,
     "onHand": 11.0,
     "stockValue": 227.13,
-    "gmroi": 1.57
+    "gmroi": 1.57,
+    "imageUrl": "https://framerusercontent.com/images/BzTe4fHi5Z1Pm01uyX9v1zyfeFU.png?width=640&height=640",
+    "productName": "2x4 - Cedar Board"
   },
   {
     "itemNumber": "9554",
@@ -6669,7 +6961,9 @@
     "turns": 0.77,
     "onHand": 37.0,
     "stockValue": 1178.84,
-    "gmroi": 0.24
+    "gmroi": 0.24,
+    "imageUrl": "https://framerusercontent.com/images/I8ggMFbNqIk4Y2r3fcZ4NDWCSM.png?width=640&height=640",
+    "productName": "1/2\" - MDF Panel"
   },
   {
     "itemNumber": "4893",
@@ -6717,7 +7011,9 @@
     "turns": 6.08,
     "onHand": 18.0,
     "stockValue": 184.22,
-    "gmroi": 3.53
+    "gmroi": 3.53,
+    "imageUrl": "https://framerusercontent.com/images/t3IvyZ58ZzJJSBnQnlW3eb8X0A.webp?width=640&height=640",
+    "productName": "1x8 - Pine Board"
   },
   {
     "itemNumber": "10801",
@@ -6797,7 +7093,9 @@
     "turns": 7.45,
     "onHand": 0.0,
     "stockValue": 0.0,
-    "gmroi": 2.86
+    "gmroi": 2.86,
+    "imageUrl": "https://framerusercontent.com/images/yhrMqqJkWa0mIjNDIrBGIVSxcgo.webp?width=640&height=640",
+    "productName": "1x6 - Cedar Board"
   },
   {
     "itemNumber": "4643",
@@ -6893,7 +7191,9 @@
     "turns": 3.06,
     "onHand": 35.0,
     "stockValue": 29.78,
-    "gmroi": 2.37
+    "gmroi": 2.37,
+    "imageUrl": "https://framerusercontent.com/images/QSqzusJFo8TcWqtgLDYGMkAy6AY.webp?width=640&height=640",
+    "productName": "Baseboard"
   },
   {
     "itemNumber": "D378",
@@ -7373,7 +7673,9 @@
     "turns": 1.19,
     "onHand": 849.0,
     "stockValue": 562.38,
-    "gmroi": 0.37
+    "gmroi": 0.37,
+    "imageUrl": "https://framerusercontent.com/images/fwDMOpVv6VvKwZo8ORH8HNiGBnI.webp?width=640&height=640",
+    "productName": "1/4\" x 4-1/2\" - SDS Structural Screw"
   },
   {
     "itemNumber": "201",
@@ -7389,7 +7691,9 @@
     "turns": 2.59,
     "onHand": 19.0,
     "stockValue": 208.37,
-    "gmroi": 1.44
+    "gmroi": 1.44,
+    "imageUrl": "https://framerusercontent.com/images/N0vjjYkgDNuIiuawgAmtsqat5uM.webp?width=640&height=640",
+    "productName": "1x6 - Pine Board"
   },
   {
     "itemNumber": "7941",
@@ -7645,7 +7949,9 @@
     "turns": 3.42,
     "onHand": 1005.0,
     "stockValue": 284.8,
-    "gmroi": 2.57
+    "gmroi": 2.57,
+    "imageUrl": "https://framerusercontent.com/images/QSqzusJFo8TcWqtgLDYGMkAy6AY.webp?width=640&height=640",
+    "productName": "Baseboard"
   },
   {
     "itemNumber": "6473",
@@ -7661,7 +7967,9 @@
     "turns": 0.41,
     "onHand": 56.0,
     "stockValue": 1332.8,
-    "gmroi": 0.13
+    "gmroi": 0.13,
+    "imageUrl": "https://framerusercontent.com/images/tVcwSKFjAymVydmj5mEZWy72SMw.webp?width=640&height=640",
+    "productName": "2x4 - Redwood Board"
   },
   {
     "itemNumber": "966",
@@ -7693,7 +8001,9 @@
     "turns": 0.59,
     "onHand": 16.0,
     "stockValue": 725.92,
-    "gmroi": 0.23
+    "gmroi": 0.23,
+    "imageUrl": "https://framerusercontent.com/images/bx40PSIvONRvGOoJAiFMUeZhhBM.webp?width=640&height=640",
+    "productName": "4×4 - Redwood Post"
   },
   {
     "itemNumber": "1424",
@@ -7773,7 +8083,9 @@
     "turns": 1.02,
     "onHand": 16.0,
     "stockValue": 639.06,
-    "gmroi": 0.5
+    "gmroi": 0.5,
+    "imageUrl": "https://framerusercontent.com/images/HykZEHy21GH9IfR1Gcn7YCYGeI.webp?width=640&height=640",
+    "productName": "Sun Frog Wood Sealer - Clear - 1 Gallon"
   },
   {
     "itemNumber": "1455",
@@ -8045,7 +8357,9 @@
     "turns": 4.36,
     "onHand": -12.89,
     "stockValue": -41.52,
-    "gmroi": 3.47
+    "gmroi": 3.47,
+    "imageUrl": "https://framerusercontent.com/images/S2ONHrYbuNRL1qUqE29wIjzm4dM.webp?width=640&height=640",
+    "productName": "#6 x 1-1/4\" - Black Drywall Screw"
   },
   {
     "itemNumber": "19004",
@@ -8125,7 +8439,9 @@
     "turns": 1.47,
     "onHand": 59.0,
     "stockValue": 247.81,
-    "gmroi": 0.78
+    "gmroi": 0.78,
+    "imageUrl": "https://framerusercontent.com/images/wnMoDB3ubdBaAmPQcx3A1sSIg.webp?width=640&height=640",
+    "productName": "70 lb. - Handy All-Purpose Sand"
   },
   {
     "itemNumber": "954",
@@ -8221,7 +8537,9 @@
     "turns": 2.89,
     "onHand": 202.0,
     "stockValue": 119.29,
-    "gmroi": 2.3
+    "gmroi": 2.3,
+    "imageUrl": "https://framerusercontent.com/images/A8Sc4nfsjWhFa1BlPJYjDCx3q3c.webp?width=640&height=640",
+    "productName": "Casing"
   },
   {
     "itemNumber": "1096",
@@ -8317,7 +8635,9 @@
     "turns": 1.97,
     "onHand": 235.0,
     "stockValue": 150.41,
-    "gmroi": 1.02
+    "gmroi": 1.02,
+    "imageUrl": "https://framerusercontent.com/images/kwudrSroOQo163CnqAFjDlRM.webp?width=640&height=640",
+    "productName": "Crown Moulding"
   },
   {
     "itemNumber": "2398",
@@ -8365,7 +8685,9 @@
     "turns": 4.39,
     "onHand": 22.0,
     "stockValue": 161.25,
-    "gmroi": 2.83
+    "gmroi": 2.83,
+    "imageUrl": "https://framerusercontent.com/images/fJ1L5Ky40YFaazhIfNV62FkPPWQ.webp?width=640&height=640",
+    "productName": "1x4 - Pine Board"
   },
   {
     "itemNumber": "80003",
@@ -8557,7 +8879,9 @@
     "turns": 1.44,
     "onHand": 6.0,
     "stockValue": 247.68,
-    "gmroi": 0.52
+    "gmroi": 0.52,
+    "imageUrl": "https://framerusercontent.com/images/c6PGPM3phEMPciXmC777N4umZE.png?width=640&height=640",
+    "productName": "1/2\" - Pressure-Treated CDX Plywood"
   },
   {
     "itemNumber": "8372",
@@ -8589,7 +8913,9 @@
     "turns": 0.28,
     "onHand": 35.0,
     "stockValue": 1206.24,
-    "gmroi": 0.12
+    "gmroi": 0.12,
+    "imageUrl": "https://framerusercontent.com/images/nCRyVeICefveIa5dnnTotXMSSg.png?width=640&height=640",
+    "productName": "1/2\" - 440 Soundboard"
   },
   {
     "itemNumber": "9538",
@@ -8621,7 +8947,9 @@
     "turns": 2.34,
     "onHand": 5.0,
     "stockValue": 43.75,
-    "gmroi": 4.15
+    "gmroi": 4.15,
+    "imageUrl": "https://framerusercontent.com/images/ISgXOMoWNtf4UaK3Pr3z9EhXfQ.webp?width=640&height=640",
+    "productName": "1-1/2\" - 18 ga. Brad Nails, HDG"
   },
   {
     "itemNumber": "7965",
@@ -8733,7 +9061,9 @@
     "turns": 1.5,
     "onHand": 22.61,
     "stockValue": 151.07,
-    "gmroi": 0.74
+    "gmroi": 0.74,
+    "imageUrl": "https://framerusercontent.com/images/u8640wlZxeMJW6gJZBlQnhmJrhs.webp?width=640&height=640",
+    "productName": "#10 x 6\" - Tan Deck Screw"
   },
   {
     "itemNumber": "UFS33",
@@ -8749,7 +9079,9 @@
     "turns": 0.87,
     "onHand": 7.0,
     "stockValue": 219.8,
-    "gmroi": 0.78
+    "gmroi": 0.78,
+    "imageUrl": "https://framerusercontent.com/images/1HRbMiS6dAkbNbYI22gTHaOVY3U.webp?width=640&height=640",
+    "productName": "2-1/2\" - 15 ga. Angled Brad Nails, HDG"
   },
   {
     "itemNumber": "6454",
@@ -8957,7 +9289,9 @@
     "turns": 10.84,
     "onHand": 3.0,
     "stockValue": 91.82,
-    "gmroi": 6.75
+    "gmroi": 6.75,
+    "imageUrl": "https://framerusercontent.com/images/b7lMppnYt1Te3OQJu6VgOFLUo.webp?width=640&height=640",
+    "productName": "4x4 - Douglas Fir Post"
   },
   {
     "itemNumber": "7108",
@@ -9389,7 +9723,9 @@
     "turns": 3.18,
     "onHand": 7.0,
     "stockValue": 291.65,
-    "gmroi": 0.96
+    "gmroi": 0.96,
+    "imageUrl": "https://framerusercontent.com/images/B47ETOrpk1vNSN8AoZJxIf69IE0.webp?width=640&height=640",
+    "productName": "6x6 - Pressure-Treated Douglas Fir"
   },
   {
     "itemNumber": "2506",
@@ -9853,7 +10189,9 @@
     "turns": 2.18,
     "onHand": 176.0,
     "stockValue": 205.92,
-    "gmroi": 1.61
+    "gmroi": 1.61,
+    "imageUrl": "https://framerusercontent.com/images/A8Sc4nfsjWhFa1BlPJYjDCx3q3c.webp?width=640&height=640",
+    "productName": "Casing"
   },
   {
     "itemNumber": "4062",
@@ -10029,7 +10367,9 @@
     "turns": 2.67,
     "onHand": 19.0,
     "stockValue": 240.74,
-    "gmroi": 1.66
+    "gmroi": 1.66,
+    "imageUrl": "https://framerusercontent.com/images/t3IvyZ58ZzJJSBnQnlW3eb8X0A.webp?width=640&height=640",
+    "productName": "1x8 - Pine Board"
   },
   {
     "itemNumber": "1279",
@@ -10077,7 +10417,9 @@
     "turns": 1.11,
     "onHand": 28.84,
     "stockValue": 179.76,
-    "gmroi": 0.7
+    "gmroi": 0.7,
+    "imageUrl": "https://framerusercontent.com/images/yUdHndfRqbhT36XfYsCwKJMarI.webp?width=640&height=640",
+    "productName": "#10 x 5\" - Tan Deck Screw"
   },
   {
     "itemNumber": "8157",
@@ -10253,7 +10595,9 @@
     "turns": 1.17,
     "onHand": 124.0,
     "stockValue": 125.54,
-    "gmroi": 0.97
+    "gmroi": 0.97,
+    "imageUrl": "https://framerusercontent.com/images/A8Sc4nfsjWhFa1BlPJYjDCx3q3c.webp?width=640&height=640",
+    "productName": "Casing"
   },
   {
     "itemNumber": "1848",
@@ -10397,7 +10741,9 @@
     "turns": 1.03,
     "onHand": 137.0,
     "stockValue": 167.04,
-    "gmroi": 0.92
+    "gmroi": 0.92,
+    "imageUrl": "https://framerusercontent.com/images/kwudrSroOQo163CnqAFjDlRM.webp?width=640&height=640",
+    "productName": "Crown Moulding"
   },
   {
     "itemNumber": "2136",
@@ -11165,7 +11511,9 @@
     "turns": 0.23,
     "onHand": 16.0,
     "stockValue": 1072.0,
-    "gmroi": 0.04
+    "gmroi": 0.04,
+    "imageUrl": "https://framerusercontent.com/images/FeDd2VEp9MEwboVRUXml0XLPOPc.png?width=640&height=640",
+    "productName": "3/4\" - Armorite Exterior MDF"
   },
   {
     "itemNumber": "922",
@@ -11341,7 +11689,9 @@
     "turns": 1.7,
     "onHand": 975.0,
     "stockValue": 292.89,
-    "gmroi": 0.7
+    "gmroi": 0.7,
+    "imageUrl": "https://framerusercontent.com/images/Jz4NuAIGM7642V80Q0JgyvyhGc.webp?width=640&height=640",
+    "productName": "1/4\" x 3\" - SDS Structural Screw"
   },
   {
     "itemNumber": "4272",
@@ -11437,7 +11787,9 @@
     "turns": 1.73,
     "onHand": -62.0,
     "stockValue": -60.81,
-    "gmroi": 1.28
+    "gmroi": 1.28,
+    "imageUrl": "https://framerusercontent.com/images/QSqzusJFo8TcWqtgLDYGMkAy6AY.webp?width=640&height=640",
+    "productName": "Baseboard"
   },
   {
     "itemNumber": "1594",
@@ -11597,7 +11949,9 @@
     "turns": 1.92,
     "onHand": 22.58,
     "stockValue": 69.94,
-    "gmroi": 1.81
+    "gmroi": 1.81,
+    "imageUrl": "https://framerusercontent.com/images/meMXuSGehrEAHExFwsnfTqC7Q.webp?width=640&height=640",
+    "productName": "#6 x 1-5/8\" - Black Drywall Screw"
   },
   {
     "itemNumber": "7083",
@@ -12653,7 +13007,9 @@
     "turns": 0.55,
     "onHand": 6.0,
     "stockValue": 306.0,
-    "gmroi": 0.16
+    "gmroi": 0.16,
+    "imageUrl": "https://framerusercontent.com/images/fsQgJRGes4m7tKPk6EHLLWa8oEc.png?width=640&height=640",
+    "productName": "2-3/8\" x .113 - Fanaco Ring-Shank Framing Nails, HDG"
   },
   {
     "itemNumber": "8698",
@@ -12765,7 +13121,9 @@
     "turns": 9.33,
     "onHand": 0.0,
     "stockValue": 0.0,
-    "gmroi": 4.76
+    "gmroi": 4.76,
+    "imageUrl": "https://framerusercontent.com/images/BzTe4fHi5Z1Pm01uyX9v1zyfeFU.png?width=640&height=640",
+    "productName": "2x4 - Cedar Board"
   },
   {
     "itemNumber": "4824",
@@ -12813,7 +13171,9 @@
     "turns": 0.56,
     "onHand": 243.5,
     "stockValue": 267.51,
-    "gmroi": 0.63
+    "gmroi": 0.63,
+    "imageUrl": "https://framerusercontent.com/images/kwudrSroOQo163CnqAFjDlRM.webp?width=640&height=640",
+    "productName": "Crown Moulding"
   },
   {
     "itemNumber": "6702",
@@ -13373,7 +13733,9 @@
     "turns": 0.12,
     "onHand": 197.0,
     "stockValue": 1845.67,
-    "gmroi": 0.05
+    "gmroi": 0.05,
+    "imageUrl": "https://framerusercontent.com/images/YZKsuLRY1u8DvUlqdbYV58pxk.png?width=640&height=640",
+    "productName": "47 lb. - Type I/II Portland Cement"
   },
   {
     "itemNumber": "8487",
@@ -13709,7 +14071,9 @@
     "turns": 3.93,
     "onHand": 20.12,
     "stockValue": 42.49,
-    "gmroi": 3.33
+    "gmroi": 3.33,
+    "imageUrl": "https://framerusercontent.com/images/WzU9Oj2qws4H14BD0x6r7ZSi8.webp?width=640&height=640",
+    "productName": "#6 x 1-1/4\" - Yellow Grabber Screw"
   },
   {
     "itemNumber": "2207",
@@ -13725,7 +14089,9 @@
     "turns": 0.36,
     "onHand": 584.0,
     "stockValue": 487.58,
-    "gmroi": 0.18
+    "gmroi": 0.18,
+    "imageUrl": "https://framerusercontent.com/images/B1f5kPwafKqW0CHhKPp3IiV6M.webp?width=640&height=640",
+    "productName": "1/4\" x 6\" - SDS Structural Screw"
   },
   {
     "itemNumber": "8392",
@@ -13837,7 +14203,9 @@
     "turns": 3.87,
     "onHand": 30.0,
     "stockValue": 593.6,
-    "gmroi": 1.01
+    "gmroi": 1.01,
+    "imageUrl": "https://framerusercontent.com/images/sBgWEOq4paqWBhTIsJOrfUbA1k.png?width=640&height=640",
+    "productName": "1/4\" - Tempered Hardboard"
   },
   {
     "itemNumber": "1371",
@@ -14301,7 +14669,9 @@
     "turns": 0.93,
     "onHand": 41.65,
     "stockValue": 83.65,
-    "gmroi": 1.75
+    "gmroi": 1.75,
+    "imageUrl": "https://framerusercontent.com/images/6s7MKu8tPDZZep2uSKncy2dPeZQ.webp?width=640&height=640",
+    "productName": "#6 x 2\" - Black Drywall Screws"
   },
   {
     "itemNumber": "4342",
@@ -14413,7 +14783,9 @@
     "turns": 1.09,
     "onHand": 9.0,
     "stockValue": 325.08,
-    "gmroi": 0.48
+    "gmroi": 0.48,
+    "imageUrl": "https://framerusercontent.com/images/t4Dj0inaDAXsq2FicxS6NeooxQ.webp?width=640&height=640",
+    "productName": "1x8 - Cedar Board"
   },
   {
     "itemNumber": "8327",
@@ -14573,7 +14945,9 @@
     "turns": 0.47,
     "onHand": 16.0,
     "stockValue": 401.07,
-    "gmroi": 0.17
+    "gmroi": 0.17,
+    "imageUrl": "https://framerusercontent.com/images/tVcwSKFjAymVydmj5mEZWy72SMw.webp?width=640&height=640",
+    "productName": "2x4 - Redwood Board"
   },
   {
     "itemNumber": "9065",
@@ -14605,7 +14979,9 @@
     "turns": 0.85,
     "onHand": 143.0,
     "stockValue": 128.08,
-    "gmroi": 0.66
+    "gmroi": 0.66,
+    "imageUrl": "https://framerusercontent.com/images/kwudrSroOQo163CnqAFjDlRM.webp?width=640&height=640",
+    "productName": "Crown Moulding"
   },
   {
     "itemNumber": "918",
@@ -14909,7 +15285,9 @@
     "turns": 1.11,
     "onHand": 6.0,
     "stockValue": 38.64,
-    "gmroi": 3.49
+    "gmroi": 3.49,
+    "imageUrl": "https://framerusercontent.com/images/haHromOWIEwQDxCRW9ozDGNcy0o.webp?width=640&height=640",
+    "productName": "1-1/4\" - 18 ga. Brad Nails, HDG"
   },
   {
     "itemNumber": "2355",
@@ -15133,7 +15511,9 @@
     "turns": 0.66,
     "onHand": 179.0,
     "stockValue": 199.97,
-    "gmroi": 0.5
+    "gmroi": 0.5,
+    "imageUrl": "https://framerusercontent.com/images/QSqzusJFo8TcWqtgLDYGMkAy6AY.webp?width=640&height=640",
+    "productName": "Baseboard"
   },
   {
     "itemNumber": "D070",
@@ -15245,7 +15625,9 @@
     "turns": 0.29,
     "onHand": 14.0,
     "stockValue": 519.85,
-    "gmroi": 0.1
+    "gmroi": 0.1,
+    "imageUrl": "https://framerusercontent.com/images/bx40PSIvONRvGOoJAiFMUeZhhBM.webp?width=640&height=640",
+    "productName": "4×4 - Redwood Post"
   },
   {
     "itemNumber": "694",
@@ -16349,7 +16731,9 @@
     "turns": 0.36,
     "onHand": 858.0,
     "stockValue": 710.34,
-    "gmroi": 0.13
+    "gmroi": 0.13,
+    "imageUrl": "https://framerusercontent.com/images/EPyMZKpKqp80nx4pglqiF0qg4.webp?width=640&height=640",
+    "productName": "1/4\" x 5\" - SDS Structural Screws"
   },
   {
     "itemNumber": "7749",
@@ -16733,7 +17117,9 @@
     "turns": 0.3,
     "onHand": 632.0,
     "stockValue": 221.59,
-    "gmroi": 0.38
+    "gmroi": 0.38,
+    "imageUrl": "https://framerusercontent.com/images/A8Sc4nfsjWhFa1BlPJYjDCx3q3c.webp?width=640&height=640",
+    "productName": "Casing"
   },
   {
     "itemNumber": "9205",
@@ -17133,7 +17519,9 @@
     "turns": 0.62,
     "onHand": 145.0,
     "stockValue": 170.02,
-    "gmroi": 0.55
+    "gmroi": 0.55,
+    "imageUrl": "https://framerusercontent.com/images/A8Sc4nfsjWhFa1BlPJYjDCx3q3c.webp?width=640&height=640",
+    "productName": "Casing"
   },
   {
     "itemNumber": "6662",
@@ -17773,7 +18161,9 @@
     "turns": 2.13,
     "onHand": 15.68,
     "stockValue": 29.24,
-    "gmroi": 2.3
+    "gmroi": 2.3,
+    "imageUrl": "https://framerusercontent.com/images/GTAN2zISlugFZoauBZJuTB5tDjw.webp?width=640&height=640",
+    "productName": "#8 x 3\" - Yellow Grabber Screw"
   },
   {
     "itemNumber": "4516",
@@ -18013,7 +18403,9 @@
     "turns": 2.94,
     "onHand": 7.56,
     "stockValue": 11.15,
-    "gmroi": 4.62
+    "gmroi": 4.62,
+    "imageUrl": "https://framerusercontent.com/images/IIb3jX0soSGqJyTi7uM1y5O3rUQ.webp?width=640&height=640",
+    "productName": "#8 x 2-1/2\" - Yellow Grabber Screw"
   },
   {
     "itemNumber": "22223",
@@ -18173,7 +18565,9 @@
     "turns": 3.85,
     "onHand": 3.25,
     "stockValue": 6.31,
-    "gmroi": 3.91
+    "gmroi": 3.91,
+    "imageUrl": "https://framerusercontent.com/images/wwv8bt0X5Ph4dUoGfKyRFohrw.webp?width=640&height=640",
+    "productName": "#6 x 1-5/8\" - Yellow Exterior Screw"
   },
   {
     "itemNumber": "1243",
@@ -18205,7 +18599,9 @@
     "turns": 0.55,
     "onHand": 241.0,
     "stockValue": 157.93,
-    "gmroi": 0.45
+    "gmroi": 0.45,
+    "imageUrl": "https://framerusercontent.com/images/A8Sc4nfsjWhFa1BlPJYjDCx3q3c.webp?width=640&height=640",
+    "productName": "Casing"
   },
   {
     "itemNumber": "2222",
@@ -20061,7 +20457,9 @@
     "turns": 0.28,
     "onHand": 120.0,
     "stockValue": 223.15,
-    "gmroi": 0.18
+    "gmroi": 0.18,
+    "imageUrl": "https://framerusercontent.com/images/QSqzusJFo8TcWqtgLDYGMkAy6AY.webp?width=640&height=640",
+    "productName": "Baseboard"
   },
   {
     "itemNumber": "2786",
@@ -20877,7 +21275,9 @@
     "turns": 0.36,
     "onHand": 19.0,
     "stockValue": 232.83,
-    "gmroi": 0.22
+    "gmroi": 0.22,
+    "imageUrl": "https://framerusercontent.com/images/N0vjjYkgDNuIiuawgAmtsqat5uM.webp?width=640&height=640",
+    "productName": "1x6 - Pine Board"
   },
   {
     "itemNumber": "D094",
@@ -20973,7 +21373,9 @@
     "turns": 0.12,
     "onHand": 9.0,
     "stockValue": 646.92,
-    "gmroi": 0.07
+    "gmroi": 0.07,
+    "imageUrl": "https://framerusercontent.com/images/fsQgJRGes4m7tKPk6EHLLWa8oEc.png?width=640&height=640",
+    "productName": "2-3/8\" x .113 - Fanaco Ring-Shank Framing Nails, HDG"
   },
   {
     "itemNumber": "7677",
@@ -21037,7 +21439,9 @@
     "turns": 1.54,
     "onHand": 4.0,
     "stockValue": 24.64,
-    "gmroi": 3.22
+    "gmroi": 3.22,
+    "imageUrl": "https://framerusercontent.com/images/DSAMS5t5ALCnb81sOzuMTzLF3PE.webp?width=640&height=640",
+    "productName": "1\" - 23 ga. Micro Pin Nails"
   },
   {
     "itemNumber": "5607",
@@ -21197,7 +21601,9 @@
     "turns": 0.6,
     "onHand": 142.0,
     "stockValue": 104.78,
-    "gmroi": 0.35
+    "gmroi": 0.35,
+    "imageUrl": "https://framerusercontent.com/images/A8Sc4nfsjWhFa1BlPJYjDCx3q3c.webp?width=640&height=640",
+    "productName": "Casing"
   },
   {
     "itemNumber": "1157",
@@ -21229,7 +21635,9 @@
     "turns": 0.7,
     "onHand": 14.0,
     "stockValue": 98.56,
-    "gmroi": 1.16
+    "gmroi": 1.16,
+    "imageUrl": "https://framerusercontent.com/images/jpt0CvzQKd9MCDnHiRYoznUuw.webp?width=640&height=640",
+    "productName": "2-1/2\" - 16 ga. Brad Nails, HDG"
   },
   {
     "itemNumber": "1310",
@@ -21709,7 +22117,9 @@
     "turns": 0.81,
     "onHand": 25.7,
     "stockValue": 88.59,
-    "gmroi": 0.39
+    "gmroi": 0.39,
+    "imageUrl": "https://framerusercontent.com/images/A0wuevfUztkMQBGrkyRmXnLSY.webp?width=640&height=640",
+    "productName": "#6 x 2-1/2\" - Black Drywall Screws"
   },
   {
     "itemNumber": "8058",
@@ -21981,7 +22391,9 @@
     "turns": 0.32,
     "onHand": 144.0,
     "stockValue": 104.2,
-    "gmroi": 0.77
+    "gmroi": 0.77,
+    "imageUrl": "https://framerusercontent.com/images/QSqzusJFo8TcWqtgLDYGMkAy6AY.webp?width=640&height=640",
+    "productName": "Baseboard"
   },
   {
     "itemNumber": "8933",
@@ -22941,7 +23353,9 @@
     "turns": 0.77,
     "onHand": 8.0,
     "stockValue": 41.04,
-    "gmroi": 1.68
+    "gmroi": 1.68,
+    "imageUrl": "https://framerusercontent.com/images/FBjOpaUhnoNS26X31yPASP6QGwc.webp?width=640&height=640",
+    "productName": "1\" - 18 ga. Brad Nails, HDG"
   },
   {
     "itemNumber": "D371",
@@ -23821,7 +24235,9 @@
     "turns": 0.41,
     "onHand": 35.15,
     "stockValue": 81.51,
-    "gmroi": 0.38
+    "gmroi": 0.38,
+    "imageUrl": "https://framerusercontent.com/images/8KG3pJKhCK2q66B5r53KGlzs8k.webp?width=640&height=640",
+    "productName": "#8 x 3\" - Black Drywall Screw"
   },
   {
     "itemNumber": "1987",
@@ -25309,7 +25725,9 @@
     "turns": 0.1,
     "onHand": 9.0,
     "stockValue": 540.0,
-    "gmroi": 0.03
+    "gmroi": 0.03,
+    "imageUrl": "https://framerusercontent.com/images/os2En9Pd0aJeP0GY0jz50ANolBE.png?width=640&height=640",
+    "productName": "3/4\" - Maple Plywood G2S, MDF Core"
   },
   {
     "itemNumber": "9126",
@@ -29533,7 +29951,9 @@
     "turns": 1.09,
     "onHand": 4.0,
     "stockValue": 70.37,
-    "gmroi": 0.65
+    "gmroi": 0.65,
+    "imageUrl": "https://framerusercontent.com/images/BzTe4fHi5Z1Pm01uyX9v1zyfeFU.png?width=640&height=640",
+    "productName": "2x4 - Cedar Board"
   },
   {
     "itemNumber": "9121",
@@ -31853,7 +32273,9 @@
     "turns": 0.37,
     "onHand": 7.0,
     "stockValue": 40.6,
-    "gmroi": 0.74
+    "gmroi": 0.74,
+    "imageUrl": "https://framerusercontent.com/images/6dgTOVsXFKQgdoWz2ltO96Q.webp?width=640&height=640",
+    "productName": "1-1/2\" - 16 ga. Brad Nails, HDG"
   },
   {
     "itemNumber": "D135",
@@ -31949,7 +32371,9 @@
     "turns": 0.61,
     "onHand": 33.91,
     "stockValue": 107.73,
-    "gmroi": 0.08
+    "gmroi": 0.08,
+    "imageUrl": "https://framerusercontent.com/images/33JeY5wIV3aoBdc3PEKuDBY20.webp?width=640&height=640",
+    "productName": "#6 x 1\" - Black Drywall Screws"
   },
   {
     "itemNumber": "5782",
@@ -33533,7 +33957,9 @@
     "turns": 0.17,
     "onHand": 180.0,
     "stockValue": 148.59,
-    "gmroi": 0.11
+    "gmroi": 0.11,
+    "imageUrl": "https://framerusercontent.com/images/QSqzusJFo8TcWqtgLDYGMkAy6AY.webp?width=640&height=640",
+    "productName": "Baseboard"
   },
   {
     "itemNumber": "9486",
@@ -34301,7 +34727,9 @@
     "turns": 0.12,
     "onHand": 9.0,
     "stockValue": 300.6,
-    "gmroi": 0.04
+    "gmroi": 0.04,
+    "imageUrl": "https://framerusercontent.com/images/BtMcVJAg4KkU7cCMU5JouurVc.webp?width=640&height=640",
+    "productName": "1-3/4\" - 15 ga. Angled Brad Nails, Bright"
   },
   {
     "itemNumber": "UFS32",
@@ -34317,7 +34745,9 @@
     "turns": 0.12,
     "onHand": 9.0,
     "stockValue": 249.3,
-    "gmroi": 0.08
+    "gmroi": 0.08,
+    "imageUrl": "https://framerusercontent.com/images/W70bwMclqWxFTZ2HwCUpGhKvSo.webp?width=640&height=640",
+    "productName": "2-1/2\" - 15 ga. Angled Brad Nails, Bright"
   },
   {
     "itemNumber": "9006",
@@ -36269,7 +36699,9 @@
     "turns": -2.98,
     "onHand": 21.0,
     "stockValue": 704.19,
-    "gmroi": -0.8
+    "gmroi": -0.8,
+    "imageUrl": "https://framerusercontent.com/images/KgsYtPguDdJqMYBVbiTmulj6Mn8.png?width=640&height=640",
+    "productName": "3/4\" - CDX Tongue & Groove UDL"
   },
   {
     "itemNumber": "51002",
@@ -37677,7 +38109,9 @@
     "turns": 0.11,
     "onHand": 200.0,
     "stockValue": 121.07,
-    "gmroi": 0.19
+    "gmroi": 0.19,
+    "imageUrl": "https://framerusercontent.com/images/PzN0s8PWYc74uT6duSiZud8tr4.webp?width=640&height=640",
+    "productName": "Panel Mould / Chair Rail"
   },
   {
     "itemNumber": "2647",
@@ -39533,7 +39967,9 @@
     "turns": 0.1,
     "onHand": 3158.0,
     "stockValue": 108.32,
-    "gmroi": 0.21
+    "gmroi": 0.21,
+    "imageUrl": "https://framerusercontent.com/images/Oc9DLRjMDNJT2BEDEUgbueIkvUA.webp?width=640&height=640",
+    "productName": "T25 1-5/8” Screws"
   },
   {
     "itemNumber": "253",
@@ -41869,7 +42305,9 @@
     "turns": 0.36,
     "onHand": 30.0,
     "stockValue": 26.92,
-    "gmroi": 0.38
+    "gmroi": 0.38,
+    "imageUrl": "https://framerusercontent.com/images/QSqzusJFo8TcWqtgLDYGMkAy6AY.webp?width=640&height=640",
+    "productName": "Baseboard"
   },
   {
     "itemNumber": "9374",
@@ -47805,7 +48243,9 @@
     "turns": 0.09,
     "onHand": 95.0,
     "stockValue": 114.51,
-    "gmroi": 0.07
+    "gmroi": 0.07,
+    "imageUrl": "https://framerusercontent.com/images/A8Sc4nfsjWhFa1BlPJYjDCx3q3c.webp?width=640&height=640",
+    "productName": "Casing"
   },
   {
     "itemNumber": "2423",
@@ -49725,7 +50165,9 @@
     "turns": 1.31,
     "onHand": 1.66,
     "stockValue": 2.18,
-    "gmroi": 0.98
+    "gmroi": 0.98,
+    "imageUrl": "https://framerusercontent.com/images/bissOZhDbZPeMfmmc3KQPifwXo.png?width=640&height=640",
+    "productName": "1-3/8\" - DriTite Nails"
   },
   {
     "itemNumber": "3834",
@@ -60733,7 +61175,9 @@
     "turns": 0.1,
     "onHand": 66.0,
     "stockValue": 44.02,
-    "gmroi": 0.07
+    "gmroi": 0.07,
+    "imageUrl": "https://framerusercontent.com/images/PzN0s8PWYc74uT6duSiZud8tr4.webp?width=640&height=640",
+    "productName": "Panel Mould / Chair Rail"
   },
   {
     "itemNumber": "8583",

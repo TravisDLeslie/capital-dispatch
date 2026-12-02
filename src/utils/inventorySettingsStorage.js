@@ -8,7 +8,57 @@ const INVENTORY_SETTINGS_DOC = "inventorySettings";
 export const defaultInventorySettings = {
   id: INVENTORY_SETTINGS_DOC,
   removedItemNumbers: [],
+  customItems: [],
 };
+
+function normalizeStringList(value) {
+  const entries = Array.isArray(value)
+    ? value
+    : String(value || "").split(/[,\n]+/);
+  const uniqueEntries = new Map();
+
+  entries.forEach((entry) => {
+    const trimmedEntry = String(entry || "").trim();
+    const entryKey = trimmedEntry.toLowerCase();
+    if (!trimmedEntry || uniqueEntries.has(entryKey)) return;
+    uniqueEntries.set(entryKey, trimmedEntry);
+  });
+
+  return Array.from(uniqueEntries.values());
+}
+
+function normalizeCustomInventoryItem(item) {
+  const itemNumber = String(item?.itemNumber || "").trim();
+
+  if (!itemNumber) return null;
+
+  const parsedOnHand = Number(item?.onHand);
+
+  return {
+    id: String(item?.id || `custom-${itemNumber}`).trim(),
+    itemNumber,
+    description: String(item?.description || "").trim(),
+    productName: String(item?.productName || "").trim(),
+    brand: String(item?.brand || "").trim(),
+    tags: normalizeStringList(item?.tags),
+    alternateSkus: normalizeStringList(item?.alternateSkus),
+    groupSection: String(item?.groupSection || "Uncategorized").trim(),
+    defaultVendor: String(item?.defaultVendor || "").trim(),
+    onHand:
+      item?.onHand === "" || item?.onHand === null || item?.onHand === undefined
+        ? null
+        : Number.isFinite(parsedOnHand)
+          ? parsedOnHand
+          : null,
+    nonStocked: Boolean(item?.nonStocked),
+    imageUrl: String(item?.imageUrl || "").trim(),
+    imagePath: String(item?.imagePath || "").trim(),
+    sourcePage: "Custom",
+    custom: true,
+    createdAt: String(item?.createdAt || "").trim(),
+    updatedAt: String(item?.updatedAt || "").trim(),
+  };
+}
 
 export function normalizeInventorySettings(settings) {
   const removedItemNumbers = Array.from(
@@ -21,12 +71,22 @@ export function normalizeInventorySettings(settings) {
         .filter(Boolean),
     ),
   );
+  const customItemMap = new Map();
+
+  (Array.isArray(settings?.customItems) ? settings.customItems : []).forEach(
+    (item) => {
+      const normalizedItem = normalizeCustomInventoryItem(item);
+      if (!normalizedItem) return;
+      customItemMap.set(normalizedItem.itemNumber.toLowerCase(), normalizedItem);
+    },
+  );
 
   return {
     ...defaultInventorySettings,
     ...(settings || {}),
     id: INVENTORY_SETTINGS_DOC,
     removedItemNumbers,
+    customItems: Array.from(customItemMap.values()),
   };
 }
 

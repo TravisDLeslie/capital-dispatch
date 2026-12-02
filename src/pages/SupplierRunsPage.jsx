@@ -1229,6 +1229,9 @@ export default function SupplierRunsPage({
   const [routeOrderError, setRouteOrderError] = useState("");
   const [dispatchDrafts, setDispatchDrafts] = useState({});
   const [savingDispatchRunId, setSavingDispatchRunId] = useState("");
+  const [driverTruckDrafts, setDriverTruckDrafts] = useState({});
+  const [savingDriverTruckName, setSavingDriverTruckName] = useState("");
+  const [driverTruckErrors, setDriverTruckErrors] = useState({});
   const [supplierRunToUnassign, setSupplierRunToUnassign] = useState(null);
   const [unassigningSupplierRunId, setUnassigningSupplierRunId] =
     useState("");
@@ -1793,6 +1796,127 @@ export default function SupplierRunsPage({
     }
 
     return `${vehicleLabels[0]} +${vehicleLabels.length - 1}`;
+  }
+
+  function getDriverGroupRuns(driverGroup) {
+    return driverGroup.vendorGroups.flatMap(
+      (vendorGroup) => vendorGroup.runs,
+    );
+  }
+
+  function getSupplierRunVehicleId(supplierRun) {
+    const savedVehicleId = String(supplierRun.vehicleId || "").trim();
+
+    if (savedVehicleId) {
+      return savedVehicleId;
+    }
+
+    const vehicleTitle = String(supplierRun.vehicleTitle || "").trim();
+    const vehicleBadge = String(supplierRun.vehicleBadge || "").trim();
+    const matchingVehicle = safeVehicleOptions.find(
+      (vehicleOption) =>
+        (vehicleTitle && vehicleOption.title === vehicleTitle) ||
+        (vehicleBadge && vehicleOption.badge === vehicleBadge),
+    );
+
+    return matchingVehicle?.id || "";
+  }
+
+  function getDriverGroupVehicleIds(driverGroup) {
+    return [
+      ...new Set(
+        getDriverGroupRuns(driverGroup)
+          .map(getSupplierRunVehicleId)
+          .filter(Boolean),
+      ),
+    ];
+  }
+
+  function getDriverTruckDraft(driverGroup) {
+    if (
+      Object.prototype.hasOwnProperty.call(
+        driverTruckDrafts,
+        driverGroup.driver,
+      )
+    ) {
+      return driverTruckDrafts[driverGroup.driver];
+    }
+
+    const currentVehicleIds = getDriverGroupVehicleIds(driverGroup);
+    return currentVehicleIds.length === 1 ? currentVehicleIds[0] : "";
+  }
+
+  function updateDriverTruckDraft(driver, vehicleId) {
+    setDriverTruckDrafts((currentDrafts) => ({
+      ...currentDrafts,
+      [driver]: vehicleId,
+    }));
+    setDriverTruckErrors((currentErrors) => ({
+      ...currentErrors,
+      [driver]: "",
+    }));
+  }
+
+  async function updateDriverRouteTruck(driverGroup) {
+    const vehicleId = getDriverTruckDraft(driverGroup);
+    const selectedVehicle = safeVehicleOptions.find(
+      (vehicleOption) => vehicleOption.id === vehicleId,
+    );
+    const routeRuns = getDriverGroupRuns(driverGroup);
+
+    if (!selectedVehicle) {
+      setDriverTruckErrors((currentErrors) => ({
+        ...currentErrors,
+        [driverGroup.driver]: "Choose a truck for this South route.",
+      }));
+      return;
+    }
+
+    if (routeRuns.length === 0 || !onUpdateSupplierRun) {
+      return;
+    }
+
+    setSavingDriverTruckName(driverGroup.driver);
+    setDriverTruckErrors((currentErrors) => ({
+      ...currentErrors,
+      [driverGroup.driver]: "",
+    }));
+
+    try {
+      const updatedAt = new Date().toISOString();
+      await Promise.all(
+        routeRuns.map((supplierRun) =>
+          onUpdateSupplierRun(supplierRun.id, {
+            vehicleId: selectedVehicle.id,
+            vehicleTitle: selectedVehicle.title || "",
+            vehicleBadge: selectedVehicle.badge || "",
+            updatedAt,
+          }),
+        ),
+      );
+
+      setDriverTruckDrafts((currentDrafts) => {
+        const nextDrafts = { ...currentDrafts };
+        delete nextDrafts[driverGroup.driver];
+        return nextDrafts;
+      });
+      setSuccessMessage(
+        `${driverGroup.driver}'s South route is now on ${
+          selectedVehicle.title || selectedVehicle.badge || "the selected truck"
+        }. ${routeRuns.length} open ${
+          routeRuns.length === 1 ? "PO was" : "POs were"
+        } updated.`,
+      );
+    } catch (updateError) {
+      console.error("Unable to change the South route truck:", updateError);
+      setDriverTruckErrors((currentErrors) => ({
+        ...currentErrors,
+        [driverGroup.driver]:
+          "Unable to change the route truck. Check Firebase access and try again.",
+      }));
+    } finally {
+      setSavingDriverTruckName("");
+    }
   }
 
   function getDispatchDraft(supplierRun) {
@@ -4139,6 +4263,15 @@ export default function SupplierRunsPage({
                         count + vendorGroup.runs.length,
                       0,
                     );
+                  const currentDriverVehicleIds =
+                    getDriverGroupVehicleIds(driverGroup);
+                  const driverTruckDraft =
+                    getDriverTruckDraft(driverGroup);
+                  const isSavingDriverTruck =
+                    savingDriverTruckName === driverGroup.driver;
+                  const driverTruckHasChanged =
+                    currentDriverVehicleIds.length !== 1 ||
+                    currentDriverVehicleIds[0] !== driverTruckDraft;
                   return (
                     <div
                       key={driverGroup.driver}
@@ -4256,6 +4389,87 @@ export default function SupplierRunsPage({
                           </div>
                         </div>
                       </button>
+
+                      {canAssignRoute &&
+                      driverGroup.driver !== UNASSIGNED_DRIVER ? (
+                        <div className="mb-4 rounded-2xl border border-blue-200 bg-white p-3 shadow-sm">
+                          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                            <div className="flex min-w-0 items-center gap-3">
+                              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
+                                <Truck
+                                  aria-hidden="true"
+                                  className="h-5 w-5"
+                                  strokeWidth={2.4}
+                                />
+                              </span>
+
+                              <div className="min-w-0">
+                                <p className="text-sm font-black text-slate-900">
+                                  Route truck
+                                </p>
+                                <p className="text-xs font-semibold text-slate-500">
+                                  Change the truck for all {driverPoCount} open South {driverPoCount === 1 ? "PO" : "POs"} assigned to {driverGroup.driver}.
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="grid gap-2 sm:grid-cols-[minmax(220px,1fr)_auto] lg:w-auto">
+                              <select
+                                value={driverTruckDraft}
+                                onChange={(event) =>
+                                  updateDriverTruckDraft(
+                                    driverGroup.driver,
+                                    event.target.value,
+                                  )
+                                }
+                                className="min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-slate-900 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                                aria-label={`Truck for ${driverGroup.driver}'s South route`}
+                                disabled={isSavingDriverTruck}
+                              >
+                                <option value="">
+                                  {currentDriverVehicleIds.length > 1
+                                    ? "Multiple trucks — choose one"
+                                    : "Select truck..."}
+                                </option>
+                                {safeVehicleOptions.map((vehicleOption) => (
+                                  <option
+                                    key={vehicleOption.id}
+                                    value={vehicleOption.id}
+                                  >
+                                    {vehicleOption.title}
+                                    {vehicleOption.badge
+                                      ? ` (${vehicleOption.badge})`
+                                      : ""}
+                                  </option>
+                                ))}
+                              </select>
+
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateDriverRouteTruck(driverGroup)
+                                }
+                                disabled={
+                                  isSavingDriverTruck ||
+                                  !driverTruckDraft ||
+                                  !driverTruckHasChanged
+                                }
+                                className="min-h-[44px] rounded-xl bg-blue-700 px-4 text-sm font-black text-white shadow-sm transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none"
+                              >
+                                {isSavingDriverTruck
+                                  ? "Updating..."
+                                  : "Update truck"}
+                              </button>
+                            </div>
+                          </div>
+
+                          {driverTruckErrors[driverGroup.driver] ? (
+                            <p className="mt-2 text-xs font-bold text-red-700">
+                              {driverTruckErrors[driverGroup.driver]}
+                            </p>
+                          ) : null}
+                        </div>
+                      ) : null}
 
                       {routeOrderError ? (
                         <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800">

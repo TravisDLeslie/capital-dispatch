@@ -4,16 +4,23 @@ import {
   ChevronLeft,
   ChevronRight,
   Database,
+  Image as ImageIcon,
+  LoaderCircle,
   PackageCheck,
+  Pencil,
+  Plus,
   RotateCcw,
+  Save,
   Search,
   Trash2,
+  Upload,
   X,
 } from "lucide-react";
 
 import Breadcrumbs from "../components/Breadcrumbs";
 import PageContainer from "../components/PageContainer";
 import { inventoryCatalogItems } from "../data/inventoryCatalog";
+import { uploadInventoryImage } from "../utils/inventoryImageStorage";
 
 const PAGE_SIZE = 50;
 
@@ -30,6 +37,22 @@ const groupFormatter = new Intl.Collator("en-US", {
   numeric: true,
   sensitivity: "base",
 });
+
+function parseSearchAliases(value) {
+  const entries = Array.isArray(value)
+    ? value
+    : String(value || "").split(/[,\n]+/);
+  const uniqueEntries = new Map();
+
+  entries.forEach((entry) => {
+    const trimmedEntry = String(entry || "").trim();
+    const entryKey = trimmedEntry.toLowerCase();
+    if (!trimmedEntry || uniqueEntries.has(entryKey)) return;
+    uniqueEntries.set(entryKey, trimmedEntry);
+  });
+
+  return Array.from(uniqueEntries.values());
+}
 
 function formatNumber(value) {
   return Number.isFinite(value) ? numberFormatter.format(value) : "—";
@@ -66,9 +89,46 @@ function stockTone(onHand, nonStocked = false) {
   return "border-emerald-200 bg-emerald-50 text-emerald-700";
 }
 
-function InventoryRow({ item, rank, canManage, isRemoved, onToggleRemoved }) {
+function ProductImage({ item, compact = false }) {
+  if (!item.imageUrl) return null;
+
+  return (
+    <div
+      className={`${compact ? "h-16 w-16" : "h-24 w-24"} shrink-0 overflow-hidden rounded-2xl border border-slate-200 bg-slate-50`}
+    >
+      <img
+        src={item.imageUrl}
+        alt={`${item.productName || item.description || `Item ${item.itemNumber}`} product`}
+        className={`h-full w-full object-cover ${
+          compact ? "rounded-xl" : "rounded-2xl"
+        }`}
+        loading="lazy"
+        decoding="async"
+      />
+    </div>
+  );
+}
+
+function InventoryRow({
+  item,
+  rank,
+  canManage,
+  isRemoved,
+  onEditItem,
+  onToggleRemoved,
+}) {
+  const itemSource = item.nonStocked
+    ? `${item.brand || "Catalog"} · Non-stocked`
+    : item.custom
+      ? [item.brand, item.defaultVendor].filter(Boolean).join(" · ") ||
+        "Custom item"
+      : `Page ${item.sourcePage}`;
+
   return (
     <tr className="border-t border-slate-100 align-top transition hover:bg-blue-50/40">
+      <td className="w-20 px-4 py-3">
+        <ProductImage item={item} compact />
+      </td>
       <td className="px-4 py-4">
         <div className="flex items-start gap-3">
           <span className="mt-0.5 hidden min-w-8 text-xs font-black text-slate-300 xl:inline">
@@ -77,9 +137,7 @@ function InventoryRow({ item, rank, canManage, isRemoved, onToggleRemoved }) {
           <div>
             <p className="font-black text-slate-950">{item.itemNumber}</p>
             <p className="mt-1 text-[10px] font-black uppercase tracking-[0.12em] text-slate-400">
-              {item.nonStocked
-                ? `${item.brand} · Non-stocked`
-                : `Page ${item.sourcePage}`}
+              {itemSource}
             </p>
           </div>
         </div>
@@ -88,6 +146,33 @@ function InventoryRow({ item, rank, canManage, isRemoved, onToggleRemoved }) {
         <p className="font-bold leading-5 text-slate-900">
           {item.description || "No description provided"}
         </p>
+        {item.productName ? (
+          <p className="mt-1 text-xs font-bold text-blue-700">
+            {item.productName}
+          </p>
+        ) : null}
+        {item.alternateSkus?.length ? (
+          <p className="mt-1 text-xs font-bold text-slate-500">
+            Alternate SKUs: {item.alternateSkus.join(" · ")}
+          </p>
+        ) : null}
+        {item.tags?.length ? (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {item.tags.slice(0, 5).map((tag) => (
+              <span
+                key={tag}
+                className="rounded-full bg-blue-50 px-2 py-1 text-[10px] font-black text-blue-700"
+              >
+                {tag}
+              </span>
+            ))}
+            {item.tags.length > 5 ? (
+              <span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-black text-slate-500">
+                +{item.tags.length - 5}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
       </td>
       <td className="px-4 py-4">
         <span
@@ -101,22 +186,32 @@ function InventoryRow({ item, rank, canManage, isRemoved, onToggleRemoved }) {
       </td>
       {canManage ? (
         <td className="px-4 py-4 text-right">
-          <button
-            type="button"
-            onClick={() => onToggleRemoved(item)}
-            className={`inline-flex h-9 items-center gap-2 rounded-xl border px-3 text-xs font-black transition ${
-              isRemoved
-                ? "border-emerald-200 text-emerald-700 hover:bg-emerald-50"
-                : "border-red-200 text-red-600 hover:bg-red-50"
-            }`}
-          >
-            {isRemoved ? (
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            ) : (
-              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
-            {isRemoved ? "Restore" : "Remove"}
-          </button>
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => onEditItem(item)}
+              className="inline-flex h-9 items-center gap-2 rounded-xl border border-slate-300 px-3 text-xs font-black text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+            >
+              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+              Edit
+            </button>
+            <button
+              type="button"
+              onClick={() => onToggleRemoved(item)}
+              className={`inline-flex h-9 items-center gap-2 rounded-xl border px-3 text-xs font-black transition ${
+                isRemoved
+                  ? "border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                  : "border-red-200 text-red-600 hover:bg-red-50"
+              }`}
+            >
+              {isRemoved ? (
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              {isRemoved ? "Restore" : "Remove"}
+            </button>
+          </div>
         </td>
       ) : null}
     </tr>
@@ -128,11 +223,13 @@ function InventoryCard({
   rank,
   canManage,
   isRemoved,
+  onEditItem,
   onToggleRemoved,
 }) {
   return (
     <article className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
       <div className="flex items-start gap-3">
+        <ProductImage item={item} />
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-black uppercase tracking-[0.12em] text-blue-600">
@@ -145,8 +242,41 @@ function InventoryCard({
           </h2>
           {item.nonStocked ? (
             <p className="mt-1 text-[10px] font-black uppercase tracking-[0.12em] text-violet-600">
-              {item.brand} · Non-stocked
+              {item.brand || "Catalog"} · Non-stocked
             </p>
+          ) : null}
+          {item.custom && !item.nonStocked ? (
+            <p className="mt-1 text-[10px] font-black uppercase tracking-[0.12em] text-slate-400">
+              {[item.brand, item.defaultVendor].filter(Boolean).join(" · ") ||
+                "Custom item"}
+            </p>
+          ) : null}
+          {item.productName ? (
+            <p className="mt-1 text-xs font-bold text-blue-700">
+              {item.productName}
+            </p>
+          ) : null}
+          {item.alternateSkus?.length ? (
+            <p className="mt-1 text-xs font-bold text-slate-500">
+              Alt: {item.alternateSkus.join(" · ")}
+            </p>
+          ) : null}
+          {item.tags?.length ? (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {item.tags.slice(0, 4).map((tag) => (
+                <span
+                  key={tag}
+                  className="rounded-full bg-blue-50 px-2 py-1 text-[10px] font-black text-blue-700"
+                >
+                  {tag}
+                </span>
+              ))}
+              {item.tags.length > 4 ? (
+                <span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-black text-slate-500">
+                  +{item.tags.length - 4}
+                </span>
+              ) : null}
+            </div>
           ) : null}
         </div>
       </div>
@@ -166,39 +296,387 @@ function InventoryCard({
         </div>
       </div>
       {canManage ? (
-        <button
-          type="button"
-          onClick={() => onToggleRemoved(item)}
-          className={`mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border text-sm font-black transition ${
-            isRemoved
-              ? "border-emerald-200 text-emerald-700 hover:bg-emerald-50"
-              : "border-red-200 text-red-600 hover:bg-red-50"
-          }`}
-        >
-          {isRemoved ? (
-            <RotateCcw className="h-4 w-4" aria-hidden="true" />
-          ) : (
-            <Trash2 className="h-4 w-4" aria-hidden="true" />
-          )}
-          {isRemoved ? "Restore item" : "Remove from inventory"}
-        </button>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => onEditItem(item)}
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-300 text-sm font-black text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+          >
+            <Pencil className="h-4 w-4" aria-hidden="true" />
+            Edit item
+          </button>
+          <button
+            type="button"
+            onClick={() => onToggleRemoved(item)}
+            className={`inline-flex h-10 items-center justify-center gap-2 rounded-xl border text-sm font-black transition ${
+              isRemoved
+                ? "border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                : "border-red-200 text-red-600 hover:bg-red-50"
+            }`}
+          >
+            {isRemoved ? (
+              <RotateCcw className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+            )}
+            {isRemoved ? "Restore" : "Remove"}
+          </button>
+        </div>
       ) : null}
     </article>
+  );
+}
+
+const EMPTY_INVENTORY_ITEM = {
+  itemNumber: "",
+  description: "",
+  productName: "",
+  brand: "",
+  tags: "",
+  alternateSkus: "",
+  defaultVendor: "",
+  groupSection: "",
+  onHand: "",
+  nonStocked: false,
+  imageUrl: "",
+};
+
+function AddInventoryItemModal({
+  groups,
+  existingItem = null,
+  onClose,
+  onCreate,
+  onUpdate,
+}) {
+  const isEditing = Boolean(existingItem);
+  const [form, setForm] = useState(() =>
+    existingItem
+      ? {
+          itemNumber: String(existingItem.itemNumber || ""),
+          description: String(existingItem.description || ""),
+          productName: String(existingItem.productName || ""),
+          brand: String(existingItem.brand || ""),
+          tags: parseSearchAliases(existingItem.tags).join(", "),
+          alternateSkus: parseSearchAliases(existingItem.alternateSkus).join(", "),
+          defaultVendor: String(existingItem.defaultVendor || ""),
+          groupSection: String(existingItem.groupSection || ""),
+          onHand:
+            existingItem.onHand === null ||
+            existingItem.onHand === undefined ||
+            !Number.isFinite(Number(existingItem.onHand))
+              ? ""
+              : String(existingItem.onHand),
+          nonStocked: Boolean(existingItem.nonStocked),
+          imageUrl: String(existingItem.imageUrl || ""),
+        }
+      : { ...EMPTY_INVENTORY_ITEM },
+  );
+  const [imageFile, setImageFile] = useState(null);
+  const [imagePreview, setImagePreview] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+
+  function updateField(field, value) {
+    setForm((current) => ({ ...current, [field]: value }));
+  }
+
+  function selectImage(event) {
+    const nextFile = event.target.files?.[0] || null;
+    setImageFile(nextFile);
+    setErrorMessage("");
+
+    if (!nextFile) {
+      setImagePreview("");
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => setImagePreview(String(reader.result || ""));
+    reader.onerror = () => setErrorMessage("Unable to preview that image.");
+    reader.readAsDataURL(nextFile);
+  }
+
+  async function submitItem(event) {
+    event.preventDefault();
+    setErrorMessage("");
+
+    if (!form.itemNumber.trim() || !form.description.trim()) {
+      setErrorMessage("Item number and description are required.");
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      const saveItem = isEditing ? onUpdate : onCreate;
+      await saveItem({
+        ...form,
+        itemNumber: form.itemNumber.trim(),
+        description: form.description.trim(),
+        tags: parseSearchAliases(form.tags),
+        alternateSkus: parseSearchAliases(form.alternateSkus),
+        groupSection: form.groupSection.trim() || "Uncategorized",
+        onHand: form.nonStocked || form.onHand === "" ? null : Number(form.onHand),
+        imageFile,
+      });
+      onClose();
+    } catch (error) {
+      setErrorMessage(
+        error?.message ||
+          `Unable to ${isEditing ? "update" : "add"} this inventory item.`,
+      );
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  const previewUrl = imagePreview || form.imageUrl.trim();
+
+  return (
+    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/65 p-3 backdrop-blur-sm sm:p-6">
+      <form
+        onSubmit={submitItem}
+        className="max-h-[94vh] w-full max-w-5xl overflow-y-auto rounded-3xl border border-slate-200 bg-white shadow-2xl"
+      >
+        <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white px-5 py-4 sm:px-7">
+          <div>
+            <p className="text-[11px] font-black uppercase tracking-[0.18em] text-red-500">
+              Inventory · {isEditing ? "Edit item" : "New item"}
+            </p>
+            <h2 className="mt-1 text-2xl font-black text-slate-950">
+              {isEditing ? `Edit item ${existingItem.itemNumber}` : "Add inventory item"}
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 text-slate-500 transition hover:bg-slate-100 hover:text-slate-950"
+            aria-label={`Close ${isEditing ? "edit" : "add"} inventory item`}
+          >
+            <X className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </header>
+
+        <div className="grid gap-6 p-5 sm:p-7 lg:grid-cols-[1fr_280px]">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="text-xs font-black uppercase tracking-[0.12em] text-slate-600">
+              Item number <span className="text-red-500">*</span>
+              <input
+                autoFocus={!isEditing}
+                disabled={isEditing}
+                value={form.itemNumber}
+                onChange={(event) => updateField("itemNumber", event.target.value)}
+                placeholder="Example: 12345"
+                className="mt-1.5 h-12 w-full rounded-xl border border-slate-300 px-4 text-base font-bold normal-case tracking-normal text-slate-950 outline-none disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500 focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+              />
+              {isEditing ? (
+                <span className="mt-1.5 block text-[11px] font-semibold normal-case tracking-normal text-slate-500">
+                  Item numbers stay fixed so existing orders keep the same lookup code.
+                </span>
+              ) : null}
+            </label>
+            <label className="text-xs font-black uppercase tracking-[0.12em] text-slate-600">
+              Group / section
+              <input
+                list="inventory-group-options"
+                value={form.groupSection}
+                onChange={(event) => updateField("groupSection", event.target.value)}
+                placeholder="Lumber, Hardware, Decking…"
+                className="mt-1.5 h-12 w-full rounded-xl border border-slate-300 px-4 text-base font-bold normal-case tracking-normal text-slate-950 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+              />
+              <datalist id="inventory-group-options">
+                {groups.map((group) => (
+                  <option key={group} value={group} />
+                ))}
+              </datalist>
+            </label>
+            <label className="text-xs font-black uppercase tracking-[0.12em] text-slate-600 sm:col-span-2">
+              Item description <span className="text-red-500">*</span>
+              <input
+                value={form.description}
+                onChange={(event) => updateField("description", event.target.value)}
+                placeholder="The searchable inventory description"
+                className="mt-1.5 h-12 w-full rounded-xl border border-slate-300 px-4 text-base font-bold normal-case tracking-normal text-slate-950 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+              />
+            </label>
+            <label className="text-xs font-black uppercase tracking-[0.12em] text-slate-600">
+              Alternate SKUs
+              <input
+                value={form.alternateSkus}
+                onChange={(event) =>
+                  updateField("alternateSkus", event.target.value)
+                }
+                placeholder="Legacy or supplier SKUs, comma-separated"
+                className="mt-1.5 h-12 w-full rounded-xl border border-slate-300 px-4 text-base font-bold normal-case tracking-normal text-slate-950 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+              />
+              <span className="mt-1.5 block text-[11px] font-semibold normal-case tracking-normal text-slate-500">
+                Typing any alternate SKU in New Order selects this item.
+              </span>
+            </label>
+            <label className="text-xs font-black uppercase tracking-[0.12em] text-slate-600">
+              Search tags
+              <input
+                value={form.tags}
+                onChange={(event) => updateField("tags", event.target.value)}
+                placeholder="Nickname, material, use, comma-separated"
+                className="mt-1.5 h-12 w-full rounded-xl border border-slate-300 px-4 text-base font-bold normal-case tracking-normal text-slate-950 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+              />
+              <span className="mt-1.5 block text-[11px] font-semibold normal-case tracking-normal text-slate-500">
+                Tags are searchable aliases and are not shown on orders.
+              </span>
+            </label>
+            <label className="text-xs font-black uppercase tracking-[0.12em] text-slate-600">
+              Product name
+              <input
+                value={form.productName}
+                onChange={(event) => updateField("productName", event.target.value)}
+                placeholder="Customer-friendly name"
+                className="mt-1.5 h-12 w-full rounded-xl border border-slate-300 px-4 text-base font-bold normal-case tracking-normal text-slate-950 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+              />
+            </label>
+            <label className="text-xs font-black uppercase tracking-[0.12em] text-slate-600">
+              Brand
+              <input
+                value={form.brand}
+                onChange={(event) => updateField("brand", event.target.value)}
+                placeholder="Brand or manufacturer"
+                className="mt-1.5 h-12 w-full rounded-xl border border-slate-300 px-4 text-base font-bold normal-case tracking-normal text-slate-950 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+              />
+            </label>
+            <label className="text-xs font-black uppercase tracking-[0.12em] text-slate-600">
+              Default vendor
+              <input
+                value={form.defaultVendor}
+                onChange={(event) => updateField("defaultVendor", event.target.value)}
+                placeholder="Preferred supplier"
+                className="mt-1.5 h-12 w-full rounded-xl border border-slate-300 px-4 text-base font-bold normal-case tracking-normal text-slate-950 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+              />
+            </label>
+            <label className="text-xs font-black uppercase tracking-[0.12em] text-slate-600">
+              On-hand quantity
+              <input
+                type="number"
+                step="any"
+                disabled={form.nonStocked}
+                value={form.onHand}
+                onChange={(event) => updateField("onHand", event.target.value)}
+                placeholder={form.nonStocked ? "Not tracked" : "0"}
+                className="mt-1.5 h-12 w-full rounded-xl border border-slate-300 px-4 text-base font-bold normal-case tracking-normal text-slate-950 outline-none disabled:bg-slate-100 disabled:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+              />
+            </label>
+            <label className="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:col-span-2">
+              <span>
+                <span className="block text-sm font-black text-slate-950">
+                  Non-stocked item
+                </span>
+                <span className="mt-1 block text-xs font-semibold text-slate-500">
+                  Keep it searchable without tracking an on-hand quantity.
+                </span>
+              </span>
+              <input
+                type="checkbox"
+                checked={form.nonStocked}
+                onChange={(event) => updateField("nonStocked", event.target.checked)}
+                className="h-5 w-5 rounded border-slate-300 text-blue-600"
+              />
+            </label>
+          </div>
+
+          <aside className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+            <div className="flex aspect-square items-center justify-center overflow-hidden rounded-2xl border border-dashed border-slate-300 bg-white">
+              {previewUrl ? (
+                <img
+                  src={previewUrl}
+                  alt={`${isEditing ? "Inventory item" : "New inventory item"} preview`}
+                  className="h-full w-full object-contain p-2"
+                />
+              ) : (
+                <div className="text-center text-slate-400">
+                  <ImageIcon className="mx-auto h-10 w-10" aria-hidden="true" />
+                  <p className="mt-2 text-sm font-bold">Product image</p>
+                </div>
+              )}
+            </div>
+            <label className="mt-4 flex h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-blue-200 bg-blue-50 text-sm font-black text-blue-700 transition hover:bg-blue-100">
+              <Upload className="h-4 w-4" aria-hidden="true" />
+              Upload image
+              <input
+                type="file"
+                accept="image/*"
+                onChange={selectImage}
+                className="sr-only"
+              />
+            </label>
+            <p className="my-3 text-center text-[10px] font-black uppercase tracking-[0.14em] text-slate-400">
+              or use an image URL
+            </p>
+            <input
+              type="url"
+              value={form.imageUrl}
+              onChange={(event) => updateField("imageUrl", event.target.value)}
+              placeholder="https://…"
+              className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-950 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+            />
+            {imageFile ? (
+              <p className="mt-2 truncate text-xs font-bold text-slate-500">
+                {imageFile.name}
+              </p>
+            ) : null}
+          </aside>
+        </div>
+
+        {errorMessage ? (
+          <p className="mx-5 mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-700 sm:mx-7">
+            {errorMessage}
+          </p>
+        ) : null}
+
+        <footer className="sticky bottom-0 flex justify-end gap-3 border-t border-slate-200 bg-white px-5 py-4 sm:px-7">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={isSaving}
+            className="h-11 rounded-xl border border-slate-300 px-5 text-sm font-black text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={isSaving}
+            className="inline-flex h-11 items-center gap-2 rounded-xl bg-red-500 px-5 text-sm font-black text-white shadow-sm transition hover:bg-red-600 disabled:cursor-wait disabled:opacity-60"
+          >
+            {isSaving ? (
+              <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Save className="h-4 w-4" aria-hidden="true" />
+            )}
+            {isSaving
+              ? "Saving item…"
+              : isEditing
+                ? "Save item changes"
+                : "Add inventory item"}
+          </button>
+        </footer>
+      </form>
+    </div>
   );
 }
 
 /**
  * @param {{
  *   removedItemNumbers?: string[];
+ *   customItems?: Array<Record<string, any>>;
  *   canManage?: boolean;
  *   onSaveRemovedItemNumbers?: (itemNumbers: string[]) => Promise<unknown>;
+ *   onSaveCustomItems?: (items: Array<Record<string, any>>) => Promise<unknown>;
  *   onPageChange?: (pageId: string) => void;
  * }} props
  */
 export default function InventoryPage({
   removedItemNumbers = [],
+  customItems = [],
   canManage = false,
   onSaveRemovedItemNumbers,
+  onSaveCustomItems,
   onPageChange,
 }) {
   const [query, setQuery] = useState("");
@@ -208,32 +686,70 @@ export default function InventoryPage({
   const [inventoryView, setInventoryView] = useState("active");
   const [actionMessage, setActionMessage] = useState("");
   const [isSavingRemoval, setIsSavingRemoval] = useState(false);
+  const [isAddingItem, setIsAddingItem] = useState(false);
+  const [editingItem, setEditingItem] = useState(null);
   const [page, setPage] = useState(1);
+  const allInventoryItems = useMemo(() => {
+    const itemMap = new Map(
+      inventoryCatalogItems.map((item) => [normalize(item.itemNumber), item]),
+    );
+
+    customItems.forEach((item) => {
+      const itemNumber = String(item?.itemNumber || "").trim();
+      const itemKey = normalize(itemNumber);
+      if (!itemKey) return;
+
+      itemMap.set(itemKey, {
+        ...item,
+        id: String(item?.id || `custom-${itemNumber}`),
+        itemNumber,
+        description: String(item?.description || "").trim(),
+        productName: String(item?.productName || "").trim(),
+        brand: String(item?.brand || "").trim(),
+        tags: parseSearchAliases(item?.tags),
+        alternateSkus: parseSearchAliases(item?.alternateSkus),
+        defaultVendor: String(item?.defaultVendor || "").trim(),
+        groupSection:
+          String(item?.groupSection || "Uncategorized").trim() ||
+          "Uncategorized",
+        imageUrl: String(item?.imageUrl || "").trim(),
+        onHand:
+          item?.onHand === null || item?.onHand === undefined
+            ? null
+            : Number(item.onHand),
+        nonStocked: Boolean(item?.nonStocked),
+        sourcePage: "Custom",
+        custom: true,
+      });
+    });
+
+    return Array.from(itemMap.values());
+  }, [customItems]);
   const removedItemNumberSet = useMemo(
     () => new Set(removedItemNumbers.map((itemNumber) => String(itemNumber))),
     [removedItemNumbers],
   );
   const activeInventoryItems = useMemo(
     () =>
-      inventoryCatalogItems.filter(
+      allInventoryItems.filter(
         (item) => !removedItemNumberSet.has(String(item.itemNumber)),
       ),
-    [removedItemNumberSet],
+    [allInventoryItems, removedItemNumberSet],
   );
   const removedInventoryItems = useMemo(
     () =>
-      inventoryCatalogItems.filter((item) =>
+      allInventoryItems.filter((item) =>
         removedItemNumberSet.has(String(item.itemNumber)),
       ),
-    [removedItemNumberSet],
+    [allInventoryItems, removedItemNumberSet],
   );
 
   const groups = useMemo(
     () =>
-      [...new Set(inventoryCatalogItems.map((item) => item.groupSection))].sort(
+      [...new Set(allInventoryItems.map((item) => item.groupSection).filter(Boolean))].sort(
         groupFormatter.compare,
       ),
-    [],
+    [allInventoryItems],
   );
 
   const inventoryStats = useMemo(
@@ -259,7 +775,16 @@ export default function InventoryPage({
       if (!search) return true;
 
       return normalize(
-        [item.itemNumber, item.description, item.groupSection].join(" "),
+        [
+          item.itemNumber,
+          item.description,
+          item.productName,
+          item.brand,
+          ...(item.tags || []),
+          ...(item.alternateSkus || []),
+          item.defaultVendor,
+          item.groupSection,
+        ].join(" "),
       ).includes(search);
     });
 
@@ -351,6 +876,179 @@ export default function InventoryPage({
     }
   }
 
+  async function createInventoryItem(newItem) {
+    if (!canManage || typeof onSaveCustomItems !== "function") {
+      throw new Error("You do not have permission to add inventory items.");
+    }
+
+    const itemNumber = String(newItem.itemNumber || "").trim();
+    const itemKey = normalize(itemNumber);
+    if (!itemKey) {
+      throw new Error("Enter a valid item number.");
+    }
+    if (allInventoryItems.some((item) => normalize(item.itemNumber) === itemKey)) {
+      throw new Error(`Item ${itemNumber} already exists in inventory.`);
+    }
+
+    const alternateSkus = parseSearchAliases(newItem.alternateSkus).filter(
+      (alternateSku) => normalize(alternateSku) !== itemKey,
+    );
+    const existingLookupCodes = new Map();
+    allInventoryItems.forEach((item) => {
+      existingLookupCodes.set(normalize(item.itemNumber), item.itemNumber);
+      parseSearchAliases(item.alternateSkus).forEach((alternateSku) => {
+        existingLookupCodes.set(normalize(alternateSku), item.itemNumber);
+      });
+    });
+    const duplicateAlternateSku = alternateSkus.find((alternateSku) =>
+      existingLookupCodes.has(normalize(alternateSku)),
+    );
+    if (duplicateAlternateSku) {
+      throw new Error(
+        `Alternate SKU ${duplicateAlternateSku} is already used by item ${existingLookupCodes.get(
+          normalize(duplicateAlternateSku),
+        )}.`,
+      );
+    }
+
+    let imageUrl = String(newItem.imageUrl || "").trim();
+    let imagePath = "";
+    if (newItem.imageFile) {
+      const uploadedImage = await uploadInventoryImage({
+        itemNumber,
+        file: newItem.imageFile,
+      });
+      imageUrl = uploadedImage.imageUrl;
+      imagePath = uploadedImage.imagePath;
+    }
+
+    const now = new Date().toISOString();
+    const itemToSave = {
+      id: `custom-${itemNumber}-${Date.now()}`,
+      itemNumber,
+      description: String(newItem.description || "").trim(),
+      productName: String(newItem.productName || "").trim(),
+      brand: String(newItem.brand || "").trim(),
+      tags: parseSearchAliases(newItem.tags),
+      alternateSkus,
+      defaultVendor: String(newItem.defaultVendor || "").trim(),
+      groupSection:
+        String(newItem.groupSection || "Uncategorized").trim() ||
+        "Uncategorized",
+      onHand: newItem.nonStocked ? null : newItem.onHand,
+      nonStocked: Boolean(newItem.nonStocked),
+      imageUrl,
+      imagePath,
+      sourcePage: "Custom",
+      custom: true,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    await onSaveCustomItems([...customItems, itemToSave]);
+    setInventoryView("active");
+    setQuery(itemNumber);
+    setActionMessage(`Item ${itemNumber} added to inventory and New Order.`);
+  }
+
+  async function updateInventoryItem(updatedItem) {
+    if (!canManage || typeof onSaveCustomItems !== "function") {
+      throw new Error("You do not have permission to edit inventory items.");
+    }
+
+    const itemNumber = String(updatedItem.itemNumber || "").trim();
+    const itemKey = normalize(itemNumber);
+    if (!itemKey) {
+      throw new Error("This inventory item is missing its item number.");
+    }
+
+    const alternateSkus = parseSearchAliases(updatedItem.alternateSkus).filter(
+      (alternateSku) => normalize(alternateSku) !== itemKey,
+    );
+    const existingLookupCodes = new Map();
+    allInventoryItems.forEach((item) => {
+      if (normalize(item.itemNumber) === itemKey) return;
+      existingLookupCodes.set(normalize(item.itemNumber), item.itemNumber);
+      parseSearchAliases(item.alternateSkus).forEach((alternateSku) => {
+        existingLookupCodes.set(normalize(alternateSku), item.itemNumber);
+      });
+    });
+    const duplicateAlternateSku = alternateSkus.find((alternateSku) =>
+      existingLookupCodes.has(normalize(alternateSku)),
+    );
+    if (duplicateAlternateSku) {
+      throw new Error(
+        `Alternate SKU ${duplicateAlternateSku} is already used by item ${existingLookupCodes.get(
+          normalize(duplicateAlternateSku),
+        )}.`,
+      );
+    }
+
+    const currentItem =
+      allInventoryItems.find(
+        (item) => normalize(item.itemNumber) === itemKey,
+      ) || {};
+    const currentCustomItem = customItems.find(
+      (item) => normalize(item?.itemNumber) === itemKey,
+    );
+    let imageUrl = String(updatedItem.imageUrl || "").trim();
+    let imagePath =
+      imageUrl && imageUrl === String(currentItem.imageUrl || "").trim()
+        ? String(currentItem.imagePath || "")
+        : "";
+    if (updatedItem.imageFile) {
+      const uploadedImage = await uploadInventoryImage({
+        itemNumber,
+        file: updatedItem.imageFile,
+      });
+      imageUrl = uploadedImage.imageUrl;
+      imagePath = uploadedImage.imagePath;
+    }
+
+    const now = new Date().toISOString();
+    const itemToSave = {
+      ...currentItem,
+      ...currentCustomItem,
+      id: String(
+        currentCustomItem?.id ||
+          currentItem?.id ||
+          `custom-${itemNumber}-${Date.now()}`,
+      ),
+      itemNumber,
+      description: String(updatedItem.description || "").trim(),
+      productName: String(updatedItem.productName || "").trim(),
+      brand: String(updatedItem.brand || "").trim(),
+      tags: parseSearchAliases(updatedItem.tags),
+      alternateSkus,
+      defaultVendor: String(updatedItem.defaultVendor || "").trim(),
+      groupSection:
+        String(updatedItem.groupSection || "Uncategorized").trim() ||
+        "Uncategorized",
+      onHand: updatedItem.nonStocked ? null : updatedItem.onHand,
+      nonStocked: Boolean(updatedItem.nonStocked),
+      imageUrl,
+      imagePath,
+      sourcePage: "Custom",
+      custom: true,
+      createdAt: String(
+        currentCustomItem?.createdAt || currentItem?.createdAt || now,
+      ),
+      updatedAt: now,
+    };
+
+    const nextCustomItems = currentCustomItem
+      ? customItems.map((item) =>
+          normalize(item?.itemNumber) === itemKey ? itemToSave : item,
+        )
+      : [...customItems, itemToSave];
+
+    await onSaveCustomItems(nextCustomItems);
+    setQuery(itemNumber);
+    setActionMessage(
+      `Item ${itemNumber} updated in inventory and New Order search.`,
+    );
+  }
+
   return (
     <PageContainer>
       <Breadcrumbs
@@ -424,9 +1122,21 @@ export default function InventoryPage({
               Removed ({numberFormatter.format(removedInventoryItems.length)})
             </button>
           </div>
-          {actionMessage ? (
-            <p className="text-sm font-bold text-slate-600">{actionMessage}</p>
-          ) : null}
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            {actionMessage ? (
+              <p className="text-sm font-bold text-slate-600">{actionMessage}</p>
+            ) : null}
+            {canManage ? (
+              <button
+                type="button"
+                onClick={() => setIsAddingItem(true)}
+                className="inline-flex h-11 items-center gap-2 rounded-xl bg-red-500 px-4 text-sm font-black text-white shadow-sm transition hover:bg-red-600"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Add inventory item
+              </button>
+            ) : null}
+          </div>
         </div>
 
         <div className="relative">
@@ -437,7 +1147,7 @@ export default function InventoryPage({
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search item number, name, description, or group…"
+            placeholder="Search item number, alternate SKU, tag, name, or description…"
             className="h-14 w-full rounded-2xl border border-slate-300 bg-slate-50 pl-12 pr-12 text-base font-bold text-slate-950 outline-none transition placeholder:font-semibold placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-100"
           />
           {query ? (
@@ -525,6 +1235,7 @@ export default function InventoryPage({
               <table className="w-full min-w-[760px] border-collapse">
                 <thead className="bg-slate-50 text-left text-[10px] font-black uppercase tracking-[0.14em] text-slate-500">
                   <tr>
+                    <th className="w-20 px-4 py-4">Photo</th>
                     <th className="px-4 py-4">Item #</th>
                     <th className="px-4 py-4">Name / description</th>
                     <th className="px-4 py-4">On hand</th>
@@ -541,6 +1252,7 @@ export default function InventoryPage({
                       rank={startIndex + index + 1}
                       canManage={canManage}
                       isRemoved={inventoryView === "removed"}
+                      onEditItem={setEditingItem}
                       onToggleRemoved={toggleRemovedItem}
                     />
                   ))}
@@ -557,6 +1269,7 @@ export default function InventoryPage({
                 rank={startIndex + index + 1}
                 canManage={canManage}
                 isRemoved={inventoryView === "removed"}
+                onEditItem={setEditingItem}
                 onToggleRemoved={toggleRemovedItem}
               />
             ))}
@@ -608,6 +1321,24 @@ export default function InventoryPage({
       <p className="mt-5 text-center text-xs font-semibold text-slate-400">
         Source: Capital Lumber Company inventory report plus Woodgrain, Trex, and TimberTech price books. Non-stocked catalog items do not represent yard quantities.
       </p>
+
+      {isAddingItem ? (
+        <AddInventoryItemModal
+          groups={groups}
+          onClose={() => setIsAddingItem(false)}
+          onCreate={createInventoryItem}
+        />
+      ) : null}
+
+      {editingItem ? (
+        <AddInventoryItemModal
+          groups={groups}
+          existingItem={editingItem}
+          onClose={() => setEditingItem(null)}
+          onCreate={createInventoryItem}
+          onUpdate={updateInventoryItem}
+        />
+      ) : null}
     </PageContainer>
   );
 }

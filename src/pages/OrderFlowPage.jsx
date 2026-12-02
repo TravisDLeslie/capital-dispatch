@@ -332,10 +332,16 @@ const inventoryCatalog = [
             itemNumber: String(item.itemNumber || "").trim(),
             description: String(item.description || "").trim(),
             brand: String(item.brand || "").trim(),
+            tags: Array.isArray(item.tags) ? item.tags : [],
+            alternateSkus: Array.isArray(item.alternateSkus)
+              ? item.alternateSkus
+              : [],
             groupSection: String(item.groupSection || "").trim(),
             defaultVendor: String(item.defaultVendor || "").trim(),
             nonStocked: Boolean(item.nonStocked),
             onHand: item.onHand,
+            imageUrl: String(item.imageUrl || "").trim(),
+            productName: String(item.productName || "").trim(),
           },
         ]),
     ).values(),
@@ -509,6 +515,8 @@ function createBlankItem(overrides = {}) {
     quantity: "",
     itemNumber: "",
     description: "",
+    imageUrl: "",
+    productName: "",
     path: "supplierDelivery",
     vendor: "",
     supplierAddress: "",
@@ -532,6 +540,8 @@ function createBlankStockItem() {
     quantity: "",
     itemNumber: "",
     description: "",
+    imageUrl: "",
+    productName: "",
     easilyDamaged: false,
   };
 }
@@ -967,13 +977,21 @@ function InventoryItemNumberInput({
   const [isOpen, setIsOpen] = useState(false);
   const normalizedQuery = normalizeInventorySearch(value);
   const itemByNumber = useMemo(
-    () =>
-      new Map(
-        catalog.map((item) => [
-          normalizeInventorySearch(item.itemNumber),
-          item,
-        ]),
-      ),
+    () => {
+      const lookup = new Map();
+      catalog.forEach((item) => {
+        lookup.set(normalizeInventorySearch(item.itemNumber), item);
+        (Array.isArray(item.alternateSkus) ? item.alternateSkus : []).forEach(
+          (alternateSku) => {
+            const alternateSkuKey = normalizeInventorySearch(alternateSku);
+            if (alternateSkuKey && !lookup.has(alternateSkuKey)) {
+              lookup.set(alternateSkuKey, item);
+            }
+          },
+        );
+      });
+      return lookup;
+    },
     [catalog],
   );
   const suggestions = useMemo(() => {
@@ -989,6 +1007,12 @@ function InventoryItemNumberInput({
     for (const item of catalog) {
       const normalizedNumber = normalizeInventorySearch(item.itemNumber);
       const normalizedDescription = normalizeInventorySearch(item.description);
+      const normalizedAliases = normalizeInventorySearch(
+        [
+          ...(Array.isArray(item.alternateSkus) ? item.alternateSkus : []),
+          ...(Array.isArray(item.tags) ? item.tags : []),
+        ].join(" "),
+      );
       const normalizedMetadata = normalizeInventorySearch(
         [item.brand, item.groupSection, item.defaultVendor]
           .filter(Boolean)
@@ -997,6 +1021,7 @@ function InventoryItemNumberInput({
       const searchableText = [
         normalizedNumber,
         normalizedDescription,
+        normalizedAliases,
         normalizedMetadata,
       ].join(" ");
       const matchesEveryToken = queryTokens.every((token) =>
@@ -1006,16 +1031,20 @@ function InventoryItemNumberInput({
 
       if (normalizedNumber.startsWith(normalizedQuery)) {
         score = 0;
-      } else if (normalizedDescription.startsWith(normalizedQuery)) {
+      } else if (normalizedAliases.startsWith(normalizedQuery)) {
         score = 1;
-      } else if (normalizedNumber.includes(normalizedQuery)) {
+      } else if (normalizedDescription.startsWith(normalizedQuery)) {
         score = 2;
-      } else if (normalizedDescription.includes(normalizedQuery)) {
+      } else if (normalizedNumber.includes(normalizedQuery)) {
         score = 3;
-      } else if (matchesEveryToken) {
+      } else if (normalizedAliases.includes(normalizedQuery)) {
         score = 4;
-      } else if (normalizedMetadata.includes(normalizedQuery)) {
+      } else if (normalizedDescription.includes(normalizedQuery)) {
         score = 5;
+      } else if (matchesEveryToken) {
+        score = 6;
+      } else if (normalizedMetadata.includes(normalizedQuery)) {
+        score = 7;
       }
 
       if (score !== null) {
@@ -1062,7 +1091,7 @@ function InventoryItemNumberInput({
         onFocus={() => setIsOpen(true)}
         onBlur={() => window.setTimeout(() => setIsOpen(false), 120)}
         autoComplete="off"
-        placeholder="Item # or description"
+        placeholder="Item #, alternate SKU, tag, or description"
       />
       {isOpen && normalizedQuery && suggestions.length > 0 ? (
         <div className="absolute left-0 top-[calc(100%+0.4rem)] z-30 max-h-96 w-[min(42rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-2xl">
@@ -1076,8 +1105,12 @@ function InventoryItemNumberInput({
               type="button"
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => selectItem(item)}
-              className="group mb-1 grid w-full grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 rounded-xl border border-transparent px-3 py-3 text-left transition last:mb-0 hover:border-blue-200 hover:bg-blue-50"
+              className="group mb-1 grid w-full grid-cols-[56px_minmax(0,1fr)_auto] gap-x-3 gap-y-1 rounded-xl border border-transparent px-3 py-3 text-left transition last:mb-0 hover:border-blue-200 hover:bg-blue-50"
             >
+              <InventoryProductThumbnail
+                item={item}
+                className="row-span-3 h-14 w-14"
+              />
               <span className="w-fit rounded-lg bg-slate-950 px-2.5 py-1 text-xs font-black tracking-wide text-white transition group-hover:bg-blue-700">
                 {item.itemNumber}
               </span>
@@ -1096,12 +1129,12 @@ function InventoryItemNumberInput({
                     ? `${item.onHand} on hand`
                     : "Stock item"}
               </span>
-              <span className="col-span-2 line-clamp-2 text-sm font-black leading-5 text-slate-900">
+              <span className="col-span-2 col-start-2 line-clamp-2 text-sm font-black leading-5 text-slate-900">
                 {item.manualDescription
                   ? "Enter a shipment label such as Order 1 or Basement"
                   : item.description || "No description listed"}
               </span>
-              <span className="col-span-2 truncate text-[10px] font-black uppercase tracking-[0.1em] text-slate-400">
+              <span className="col-span-2 col-start-2 truncate text-[10px] font-black uppercase tracking-[0.1em] text-slate-400">
                 {[
                   item.brand ||
                     (item.groupSection
@@ -1110,6 +1143,10 @@ function InventoryItemNumberInput({
                   item.defaultVendor
                     ? `Vendor: ${item.defaultVendor}`
                     : "",
+                  item.alternateSkus?.length
+                    ? `Alt: ${item.alternateSkus.join(", ")}`
+                    : "",
+                  item.tags?.length ? `Tags: ${item.tags.join(", ")}` : "",
                 ]
                   .filter(Boolean)
                   .join(" · ")}
@@ -1119,6 +1156,34 @@ function InventoryItemNumberInput({
         </div>
       ) : null}
     </div>
+  );
+}
+
+function InventoryProductThumbnail({ item, className = "h-12 w-12" }) {
+  const [imageFailed, setImageFailed] = useState(false);
+  const imageUrl = String(item?.imageUrl || "").trim();
+
+  useEffect(() => {
+    setImageFailed(false);
+  }, [imageUrl]);
+
+  return (
+    <span
+      className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm ${className}`}
+      aria-hidden="true"
+    >
+      {imageUrl && !imageFailed ? (
+        <img
+          src={imageUrl}
+          alt=""
+          className="h-full w-full object-contain p-1"
+          loading="lazy"
+          onError={() => setImageFailed(true)}
+        />
+      ) : (
+        <Package className="h-5 w-5 text-slate-300" />
+      )}
+    </span>
   );
 }
 
@@ -1280,6 +1345,7 @@ function ChoiceButton({
  *   vendorOptions?: string[];
  *   supplierAddressMap?: Record<string, string>;
  *   removedInventoryItemNumbers?: string[];
+ *   customInventoryItems?: Array<Record<string, any>>;
  *   calendarBlockOffs?: Array<Record<string, any>>;
  *   existingOrderSources?: Record<string, Array<Record<string, any>>>;
  *   onProcessOrder?: (orderPayload: Record<string, any>, onProgress?: (stage: string) => void) => Promise<Record<string, any> | void>;
@@ -1297,6 +1363,7 @@ export default function OrderFlowPage({
   vendorOptions = [],
   supplierAddressMap = {},
   removedInventoryItemNumbers = [],
+  customInventoryItems = [],
   calendarBlockOffs = [],
   existingOrderSources = {},
   onProcessOrder,
@@ -1521,14 +1588,54 @@ export default function OrderFlowPage({
         normalizeInventorySearch(itemNumber),
       ),
     );
-
-    return inventoryCatalog.filter(
-      (item) =>
-        !removedItemNumberSet.has(
-          normalizeInventorySearch(item.itemNumber),
-        ),
+    const mergedCatalog = new Map(
+      inventoryCatalog.map((item) => [
+        normalizeInventorySearch(item.itemNumber),
+        item,
+      ]),
     );
-  }, [removedInventoryItemNumbers]);
+
+    customInventoryItems.forEach((item) => {
+      const itemNumber = String(item?.itemNumber || "").trim();
+      const itemKey = normalizeInventorySearch(itemNumber);
+      if (!itemKey) return;
+
+      mergedCatalog.set(itemKey, {
+        itemNumber,
+        description: String(item?.description || "").trim(),
+        productName: String(item?.productName || "").trim(),
+        brand: String(item?.brand || "").trim(),
+        tags: Array.isArray(item?.tags) ? item.tags : [],
+        alternateSkus: Array.isArray(item?.alternateSkus)
+          ? item.alternateSkus
+          : [],
+        groupSection:
+          String(item?.groupSection || "Uncategorized").trim() ||
+          "Uncategorized",
+        defaultVendor: String(item?.defaultVendor || "").trim(),
+        nonStocked: Boolean(item?.nonStocked),
+        onHand:
+          item?.onHand === null || item?.onHand === undefined
+            ? null
+            : Number(item.onHand),
+        imageUrl: String(item?.imageUrl || "").trim(),
+      });
+    });
+
+    return Array.from(mergedCatalog.values())
+      .filter(
+        (item) =>
+          !removedItemNumberSet.has(
+            normalizeInventorySearch(item.itemNumber),
+          ),
+      )
+      .sort((left, right) =>
+        left.itemNumber.localeCompare(right.itemNumber, "en-US", {
+          numeric: true,
+          sensitivity: "base",
+        }),
+      );
+  }, [customInventoryItems, removedInventoryItemNumbers]);
 
   const editingItem = items.find((item) => item.id === editingItemId);
   const selectedUnloadType =
@@ -3195,9 +3302,22 @@ export default function OrderFlowPage({
                   className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
                 >
                   <div className="mb-3 flex items-center justify-between gap-3">
-                    <p className="text-sm font-black text-slate-950">
-                      Item {index + 1}
-                    </p>
+                    <div className="flex min-w-0 items-center gap-3">
+                      <InventoryProductThumbnail
+                        item={item}
+                        className="h-16 w-16 sm:h-20 sm:w-20"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-sm font-black text-slate-950">
+                          Item {index + 1}
+                        </p>
+                        {item.productName ? (
+                          <p className="truncate text-xs font-bold text-slate-500">
+                            {item.productName}
+                          </p>
+                        ) : null}
+                      </div>
+                    </div>
                     <button
                       type="button"
                       onClick={() => deleteStockItem(item.id)}
@@ -3226,12 +3346,18 @@ export default function OrderFlowPage({
                         value={item.itemNumber}
                         catalog={availableInventoryCatalog}
                         onChange={(itemNumber) =>
-                          updateStockItem(item.id, { itemNumber })
+                          updateStockItem(item.id, {
+                            itemNumber,
+                            imageUrl: "",
+                            productName: "",
+                          })
                         }
                         onSelect={(inventoryItem) => {
                           updateStockItem(item.id, {
                             itemNumber: inventoryItem.itemNumber,
                             description: inventoryItem.description,
+                            imageUrl: inventoryItem.imageUrl || "",
+                            productName: inventoryItem.productName || "",
                           });
                           if (inventoryItem.defaultVendor) {
                             updateStockVendor(inventoryItem.defaultVendor);
@@ -4365,9 +4491,16 @@ export default function OrderFlowPage({
                         : "sm:grid-cols-[42px_130px_minmax(180px,1fr)_190px_150px_96px]"
                     }`}
                   >
-                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-100 text-xs font-black text-slate-500">
-                      {index + 1}
-                    </span>
+                    {item.imageUrl ? (
+                      <InventoryProductThumbnail
+                        item={item}
+                        className="h-10 w-10"
+                      />
+                    ) : (
+                      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-100 text-xs font-black text-slate-500">
+                        {index + 1}
+                      </span>
+                    )}
                     <div className="flex items-baseline gap-2">
                       <span className="text-[10px] font-black uppercase tracking-[0.14em] text-slate-400">
                         QTY
@@ -4444,9 +4577,16 @@ export default function OrderFlowPage({
               >
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex min-w-0 items-center gap-3">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white text-sm font-black text-blue-700 shadow-sm">
-                      {index + 1}
-                    </span>
+                    {item.imageUrl ? (
+                      <InventoryProductThumbnail
+                        item={item}
+                        className="h-16 w-16 sm:h-20 sm:w-20"
+                      />
+                    ) : (
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white text-sm font-black text-blue-700 shadow-sm">
+                        {index + 1}
+                      </span>
+                    )}
                     <div className="min-w-0">
                       <p className="text-[11px] font-black uppercase tracking-[0.16em] text-blue-600">
                         Item {index + 1}
@@ -4454,6 +4594,11 @@ export default function OrderFlowPage({
                       <p className="truncate text-lg font-black text-slate-950">
                         {item.description || "New material"}
                       </p>
+                      {item.productName ? (
+                        <p className="mt-1 truncate text-xs font-bold text-slate-500">
+                          {item.productName}
+                        </p>
+                      ) : null}
                     </div>
                   </div>
                   {isReturnWorkflow ? (
@@ -4491,13 +4636,19 @@ export default function OrderFlowPage({
                       value={item.itemNumber}
                       catalog={availableInventoryCatalog}
                       onChange={(itemNumber) =>
-                        updateItem(item.id, { itemNumber })
+                        updateItem(item.id, {
+                          itemNumber,
+                          imageUrl: "",
+                          productName: "",
+                        })
                       }
                       onSelect={(inventoryItem) => {
                         if (inventoryItem.manualDescription) {
                           updateItem(item.id, {
                             itemNumber: inventoryItem.itemNumber,
                             description: "",
+                            imageUrl: "",
+                            productName: "",
                             ...(isVendorReturnOrder
                               ? {
                                   path: "vendorReturn",
@@ -4523,6 +4674,8 @@ export default function OrderFlowPage({
                           updateItem(item.id, {
                             itemNumber: inventoryItem.itemNumber,
                             description: inventoryItem.description,
+                            imageUrl: inventoryItem.imageUrl || "",
+                            productName: inventoryItem.productName || "",
                             ...(isVendorReturnOrder
                               ? {
                                   path: "vendorReturn",
@@ -4547,6 +4700,8 @@ export default function OrderFlowPage({
                         updateItem(item.id, {
                           itemNumber: inventoryItem.itemNumber,
                           description: inventoryItem.description,
+                          imageUrl: inventoryItem.imageUrl || "",
+                          productName: inventoryItem.productName || "",
                           ...(!isReturnWorkflow && item.path === "inStock"
                             ? { path: "supplierDelivery" }
                             : {}),
@@ -5122,7 +5277,14 @@ export default function OrderFlowPage({
                     className="rounded-2xl border border-slate-200 bg-white px-4 py-3"
                   >
                     <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
+                      <div className="flex min-w-0 items-start gap-3">
+                        {item.imageUrl ? (
+                          <InventoryProductThumbnail
+                            item={item}
+                            className="h-14 w-14"
+                          />
+                        ) : null}
+                        <div className="min-w-0">
                         <p className="truncate font-black text-slate-950">
                           {item.quantity ? `QTY ${item.quantity} · ` : ""}
                           {item.description || "Unnamed item"}
@@ -5156,6 +5318,7 @@ export default function OrderFlowPage({
                                 ) || "No date"
                               }`}
                         </p>
+                        </div>
                       </div>
                       {isReturnWorkflow ? (
                         <span className={`rounded-full border px-3 py-1.5 text-[11px] font-black uppercase tracking-[0.1em] ${
