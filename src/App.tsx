@@ -141,6 +141,7 @@ import {
   deleteEmailListEntry,
   subscribeToEmailList,
 } from "./utils/emailListStorage";
+import { subscribeToEmployeeRecords } from "./utils/employeeRecordStorage";
 import {
   saveSalesReport,
   subscribeToSalesReports,
@@ -308,6 +309,7 @@ const TheirTruckOverviewPage = lazy(
 const TheirTruckPOPage = lazy(() => import("./pages/TheirTruckPOPage"));
 const TracePage = lazy(() => import("./pages/TracePage"));
 const UserAdminPage = lazy(() => import("./pages/UserAdminPage"));
+const EmployeeRecordsPage = lazy(() => import("./pages/EmployeeRecordsPage"));
 const VendorSettingsPage = lazy(() => import("./pages/VendorSettingsPage"));
 const YardDocumentsPage = lazy(() => import("./pages/YardDocumentsPage"));
 const YardMapPage = lazy(() => import("./pages/YardMapPage"));
@@ -318,6 +320,7 @@ const PAST_DELIVERY_DELETE_CODE = "1905";
 const PROTECTED_OFFICE_PAGE_IDS = new Set([
   "admin",
   "user-admin",
+  "employee-records",
   "email-list",
   "delivery-settings",
   "route-areas",
@@ -1447,6 +1450,7 @@ function getAllowedPageIdsForRole(role: string) {
       "fleet",
       "admin",
       "user-admin",
+      "employee-records",
       "email-list",
       "delivery-settings",
       "route-areas",
@@ -1515,6 +1519,7 @@ function getAllowedPageIdsForRole(role: string) {
       "accounting-customers",
       "customer-payment-links",
       "admin",
+      "employee-records",
       "email-list",
       "delivery-settings",
       "route-areas",
@@ -2255,6 +2260,9 @@ export default function App() {
   const [emailList, setEmailList] = useState<EmailListEntry[]>([]);
   const [salesReports, setSalesReports] = useState<SalesReport[]>([]);
   const [vehicleSettings, setVehicleSettings] = useState<VehicleSetting[]>([]);
+  const [employeeRecords, setEmployeeRecords] = useState<
+    Array<Record<string, unknown>>
+  >([]);
   const [deliverySettings, setDeliverySettings] =
     useState<DeliverySettings>(defaultDeliveryScheduleSettings);
   const [vendorSettings, setVendorSettings] =
@@ -2575,6 +2583,7 @@ export default function App() {
     [
       "admin",
       "user-admin",
+      "employee-records",
       "email-list",
       "delivery-settings",
       "route-areas",
@@ -3134,6 +3143,24 @@ export default function App() {
   }, [canReadAdmin, canReadDeliveries, isApproved]);
 
   useEffect(() => {
+    if (!isApproved || !canReadAdmin) {
+      setEmployeeRecords([]);
+      return () => {};
+    }
+
+    return subscribeToEmployeeRecords(
+      (savedEmployeeRecords: Array<Record<string, unknown>>) => {
+        setEmployeeRecords(savedEmployeeRecords);
+        setSyncError("");
+      },
+      (error: Error) => {
+        console.error("Unable to sync employee records:", error);
+        reportBackgroundSyncError(error);
+      },
+    );
+  }, [canReadAdmin, isApproved]);
+
+  useEffect(() => {
     if (!isApproved || userRole === "supplier") {
       setVendorSettings(defaultVendorSettings);
       return () => {};
@@ -3484,6 +3511,7 @@ export default function App() {
       setStockingHandbookItems([]);
       setEmailList([]);
       setSalesReports([]);
+      setEmployeeRecords([]);
       setIsLoading(false);
       return;
     }
@@ -9218,7 +9246,7 @@ export default function App() {
       return (
         <SectionHubPage
           title="Admin"
-          description="Control user access and email list tools."
+          description="Control user access, employee records, and office settings."
           icon={ShieldCheck}
           headerAccessory={
             isSuperAdmin && dashboardPreviewUsers.length > 0 ? (
@@ -9268,6 +9296,14 @@ export default function App() {
               note: "Known sign-ins",
             },
             {
+              icon: UserRound,
+              label: "Employees",
+              value: employeeRecords.filter(
+                (record) => record.status !== "archived",
+              ).length,
+              note: "Active records",
+            },
+            {
               icon: ShieldCheck,
               label: "Pending",
               value: pendingUsers.length,
@@ -9310,6 +9346,21 @@ export default function App() {
                   metricLabel: "Pending",
                   tone: pendingUsers.length > 0 ? "warning" : "dispatch",
                   onClick: () => setCurrentPage("user-admin"),
+                }
+              : null,
+            effectiveAllowedPageIds.includes("employee-records")
+              ? {
+                  icon: UsersRound,
+                  label: "People",
+                  title: "Employees",
+                  description:
+                    "Track start dates, 90-day reviews, anniversaries, and departures.",
+                  metric: employeeRecords.filter(
+                    (record) => record.status !== "archived",
+                  ).length,
+                  metricLabel: "Active",
+                  tone: "schedule",
+                  onClick: () => setCurrentPage("employee-records"),
                 }
               : null,
             effectiveAllowedPageIds.includes("email-list")
@@ -9613,6 +9664,15 @@ export default function App() {
             vendors={activeVendors}
             currentUserProfile={userProfile}
             onUpdateUserProfile={handleUpdateUserProfile}
+            onPageChange={navigateToPage}
+          />
+        );
+
+      case "employee-records":
+        return (
+          <EmployeeRecordsPage
+            records={employeeRecords}
+            currentUser={currentUserCreator}
             onPageChange={navigateToPage}
           />
         );
@@ -10684,6 +10744,7 @@ export default function App() {
               supplierRuns={canReadSouth ? supplierRuns : []}
               checkIns={canReadReceiving ? checkIns : []}
               deliveries={canReadDeliveries ? deliveries : []}
+              employeeRecords={canReadAdmin ? employeeRecords : []}
             />
           ) : null}
 

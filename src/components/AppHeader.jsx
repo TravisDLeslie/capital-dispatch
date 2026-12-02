@@ -291,6 +291,7 @@ function getCurrentPageLabel(currentPage) {
   if (
     [
       "user-admin",
+      "employee-records",
       "email-list",
       "delivery-settings",
       "route-areas",
@@ -416,6 +417,7 @@ function getCurrentPageGroup(currentPage) {
     currentPage === "admin" ||
     [
       "user-admin",
+      "employee-records",
       "email-list",
       "delivery-settings",
       "route-areas",
@@ -1011,6 +1013,7 @@ export default function AppHeader({
             allowedPageIds.some((pageId) =>
               [
                 "user-admin",
+                "employee-records",
                 "email-list",
                 "delivery-settings",
                 "route-areas",

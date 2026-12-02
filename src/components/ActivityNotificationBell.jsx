@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Bell,
+  CalendarClock,
   CheckCheck,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   PackageCheck,
+  PartyPopper,
   Warehouse,
   X,
 } from "lucide-react";
@@ -307,7 +309,62 @@ function getStoredState(storageKey) {
   }
 }
 
-function buildNotifications({ supplierRuns, checkIns, deliveries }) {
+function parseDateOnly(value) {
+  const normalized = getString(value);
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(normalized)) return null;
+
+  const [year, month, day] = normalized.split("-").map(Number);
+  const date = new Date(year, month - 1, day, 12);
+
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function formatMilestoneDate(date) {
+  return new Intl.DateTimeFormat("en-US", {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  }).format(date);
+}
+
+function startOfLocalDay(date = new Date()) {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+function getDaysUntil(date) {
+  return Math.ceil(
+    (startOfLocalDay(date).getTime() - startOfLocalDay().getTime()) / 86400000,
+  );
+}
+
+function getNextWorkAnniversary(startDate) {
+  const start = parseDateOnly(startDate);
+
+  if (!start) return null;
+
+  const today = startOfLocalDay();
+  const firstAnniversaryYear = start.getFullYear() + 1;
+  let year = Math.max(today.getFullYear(), firstAnniversaryYear);
+  let date = new Date(year, start.getMonth(), start.getDate(), 12);
+
+  if (date < today) {
+    year += 1;
+    date = new Date(year, start.getMonth(), start.getDate(), 12);
+  }
+
+  return {
+    date,
+    years: year - start.getFullYear(),
+  };
+}
+
+function buildNotifications({
+  supplierRuns,
+  checkIns,
+  deliveries,
+  employeeRecords,
+}) {
   const notifications = [];
 
   (Array.isArray(supplierRuns) ? supplierRuns : []).forEach((run) => {
@@ -488,6 +545,88 @@ function buildNotifications({ supplierRuns, checkIns, deliveries }) {
     },
   );
 
+  (Array.isArray(employeeRecords) ? employeeRecords : []).forEach(
+    (employee, employeeIndex) => {
+      if (getString(employee?.status).toLowerCase() === "archived") return;
+
+      const employeeId =
+        getString(employee?.id) || `employee-${employeeIndex}`;
+      const fullName = getString(employee?.fullName) || "Employee";
+      const reviewDate = parseDateOnly(employee?.review90Date);
+      const reviewCompleted =
+        employee?.review90Completed === true ||
+        Boolean(employee?.review90CompletedAt);
+      const reviewReminderEnabled =
+        employee?.reviewNotificationEnabled !== false;
+
+      if (reviewDate && reviewReminderEnabled && !reviewCompleted) {
+        const daysUntil = getDaysUntil(reviewDate);
+
+        if (daysUntil <= 14) {
+          const dateLabel = formatMilestoneDate(reviewDate);
+          const timing =
+            daysUntil < 0
+              ? `${Math.abs(daysUntil)} day${Math.abs(daysUntil) === 1 ? "" : "s"} overdue`
+              : daysUntil === 0
+                ? "due today"
+                : `due in ${daysUntil} day${daysUntil === 1 ? "" : "s"}`;
+
+          notifications.push({
+            id: `employee-review:${employeeId}:${employee.review90Date}`,
+            type: "employee-review",
+            timestamp: reviewDate.getTime(),
+            title: `90-day review ${timing}`,
+            message: `${fullName} · ${dateLabel}`,
+            detail: getString(employee?.review90Notes),
+            summary: `${fullName}'s 90-day review is ${timing}. The review date is ${dateLabel}.`,
+            facts: getFacts([
+              { label: "Employee", value: fullName },
+              { label: "Start date", value: employee?.startDate },
+              { label: "Review date", value: dateLabel },
+              { label: "Status", value: timing },
+            ]),
+            products: [],
+            photos: [],
+          });
+        }
+      }
+
+      if (employee?.anniversaryNotificationEnabled === false) return;
+
+      const anniversary = getNextWorkAnniversary(employee?.startDate);
+
+      if (!anniversary) return;
+
+      const daysUntilAnniversary = getDaysUntil(anniversary.date);
+
+      if (daysUntilAnniversary < 0 || daysUntilAnniversary > 14) return;
+
+      const anniversaryDateLabel = formatMilestoneDate(anniversary.date);
+      const anniversaryTiming =
+        daysUntilAnniversary === 0
+          ? "today"
+          : `in ${daysUntilAnniversary} day${daysUntilAnniversary === 1 ? "" : "s"}`;
+
+      notifications.push({
+        id: `employee-anniversary:${employeeId}:${anniversary.date.getFullYear()}`,
+        type: "employee-anniversary",
+        timestamp: anniversary.date.getTime(),
+        title: `${anniversary.years}-year work anniversary`,
+        message: `${fullName} · ${anniversaryTiming}`,
+        detail: anniversaryDateLabel,
+        summary: `${fullName} reaches ${anniversary.years} year${anniversary.years === 1 ? "" : "s"} with Capital Lumber ${anniversaryTiming}, on ${anniversaryDateLabel}.`,
+        facts: getFacts([
+          { label: "Employee", value: fullName },
+          { label: "Start date", value: employee?.startDate },
+          { label: "Anniversary", value: anniversaryDateLabel },
+          { label: "Years employed", value: String(anniversary.years) },
+        ]),
+        products: [],
+        photos: [],
+      });
+    },
+  );
+
   return notifications
     .sort((left, right) => right.timestamp - left.timestamp)
     .slice(0, MAX_NOTIFICATIONS);
@@ -515,6 +654,20 @@ const notificationStyles = {
     icon: "bg-emerald-600 text-white",
     labelClass: "text-emerald-700",
   },
+  "employee-review": {
+    Icon: CalendarClock,
+    label: "Employee review",
+    unread: "border-violet-200 bg-violet-50",
+    icon: "bg-violet-600 text-white",
+    labelClass: "text-violet-700",
+  },
+  "employee-anniversary": {
+    Icon: PartyPopper,
+    label: "Work anniversary",
+    unread: "border-sky-200 bg-sky-50",
+    icon: "bg-sky-600 text-white",
+    labelClass: "text-sky-700",
+  },
 };
 
 /**
@@ -523,6 +676,7 @@ const notificationStyles = {
  *   supplierRuns?: any[];
  *   checkIns?: any[];
  *   deliveries?: any[];
+ *   employeeRecords?: any[];
  * }} props
  */
 export default function ActivityNotificationBell({
@@ -530,6 +684,7 @@ export default function ActivityNotificationBell({
   supplierRuns = [],
   checkIns = [],
   deliveries = [],
+  employeeRecords = [],
 }) {
   const rootRef = useRef(null);
   const storageKey = `capital-lumber-activity-alerts:${currentUserKey || "user"}`;
@@ -542,8 +697,14 @@ export default function ActivityNotificationBell({
   );
 
   const notifications = useMemo(
-    () => buildNotifications({ supplierRuns, checkIns, deliveries }),
-    [supplierRuns, checkIns, deliveries],
+    () =>
+      buildNotifications({
+        supplierRuns,
+        checkIns,
+        deliveries,
+        employeeRecords,
+      }),
+    [supplierRuns, checkIns, deliveries, employeeRecords],
   );
 
   const readIds = useMemo(
@@ -853,8 +1014,8 @@ export default function ActivityNotificationBell({
                   No activity alerts
                 </p>
                 <p className="mt-1 text-xs font-semibold text-slate-500">
-                  New South pickups, check-ins, and completed deliveries will
-                  show here.
+                  New South pickups, check-ins, completed deliveries, and
+                  employee milestones will show here.
                 </p>
               </div>
             )}

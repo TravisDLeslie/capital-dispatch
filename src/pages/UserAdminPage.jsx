@@ -199,6 +199,7 @@ const permissionGroups = [
     permissions: [
       { id: "admin", label: "Admin" },
       { id: "user-admin", label: "User Access" },
+      { id: "employee-records", label: "Employee Records" },
       { id: "email-list", label: "Email List" },
       { id: "delivery-settings", label: "Delivery Settings" },
       { id: "route-areas", label: "Route Areas" },
