@@ -129,7 +129,9 @@ service cloud.firestore {
       return signedIn() &&
         request.auth.token.email is string &&
         request.auth.token.email in [
-          "cann0nhyde32@gmail.com"
+          "cann0nhyde32@gmail.com",
+          "chad.cardetailer@gmail.com",
+          "tdcarr95@gmail.com"
         ];
     }
 

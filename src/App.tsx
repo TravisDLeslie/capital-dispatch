@@ -827,6 +827,8 @@ function getDeliveryDriverName(
 
 const YARD_TEAM_BOARD_BLOCKED_EMAILS = new Set([
   "cann0nhyde32@gmail.com",
+  "chad.cardetailer@gmail.com",
+  "tdcarr95@gmail.com",
 ]);
 
 function isYardTeamBoardBlockedForUser(
@@ -9856,6 +9858,7 @@ export default function App() {
             yardTasks={yardTasks}
             currentUser={currentUserCreator}
             employeeOptions={approvedEmployeeNames}
+            employeeAliasMap={employeeAliasMap}
             canManageTasks={canManageYardTasks}
             onSaveTask={handleSaveYardTask}
             onUpdateTask={handleUpdateYardTask}

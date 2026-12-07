@@ -52,29 +52,60 @@ function normalizeName(value) {
   return String(value || "").trim().toLowerCase();
 }
 
-function isAssignedToCurrentUser(task, currentUser) {
+function normalizeEmployeeKey(value) {
+  return normalizeName(value).replace(/[^a-z0-9]/g, "");
+}
+
+function getCanonicalEmployeeName(value, employeeAliasMap = {}) {
+  const rawName = String(value || "").trim();
+  return employeeAliasMap[normalizeEmployeeKey(rawName)] || rawName;
+}
+
+function isAssignedToCurrentUser(task, currentUser, employeeAliasMap = {}) {
+  const currentUserId = String(currentUser?.uid || currentUser?.id || "").trim();
+  const assignedUserId = String(
+    task?.assignedToId || task?.assignedUserId || "",
+  ).trim();
+
+  if (currentUserId && assignedUserId && currentUserId === assignedUserId) {
+    return true;
+  }
+
+  const currentUserEmail = normalizeName(currentUser?.email);
+  const assignedUserEmail = normalizeName(
+    task?.assignedToEmail || task?.assignedUserEmail,
+  );
+
+  if (
+    currentUserEmail &&
+    assignedUserEmail &&
+    currentUserEmail === assignedUserEmail
+  ) {
+    return true;
+  }
+
   const assignedTo = normalizeName(task.assignedTo);
 
   if (!assignedTo) {
     return false;
   }
 
-  const displayName = normalizeName(
-    currentUser?.name || currentUser?.displayName,
+  const canonicalAssignee = normalizeEmployeeKey(
+    getCanonicalEmployeeName(assignedTo, employeeAliasMap),
   );
-  const emailName = normalizeName(
-    String(currentUser?.email || "").split("@")[0],
-  );
-  const firstName = displayName.split(/\s+/)[0] || "";
+  const displayName = String(
+    currentUser?.name || currentUser?.displayName || "",
+  ).trim();
+  const emailName = String(currentUser?.email || "").split("@")[0] || "";
 
-  return [displayName, firstName, emailName]
+  return [displayName, emailName]
+    .map((candidate) =>
+      normalizeEmployeeKey(
+        getCanonicalEmployeeName(candidate, employeeAliasMap),
+      ),
+    )
     .filter(Boolean)
-    .some(
-      (userName) =>
-        assignedTo === userName ||
-        assignedTo.includes(userName) ||
-        userName.includes(assignedTo),
-    );
+    .some((candidate) => candidate === canonicalAssignee);
 }
 
 function isSameAssignedPerson(firstValue, secondValue) {
@@ -261,6 +292,7 @@ function YardTaskCard({
  *   yardTasks: any[];
  *   currentUser?: Record<string, any> | null;
  *   employeeOptions?: string[];
+ *   employeeAliasMap?: Record<string, string>;
  *   canManageTasks?: boolean;
  *   onSaveTask?: Function;
  *   onUpdateTask?: Function;
@@ -272,6 +304,7 @@ export default function YardTasksPage({
   yardTasks,
   currentUser,
   employeeOptions = [],
+  employeeAliasMap = {},
   canManageTasks = false,
   onSaveTask,
   onUpdateTask,
@@ -312,25 +345,28 @@ export default function YardTasksPage({
   );
   const assignedToMeCount = useMemo(
     () =>
-      openTasks.filter((task) => isAssignedToCurrentUser(task, currentUser))
-        .length,
-    [currentUser, openTasks],
+      openTasks.filter((task) =>
+        isAssignedToCurrentUser(task, currentUser, employeeAliasMap),
+      ).length,
+    [currentUser, employeeAliasMap, openTasks],
   );
   const visibleOpenTasks = useMemo(
     () =>
       viewMode === "mine"
-        ? openTasks.filter((task) => isAssignedToCurrentUser(task, currentUser))
+        ? openTasks.filter((task) =>
+            isAssignedToCurrentUser(task, currentUser, employeeAliasMap),
+          )
         : openTasks,
-    [currentUser, openTasks, viewMode],
+    [currentUser, employeeAliasMap, openTasks, viewMode],
   );
   const visibleCompletedTasks = useMemo(
     () =>
       viewMode === "mine"
         ? completedTasks.filter((task) =>
-            isAssignedToCurrentUser(task, currentUser),
+            isAssignedToCurrentUser(task, currentUser, employeeAliasMap),
           )
         : completedTasks,
-    [completedTasks, currentUser, viewMode],
+    [completedTasks, currentUser, employeeAliasMap, viewMode],
   );
   const filteredTasks = useMemo(() => {
     const normalizedSearch = search.trim().toLowerCase();
@@ -687,7 +723,11 @@ export default function YardTasksPage({
             <YardTaskCard
               key={task.id}
               task={task}
-              isAssignedToMe={isAssignedToCurrentUser(task, currentUser)}
+              isAssignedToMe={isAssignedToCurrentUser(
+                task,
+                currentUser,
+                employeeAliasMap,
+              )}
               canManageTasks={canManageTasks}
               onRequestComplete={setTaskToComplete}
               onEditTask={startEditTask}
@@ -716,7 +756,11 @@ export default function YardTasksPage({
               <YardTaskCard
                 key={task.id}
                 task={task}
-                isAssignedToMe={isAssignedToCurrentUser(task, currentUser)}
+                isAssignedToMe={isAssignedToCurrentUser(
+                  task,
+                  currentUser,
+                  employeeAliasMap,
+                )}
                 canManageTasks={canManageTasks}
                 onRequestComplete={setTaskToComplete}
                 onEditTask={startEditTask}
