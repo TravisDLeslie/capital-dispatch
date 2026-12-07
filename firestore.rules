@@ -125,6 +125,19 @@ service cloud.firestore {
       return isAdmin() || hasAnyPermission(["yard-tasks"]);
     }
 
+    function isYardTeamBoardBlockedUser() {
+      return signedIn() &&
+        request.auth.token.email is string &&
+        request.auth.token.email in [
+          "cann0nhyde32@gmail.com"
+        ];
+    }
+
+    function canAccessYardTeamBoard() {
+      return !isYardTeamBoardBlockedUser() &&
+        (isAdmin() || hasAnyPermission(["yard-team-board", "yard-tasks"]));
+    }
+
     function canAccessYardMap() {
       return isAdmin() || hasAnyPermission(["yard-map"]);
     }
@@ -615,6 +628,10 @@ service cloud.firestore {
           isYardTaskCompletionOnlyUpdate()
         );
       allow create, delete: if isAdmin();
+    }
+
+    match /yardTeamMembers/{memberId} {
+      allow read, create, update, delete: if canAccessYardTeamBoard();
     }
 
     match /yardLocations/{yardLocationId} {

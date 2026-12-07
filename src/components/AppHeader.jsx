@@ -42,6 +42,11 @@ const navigationItems = [
   },
   {
     group: "Yard",
+    id: "yard-team-board",
+    label: "Team Board",
+  },
+  {
+    group: "Yard",
     id: "yard-tasks",
     label: "Yard Tasks",
   },
@@ -244,7 +249,7 @@ function getCurrentPageLabel(currentPage) {
     return "Receiving";
   }
 
-  if (["yard-tasks", "yard-map"].includes(currentPage)) {
+  if (["yard-team-board", "yard-tasks", "yard-map"].includes(currentPage)) {
     return "Yard";
   }
 
@@ -364,7 +369,7 @@ function getCurrentPageGroup(currentPage) {
     return "South";
   }
 
-  if (["yard-tasks", "yard-map"].includes(currentPage)) {
+  if (["yard-team-board", "yard-tasks", "yard-map"].includes(currentPage)) {
     return "Yard";
   }
 

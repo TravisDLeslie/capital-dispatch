@@ -313,6 +313,7 @@ const EmployeeRecordsPage = lazy(() => import("./pages/EmployeeRecordsPage"));
 const VendorSettingsPage = lazy(() => import("./pages/VendorSettingsPage"));
 const YardDocumentsPage = lazy(() => import("./pages/YardDocumentsPage"));
 const YardMapPage = lazy(() => import("./pages/YardMapPage"));
+const YardTeamBoardPage = lazy(() => import("./pages/YardTeamBoardPage"));
 const YardTasksPage = lazy(() => import("./pages/YardTasksPage"));
 
 const DELETE_PO_CODE = "3105";
@@ -824,6 +825,18 @@ function getDeliveryDriverName(
   return String(user?.driverName || getProfileDisplayName(user) || "").trim();
 }
 
+const YARD_TEAM_BOARD_BLOCKED_EMAILS = new Set([
+  "cann0nhyde32@gmail.com",
+]);
+
+function isYardTeamBoardBlockedForUser(
+  user: Partial<UserProfile> | null | undefined,
+) {
+  return YARD_TEAM_BOARD_BLOCKED_EMAILS.has(
+    String(user?.email || "").trim().toLowerCase(),
+  );
+}
+
 const LEGACY_ROLE_PAGE_IDS: Record<string, string[]> = {
   driver: [
     "dashboard",
@@ -845,7 +858,7 @@ const LEGACY_ROLE_PAGE_IDS: Record<string, string[]> = {
     "search",
     "trace",
   ],
-  "yard-tasks": ["dashboard", "yard-tasks", "yard-map"],
+  "yard-tasks": ["dashboard", "yard-team-board", "yard-tasks", "yard-map"],
   south: [
     "dashboard",
     "south",
@@ -1404,6 +1417,7 @@ function getAllowedPageIdsForRole(role: string) {
       "search",
       "trace",
       "yard-documents",
+      "yard-team-board",
       "yard-tasks",
       "yard-map",
       "documents",
@@ -1474,6 +1488,7 @@ function getAllowedPageIdsForRole(role: string) {
       "search",
       "trace",
       "yard-documents",
+      "yard-team-board",
       "yard-tasks",
       "yard-map",
       "documents",
@@ -2450,16 +2465,31 @@ export default function App() {
         getUserRole(selectedPreviewProfile, selectedPreviewProfile?.email),
       )
     : userRole;
-  const effectiveAllowedPageIds = isSuperAdmin
-    ? getAllowedPageIds(
-        effectiveUserRole,
-        selectedPreviewProfile?.permissions,
-        getWorkView(
-          selectedPreviewProfile,
-          getUserRole(selectedPreviewProfile, selectedPreviewProfile?.email),
-        ),
-      )
-    : allowedPageIds;
+  const effectiveAllowedPageIds = useMemo(() => {
+    const pageIds = isSuperAdmin
+      ? getAllowedPageIds(
+          effectiveUserRole,
+          selectedPreviewProfile?.permissions,
+          getWorkView(
+            selectedPreviewProfile,
+            getUserRole(selectedPreviewProfile, selectedPreviewProfile?.email),
+          ),
+        )
+      : allowedPageIds;
+    const effectiveProfile = isSuperAdmin
+      ? selectedPreviewProfile
+      : userProfile;
+
+    return isYardTeamBoardBlockedForUser(effectiveProfile)
+      ? pageIds.filter((pageId) => pageId !== "yard-team-board")
+      : pageIds;
+  }, [
+    allowedPageIds,
+    effectiveUserRole,
+    isSuperAdmin,
+    selectedPreviewProfile,
+    userProfile,
+  ]);
   const effectiveWorkView = isSuperAdmin
     ? getWorkView(
         selectedPreviewProfile,
@@ -2493,6 +2523,8 @@ export default function App() {
       "yard-documents",
     ].includes(pageId),
   );
+  const canReadYardTeamBoard =
+    effectiveAllowedPageIds.includes("yard-team-board");
   const canReadYardTasks = effectiveAllowedPageIds.includes("yard-tasks");
   const canReadYardMap = effectiveAllowedPageIds.includes("yard-map");
   const canReadYardDocuments =
@@ -9801,6 +9833,22 @@ export default function App() {
 
       case "bouncie":
         return <BounciePage onPageChange={setCurrentPage} />;
+
+      case "yard-team-board":
+        return canReadYardTeamBoard ? (
+          <YardTeamBoardPage
+            employeeNames={approvedEmployeeNames}
+            deliveries={deliveries}
+            supplierRuns={supplierRuns}
+            yardTasks={yardTasks}
+            orderBuilds={orderBuilds}
+            employeeAliasMap={employeeAliasMap}
+            currentUser={currentUserCreator}
+            onPageChange={setCurrentPage}
+            onSaveOrderBuild={handleSaveOrderBuild}
+            onSaveTask={handleSaveYardTask}
+          />
+        ) : null;
 
       case "yard-tasks":
         return canReadYardTasks ? (
