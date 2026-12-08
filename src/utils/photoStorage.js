@@ -36,6 +36,45 @@ export function getDeliveryPhotoUploadError(error) {
   return `Unable to save that delivery photo${code ? ` (${code})` : ""}. Check the connection and try again.`;
 }
 
+export function getReceivingPhotoUploadError(error) {
+  const code = String(error?.code || "").toLowerCase();
+  const message = String(error?.message || "").toLowerCase();
+
+  if (code.includes("storage/unauthorized")) {
+    return "Firebase Storage denied this receiving photo. Refresh the app and try again; if it continues, an administrator needs to publish the latest receiving-photo Storage rules.";
+  }
+
+  if (code.includes("storage/unauthenticated")) {
+    return "Your login expired. Refresh the app, sign in again, and retry the photo.";
+  }
+
+  if (code.includes("storage/quota-exceeded")) {
+    return "Receiving-photo storage is full. An administrator needs to check Firebase Storage billing or quota.";
+  }
+
+  if (code.includes("storage/retry-limit-exceeded")) {
+    return "The photo upload timed out. Check the connection and retry the photo.";
+  }
+
+  if (code.includes("storage/canceled")) {
+    return "The photo upload was canceled. Choose the photo again when you are ready.";
+  }
+
+  if (
+    code.includes("photo/decode-failed") ||
+    message.includes("decode") ||
+    message.includes("image format")
+  ) {
+    return "This phone photo format could not be prepared. Take a new photo in the app or choose a JPG, PNG, or WebP image.";
+  }
+
+  if (message.includes("firebase storage is not configured")) {
+    return "Firebase Storage is unavailable in this app build. Refresh the app and try again.";
+  }
+
+  return `Unable to save that receiving photo${code ? ` (${code})` : ""}. Check the connection and try again.`;
+}
+
 function readFileAsDataUrl(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -51,7 +90,13 @@ function loadImage(dataUrl) {
     const image = new Image();
 
     image.onload = () => resolve(image);
-    image.onerror = reject;
+    image.onerror = () => {
+      const error = new Error(
+        "The browser could not decode this image format.",
+      );
+      error.code = "photo/decode-failed";
+      reject(error);
+    };
     image.src = dataUrl;
   });
 }
@@ -95,6 +140,12 @@ function safePathSegment(value, label) {
 }
 
 export async function compressImageFile(file, options = {}) {
+  if (!(file instanceof Blob) || file.size <= 0) {
+    const error = new Error("The selected photo is empty or unavailable.");
+    error.code = "photo/invalid-file";
+    throw error;
+  }
+
   const objectUrl = URL.createObjectURL(file);
   let image;
 

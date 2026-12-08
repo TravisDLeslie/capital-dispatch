@@ -26,6 +26,7 @@ import { getFirebaseErrorMessage } from "../utils/firebaseErrorMessages";
 import { createId } from "../utils/idHelpers";
 import {
   compactReceivingPhoto,
+  getReceivingPhotoUploadError,
   uploadReceivingPhoto,
 } from "../utils/photoStorage";
 import { formatCustomerName } from "../utils/textFormatters";
@@ -1334,7 +1335,7 @@ export default function CheckInForm({
       );
     } catch (photoError) {
       console.error("Unable to prepare photo:", photoError);
-      setError("Unable to prepare that photo. Try taking it again.");
+      setError(getReceivingPhotoUploadError(photoError));
     } finally {
       setProcessingPhotoMaterialId("");
       event.target.value = "";

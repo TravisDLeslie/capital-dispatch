@@ -116,6 +116,31 @@ service firebase.storage {
       ]);
     }
 
+    function canUseReceivingPhotos() {
+      return isAdmin() || (
+        isApproved() && (
+          userProfile().workView == "receiving" ||
+          userProfile().workView == "dispatch-ops" ||
+          userProfile().workView == "south" ||
+          hasAnyPermission([
+            "south",
+            "supplier-runs-check",
+            "supplier-runs-dispatch",
+            "supplier-runs-calendar",
+            "south-calendar",
+            "receiving",
+            "check-in",
+            "today",
+            "search",
+            "trace",
+            "sales",
+            "order-flow",
+            "order-builds"
+          ])
+        )
+      );
+    }
+
     function isAllowedDeliveryOrderFile() {
       return request.resource.size <= 15 * 1024 * 1024 &&
         request.resource.contentType.matches(
@@ -187,10 +212,10 @@ service firebase.storage {
 
     match /receiving/{materialId}/{category}/{fileName} {
       allow read: if isApproved();
-      allow create, update: if canUseSouthPhotos() &&
+      allow create, update: if canUseReceivingPhotos() &&
         request.resource.size <= 12 * 1024 * 1024 &&
         request.resource.contentType.matches("image/.*");
-      allow delete: if canUseSouthPhotos();
+      allow delete: if canUseReceivingPhotos();
     }
 
     match /supplierRuns/{supplierRunId}/items/{itemId}/{fileName} {

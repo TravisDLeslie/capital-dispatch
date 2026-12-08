@@ -9,6 +9,7 @@ import {
   where,
 } from "firebase/firestore";
 import { db } from "./firebase";
+import { writeLocalJsonCache } from "./localJsonCache";
 
 const STORAGE_KEY = "dispatch-cl-deliveries";
 const DELIVERIES_COLLECTION = "deliveries";
@@ -31,17 +32,10 @@ function getLocalDeliveries() {
 }
 
 function saveLocalDeliveries(deliveries) {
-  try {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify(deliveries),
-    );
-
-    return true;
-  } catch (error) {
-    console.error("Unable to save deliveries:", error);
-    return false;
-  }
+  return writeLocalJsonCache(STORAGE_KEY, deliveries, {
+    stripInlineImages: Boolean(db),
+    recoverFromQuota: Boolean(db),
+  });
 }
 
 function sortDeliveries(deliveries) {

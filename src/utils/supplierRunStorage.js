@@ -10,6 +10,7 @@ import {
   where,
 } from "firebase/firestore";
 import { db } from "./firebase";
+import { writeLocalJsonCache } from "./localJsonCache";
 
 const STORAGE_KEY = "dispatch-cl-supplier-runs";
 const SUPPLIER_RUNS_COLLECTION = "supplierRuns";
@@ -32,17 +33,10 @@ function getLocalSupplierRuns() {
 }
 
 function saveLocalSupplierRuns(supplierRuns) {
-  try {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify(supplierRuns),
-    );
-
-    return true;
-  } catch (error) {
-    console.error("Unable to save supplier runs:", error);
-    return false;
-  }
+  return writeLocalJsonCache(STORAGE_KEY, supplierRuns, {
+    stripInlineImages: Boolean(db),
+    recoverFromQuota: Boolean(db),
+  });
 }
 
 function getSupplierRunsForMutation(knownSupplierRuns) {

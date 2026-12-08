@@ -11,6 +11,7 @@ import {
   updateDoc,
 } from "firebase/firestore";
 import { db } from "./firebase";
+import { writeLocalJsonCache } from "./localJsonCache";
 
 const STORAGE_KEY = "dispatch-cl-check-ins";
 const CHECK_INS_COLLECTION = "checkIns";
@@ -35,17 +36,10 @@ function getLocalCheckIns() {
 }
 
 function saveLocalCheckIns(checkIns) {
-  try {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify(checkIns),
-    );
-
-    return true;
-  } catch (error) {
-    console.error("Unable to save check-ins:", error);
-    return false;
-  }
+  return writeLocalJsonCache(STORAGE_KEY, checkIns, {
+    stripInlineImages: Boolean(db),
+    recoverFromQuota: Boolean(db),
+  });
 }
 
 export async function getCheckIns() {

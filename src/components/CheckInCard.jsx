@@ -19,7 +19,10 @@ import {
   formatTime,
 } from "../utils/dateHelpers";
 import { formatCustomerName } from "../utils/textFormatters";
-import { uploadReceivingPhoto } from "../utils/photoStorage";
+import {
+  getReceivingPhotoUploadError,
+  uploadReceivingPhoto,
+} from "../utils/photoStorage";
 
 const MAX_RECEIVING_PHOTOS_PER_MATERIAL = 15;
 const RECEIVING_PHOTO_UPLOAD_BATCH_SIZE = 2;
@@ -285,9 +288,7 @@ export default function CheckInCard({
       ]);
     } catch (error) {
       console.error("Unable to update receiving photo:", error);
-      setMaterialEditError(
-        "That photo could not be uploaded. Check the connection and try again.",
-      );
+      setMaterialEditError(getReceivingPhotoUploadError(error));
     } finally {
       setIsUploadingMaterialPhotos(false);
     }
