@@ -573,7 +573,13 @@ export default function CheckInCard({
   const previewPhotos = [];
   const seenPreviewPhotoUrls = new Set();
 
-  function addPreviewPhoto(photo, title, subtitle, tone = "location") {
+  function addPreviewPhoto(
+    photo,
+    title,
+    subtitle,
+    tone = "location",
+    materialIndex = null,
+  ) {
     const previewUrl = getPhotoPreviewUrl(photo);
     const fullUrl = getPhotoFullUrl(photo);
 
@@ -588,6 +594,7 @@ export default function CheckInCard({
       title,
       subtitle,
       tone,
+      materialIndex,
     });
   }
 
@@ -608,6 +615,7 @@ export default function CheckInCard({
         `Location Photo ${photoIndex + 1}`,
         materialName,
         "location",
+        index,
       );
     });
 
@@ -617,6 +625,7 @@ export default function CheckInCard({
         `Damage Photo ${photoIndex + 1}`,
         materialName,
         "damage",
+        index,
       );
     });
   });
@@ -1167,37 +1176,63 @@ export default function CheckInCard({
 
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {visiblePreviewPhotos.map((photo, index) => (
-                  <button
+                  <div
                     key={`${photo.dataUrl}-${index}`}
-                    type="button"
-                    onClick={() => setViewingPhoto(photo)}
-                    className="group overflow-hidden rounded-2xl border border-white bg-white text-left shadow-sm ring-1 ring-slate-200 transition hover:-translate-y-0.5 hover:ring-blue-200"
+                    className="group relative overflow-hidden rounded-2xl border border-white bg-white text-left shadow-sm ring-1 ring-slate-200 transition hover:-translate-y-0.5 hover:ring-blue-200"
                   >
-                    <div className="relative">
-                      <img
-                        src={photo.previewUrl || photo.dataUrl}
-                        alt={`${photo.title} for PO ${checkIn.poNumber}`}
-                        className="h-28 w-full object-cover sm:h-32 lg:h-36"
-                      />
-                      <span
-                        className={`absolute left-2 top-2 rounded-full px-2 py-1 text-[10px] font-black uppercase tracking-[0.1em] ${
-                          photo.tone === "damage"
-                            ? "bg-red-50 text-red-700 ring-1 ring-red-100"
-                            : "bg-blue-50 text-[#1D64C8] ring-1 ring-blue-100"
-                        }`}
+                    <button
+                      type="button"
+                      onClick={() => setViewingPhoto(photo)}
+                      className="block w-full text-left"
+                    >
+                      <div className="relative">
+                        <img
+                          src={photo.previewUrl || photo.dataUrl}
+                          alt={`${photo.title} for PO ${checkIn.poNumber}`}
+                          className="h-28 w-full object-cover sm:h-32 lg:h-36"
+                        />
+                        <span
+                          className={`absolute left-2 top-2 rounded-full px-2 py-1 text-[10px] font-black uppercase tracking-[0.1em] ${
+                            photo.tone === "damage"
+                              ? "bg-red-50 text-red-700 ring-1 ring-red-100"
+                              : "bg-blue-50 text-[#1D64C8] ring-1 ring-blue-100"
+                          }`}
+                        >
+                          {photo.tone === "damage" ? "Damage" : "Location"}
+                        </span>
+                      </div>
+                      <div className="px-3 py-2 pr-11">
+                        <p className="truncate text-xs font-black text-slate-950">
+                          {photo.title}
+                        </p>
+                        <p className="mt-0.5 truncate text-[11px] font-bold text-slate-500">
+                          {photo.subtitle}
+                        </p>
+                      </div>
+                    </button>
+
+                    {onUpdateReceivingDetails &&
+                    photo.materialIndex !== null ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openMaterialEditor(
+                            materials[photo.materialIndex],
+                            photo.materialIndex,
+                          )
+                        }
+                        className="absolute bottom-2 right-2 inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 shadow-sm transition hover:border-blue-200 hover:bg-blue-50 hover:text-[#1D64C8]"
+                        aria-label={`Edit ${photo.title.toLowerCase()} for item ${photo.materialIndex + 1}`}
+                        title="Edit location and photos"
                       >
-                        {photo.tone === "damage" ? "Damage" : "Location"}
-                      </span>
-                    </div>
-                    <div className="px-3 py-2">
-                      <p className="truncate text-xs font-black text-slate-950">
-                        {photo.title}
-                      </p>
-                      <p className="mt-0.5 truncate text-[11px] font-bold text-slate-500">
-                        {photo.subtitle}
-                      </p>
-                    </div>
-                  </button>
+                        <Pencil
+                          aria-hidden="true"
+                          className="h-4 w-4"
+                          strokeWidth={2.4}
+                        />
+                      </button>
+                    ) : null}
+                  </div>
                 ))}
               </div>
 
