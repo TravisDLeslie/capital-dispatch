@@ -139,6 +139,48 @@ function safePathSegment(value, label) {
     .slice(0, 120);
 }
 
+function isHeicPhoto(file) {
+  const type = String(file?.type || "").toLowerCase();
+  const name = String(file?.name || "").toLowerCase();
+
+  return (
+    type.includes("heic") ||
+    type.includes("heif") ||
+    name.endsWith(".heic") ||
+    name.endsWith(".heif")
+  );
+}
+
+async function prepareBrowserImage(file) {
+  if (!isHeicPhoto(file)) {
+    return file;
+  }
+
+  try {
+    const heicModule = await import("heic2any");
+    const convertHeic = heicModule.default || heicModule;
+    const converted = await convertHeic({
+      blob: file,
+      toType: "image/jpeg",
+      quality: 0.9,
+    });
+    const imageBlob = Array.isArray(converted) ? converted[0] : converted;
+
+    if (!(imageBlob instanceof Blob) || imageBlob.size <= 0) {
+      throw new Error("The HEIC converter returned an empty image.");
+    }
+
+    return imageBlob;
+  } catch (cause) {
+    const error = new Error(
+      "The browser could not convert this HEIC photo.",
+      { cause },
+    );
+    error.code = "photo/decode-failed";
+    throw error;
+  }
+}
+
 export async function compressImageFile(file, options = {}) {
   if (!(file instanceof Blob) || file.size <= 0) {
     const error = new Error("The selected photo is empty or unavailable.");
@@ -146,7 +188,8 @@ export async function compressImageFile(file, options = {}) {
     throw error;
   }
 
-  const objectUrl = URL.createObjectURL(file);
+  const preparedFile = await prepareBrowserImage(file);
+  const objectUrl = URL.createObjectURL(preparedFile);
   let image;
 
   try {
