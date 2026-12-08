@@ -177,3 +177,35 @@ export async function updateCheckInAssignment(
 
   return updatedCheckIns;
 }
+
+export async function updateCheckInReceivingDetails(
+  checkInId,
+  updates,
+) {
+  const currentCheckIns = getLocalCheckIns();
+  const updatedAt = new Date().toISOString();
+  const receivingUpdates = {
+    ...updates,
+    updatedAt,
+  };
+
+  const updatedCheckIns = currentCheckIns.map((checkIn) =>
+    checkIn.id === checkInId
+      ? {
+          ...checkIn,
+          ...receivingUpdates,
+        }
+      : checkIn,
+  );
+
+  if (db) {
+    await updateDoc(
+      doc(db, CHECK_INS_COLLECTION, checkInId),
+      receivingUpdates,
+    );
+  }
+
+  saveLocalCheckIns(updatedCheckIns);
+
+  return updatedCheckIns;
+}

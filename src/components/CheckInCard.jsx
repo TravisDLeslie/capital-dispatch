@@ -10,6 +10,7 @@ import {
   Pencil,
   Trash2,
   Truck,
+  Upload,
   X,
 } from "lucide-react";
 import {
@@ -18,6 +19,10 @@ import {
   formatTime,
 } from "../utils/dateHelpers";
 import { formatCustomerName } from "../utils/textFormatters";
+import { uploadReceivingPhoto } from "../utils/photoStorage";
+
+const MAX_RECEIVING_PHOTOS_PER_MATERIAL = 15;
+const RECEIVING_PHOTO_UPLOAD_BATCH_SIZE = 2;
 
 function getSavedAssignment(checkIn) {
   if (checkIn.orderAssignment?.type) {
@@ -88,6 +93,7 @@ export default function CheckInCard({
   showFullDate = false,
   onDelete,
   onUpdateAssignment,
+  onUpdateReceivingDetails,
 }) {
   const savedAssignment = getSavedAssignment(checkIn);
 
@@ -167,6 +173,13 @@ export default function CheckInCard({
   const [isViewingMaterials, setIsViewingMaterials] =
     useState(false);
   const [viewingPhoto, setViewingPhoto] = useState(null);
+  const [editingMaterialIndex, setEditingMaterialIndex] = useState(null);
+  const [materialLocationDraft, setMaterialLocationDraft] = useState("");
+  const [materialPhotosDraft, setMaterialPhotosDraft] = useState([]);
+  const [materialEditError, setMaterialEditError] = useState("");
+  const [isUploadingMaterialPhotos, setIsUploadingMaterialPhotos] =
+    useState(false);
+  const [isSavingMaterial, setIsSavingMaterial] = useState(false);
 
   function openEditor() {
     const currentAssignment = getSavedAssignment(checkIn);
@@ -184,6 +197,160 @@ export default function CheckInCard({
   function closeEditor() {
     setIsEditing(false);
     setAssignmentError("");
+  }
+
+  function openMaterialEditor(material, index) {
+    setEditingMaterialIndex(index);
+    setMaterialLocationDraft(
+      material.location ||
+        (materials.length === 1 ? checkIn.poLocation || "" : ""),
+    );
+    setMaterialPhotosDraft(getMaterialLocationPhotos(material));
+    setMaterialEditError("");
+  }
+
+  function resetMaterialEditor() {
+    setEditingMaterialIndex(null);
+    setMaterialLocationDraft("");
+    setMaterialPhotosDraft([]);
+    setMaterialEditError("");
+  }
+
+  function closeMaterialEditor() {
+    if (isUploadingMaterialPhotos || isSavingMaterial) {
+      return;
+    }
+
+    resetMaterialEditor();
+  }
+
+  async function handleMaterialPhotoFiles(event) {
+    const files = Array.from(event.target.files || []).filter((file) =>
+      String(file?.type || "").startsWith("image/"),
+    );
+    event.target.value = "";
+
+    if (files.length === 0 || editingMaterialIndex === null) {
+      return;
+    }
+
+    const availableSlots = Math.max(
+      MAX_RECEIVING_PHOTOS_PER_MATERIAL - materialPhotosDraft.length,
+      0,
+    );
+
+    if (files.length > availableSlots) {
+      setMaterialEditError(
+        `You can add ${availableSlots} more ${availableSlots === 1 ? "photo" : "photos"} to this item (${MAX_RECEIVING_PHOTOS_PER_MATERIAL} maximum).`,
+      );
+      return;
+    }
+
+    const material = materials[editingMaterialIndex];
+    const materialId =
+      material?.id || `${checkIn.id}-material-${editingMaterialIndex + 1}`;
+
+    setIsUploadingMaterialPhotos(true);
+    setMaterialEditError("");
+
+    try {
+      const uploadedPhotos = [];
+
+      for (
+        let fileIndex = 0;
+        fileIndex < files.length;
+        fileIndex += RECEIVING_PHOTO_UPLOAD_BATCH_SIZE
+      ) {
+        const uploadedBatch = await Promise.all(
+          files
+            .slice(
+              fileIndex,
+              fileIndex + RECEIVING_PHOTO_UPLOAD_BATCH_SIZE,
+            )
+            .map((file) =>
+              uploadReceivingPhoto({
+                materialId,
+                category: "location",
+                file,
+              }),
+            ),
+        );
+
+        uploadedPhotos.push(...uploadedBatch);
+      }
+
+      setMaterialPhotosDraft((currentPhotos) => [
+        ...currentPhotos,
+        ...uploadedPhotos,
+      ]);
+    } catch (error) {
+      console.error("Unable to update receiving photo:", error);
+      setMaterialEditError(
+        "That photo could not be uploaded. Check the connection and try again.",
+      );
+    } finally {
+      setIsUploadingMaterialPhotos(false);
+    }
+  }
+
+  function removeMaterialLocationPhoto(photoIndex) {
+    setMaterialPhotosDraft((currentPhotos) =>
+      currentPhotos.filter((_photo, index) => index !== photoIndex),
+    );
+    setMaterialEditError("");
+  }
+
+  async function handleMaterialDetailsSave(event) {
+    event.preventDefault();
+
+    if (editingMaterialIndex === null || !onUpdateReceivingDetails) {
+      return;
+    }
+
+    const updatedMaterials = materials.map((material, index) =>
+      index === editingMaterialIndex
+        ? {
+            ...material,
+            location: materialLocationDraft.trim(),
+            locationPhoto: materialPhotosDraft[0] || null,
+            locationPhotos: materialPhotosDraft,
+          }
+        : material,
+    );
+    const uniqueLocations = [
+      ...new Set(
+        updatedMaterials
+          .map((material) => String(material.location || "").trim())
+          .filter(Boolean),
+      ),
+    ];
+    const poLocation =
+      uniqueLocations.length === 0
+        ? ""
+        : uniqueLocations.length === 1
+          ? uniqueLocations[0]
+          : `${uniqueLocations.length} material locations`;
+
+    setIsSavingMaterial(true);
+    setMaterialEditError("");
+
+    try {
+      await onUpdateReceivingDetails(checkIn.id, {
+        materials: updatedMaterials,
+        poLocation,
+        ...(updatedMaterials.length === 1
+          ? { locationPhoto: materialPhotosDraft[0] || null }
+          : {}),
+      });
+      resetMaterialEditor();
+    } catch (error) {
+      console.error("Unable to update received item:", error);
+      setMaterialEditError(
+        "The item could not be updated. Check the connection and try again.",
+      );
+    } finally {
+      setIsSavingMaterial(false);
+    }
   }
 
   function selectAssignmentType(type) {
@@ -543,6 +710,18 @@ export default function CheckInCard({
               </div>
             ) : null}
           </div>
+
+          {onUpdateReceivingDetails ? (
+            <button
+              type="button"
+              onClick={() => openMaterialEditor(material, index)}
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-blue-200 hover:bg-blue-50 hover:text-[#1D64C8]"
+              aria-label={`Edit location and photos for item ${index + 1}`}
+              title="Edit location and photos"
+            >
+              <Pencil aria-hidden="true" className="h-4 w-4" strokeWidth={2.4} />
+            </button>
+          ) : null}
         </div>
       </div>
     );
@@ -1337,6 +1516,17 @@ export default function CheckInCard({
                       {material.description}
                     </p>
 
+                    {onUpdateReceivingDetails ? (
+                      <button
+                        type="button"
+                        onClick={() => openMaterialEditor(material, index)}
+                        className="mt-3 inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-white px-3 py-2 text-sm font-black text-[#1D64C8] transition hover:bg-blue-50"
+                      >
+                        <Pencil aria-hidden="true" className="h-4 w-4" strokeWidth={2.4} />
+                        Edit location &amp; photos
+                      </button>
+                    ) : null}
+
                     {material.location ? (
                       <p className="mt-2 text-sm font-semibold text-[#64748B]">
                         Location: {material.location}
@@ -1486,6 +1676,162 @@ export default function CheckInCard({
               />
             </div>
           </div>
+        </div>
+      ) : null}
+
+      {editingMaterialIndex !== null ? (
+        <div
+          className="fixed inset-0 z-[60] flex items-end bg-slate-950/55 px-3 py-4 sm:items-center sm:justify-center sm:p-6"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={`edit-material-title-${checkIn.id}`}
+        >
+          <form
+            onSubmit={handleMaterialDetailsSave}
+            className="max-h-[90vh] w-full overflow-hidden rounded-[24px] bg-white shadow-2xl sm:max-w-2xl"
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
+              <div className="min-w-0">
+                <p className="text-xs font-black uppercase tracking-[0.18em] text-[#FC2C38]">
+                  PO {checkIn.poNumber} · Item {editingMaterialIndex + 1}
+                </p>
+                <h3
+                  id={`edit-material-title-${checkIn.id}`}
+                  className="mt-1 text-xl font-black text-[#0F172A]"
+                >
+                  Update location &amp; photos
+                </h3>
+                <p className="mt-1 truncate text-sm font-semibold text-[#64748B]">
+                  {materials[editingMaterialIndex]?.description ||
+                    `Item ${editingMaterialIndex + 1}`}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={closeMaterialEditor}
+                disabled={isUploadingMaterialPhotos || isSavingMaterial}
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-slate-200 text-slate-500 transition hover:border-slate-400 hover:text-slate-950 disabled:opacity-50"
+                aria-label="Close received item editor"
+              >
+                <X aria-hidden="true" className="h-5 w-5" strokeWidth={2.4} />
+              </button>
+            </div>
+
+            <div className="max-h-[68vh] overflow-y-auto px-5 py-5">
+              <label
+                htmlFor={`material-location-${checkIn.id}`}
+                className="block text-xs font-black uppercase tracking-[0.14em] text-slate-500"
+              >
+                Yard location
+              </label>
+              <div className="relative mt-2">
+                <MapPin
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-[#FC2C38]"
+                  strokeWidth={2.3}
+                />
+                <input
+                  id={`material-location-${checkIn.id}`}
+                  type="text"
+                  value={materialLocationDraft}
+                  onChange={(event) => {
+                    setMaterialLocationDraft(event.target.value);
+                    setMaterialEditError("");
+                  }}
+                  placeholder="Example: Inner Yard · Tall Bin 2"
+                  className="w-full rounded-xl border border-slate-300 py-3 pl-11 pr-3 text-base font-bold text-slate-950 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                />
+              </div>
+
+              <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-black uppercase tracking-[0.14em] text-slate-500">
+                    Location photos
+                  </p>
+                  <p className="mt-1 text-sm font-semibold text-slate-500">
+                    {materialPhotosDraft.length} of {MAX_RECEIVING_PHOTOS_PER_MATERIAL} saved
+                  </p>
+                </div>
+
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#0F172A] px-4 py-2.5 text-sm font-black text-white transition hover:bg-slate-800">
+                  <Upload aria-hidden="true" className="h-4 w-4" strokeWidth={2.4} />
+                  {isUploadingMaterialPhotos ? "Uploading…" : "Add photos"}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    multiple
+                    disabled={
+                      isUploadingMaterialPhotos ||
+                      isSavingMaterial ||
+                      materialPhotosDraft.length >=
+                        MAX_RECEIVING_PHOTOS_PER_MATERIAL
+                    }
+                    onChange={handleMaterialPhotoFiles}
+                    className="sr-only"
+                  />
+                </label>
+              </div>
+
+              {materialPhotosDraft.length > 0 ? (
+                <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  {materialPhotosDraft.map((photo, photoIndex) => (
+                    <div
+                      key={`${getPhotoFullUrl(photo)}-${photoIndex}`}
+                      className="relative overflow-hidden rounded-2xl border border-slate-200 bg-slate-50"
+                    >
+                      <img
+                        src={getPhotoPreviewUrl(photo)}
+                        alt={`Updated location ${photoIndex + 1}`}
+                        className="h-32 w-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => removeMaterialLocationPhoto(photoIndex)}
+                        disabled={isUploadingMaterialPhotos || isSavingMaterial}
+                        className="absolute right-2 top-2 inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/95 text-red-600 shadow-md transition hover:bg-red-50 disabled:opacity-50"
+                        aria-label={`Remove location photo ${photoIndex + 1}`}
+                      >
+                        <Trash2 aria-hidden="true" className="h-4 w-4" strokeWidth={2.4} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="mt-3 rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-4 py-7 text-center">
+                  <Camera aria-hidden="true" className="mx-auto h-7 w-7 text-slate-400" strokeWidth={2.1} />
+                  <p className="mt-2 text-sm font-bold text-slate-500">
+                    No location photos saved for this item.
+                  </p>
+                </div>
+              )}
+
+              {materialEditError ? (
+                <p className="mt-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm font-bold text-red-700">
+                  {materialEditError}
+                </p>
+              ) : null}
+            </div>
+
+            <div className="flex flex-col-reverse gap-2 border-t border-slate-200 px-5 py-4 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={closeMaterialEditor}
+                disabled={isUploadingMaterialPhotos || isSavingMaterial}
+                className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-black text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isUploadingMaterialPhotos || isSavingMaterial}
+                className="rounded-xl bg-[#FC2C38] px-5 py-2.5 text-sm font-black text-white shadow-sm transition hover:bg-red-600 disabled:cursor-wait disabled:opacity-60"
+              >
+                {isSavingMaterial ? "Saving…" : "Save item updates"}
+              </button>
+            </div>
+          </form>
         </div>
       ) : null}
     </article>

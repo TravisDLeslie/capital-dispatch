@@ -61,6 +61,7 @@ import {
   getCheckIns,
   subscribeToCheckIns,
   updateCheckInAssignment,
+  updateCheckInReceivingDetails,
 } from "./utils/checkInStorage";
 import { getFirebaseErrorMessage } from "./utils/firebaseErrorMessages";
 import { auth, isFirebaseConfigured } from "./utils/firebase";
@@ -5459,6 +5460,21 @@ export default function App() {
     setSyncError("");
   }
 
+  async function handleUpdateCheckInReceivingDetails(
+    checkInId: string,
+    updates: Record<string, unknown>,
+  ) {
+    const updatedCheckIns = await updateCheckInReceivingDetails(
+      checkInId,
+      updates,
+    );
+
+    setCheckIns(updatedCheckIns);
+    setSyncError("");
+
+    return updatedCheckIns;
+  }
+
   async function handleDeleteCheckIn(checkInId: string) {
     const checkIn = checkIns.find(
       (currentCheckIn) => currentCheckIn.id === checkInId,
@@ -9922,6 +9938,7 @@ export default function App() {
             onUpdateAssignment={
               handleUpdateAssignment
             }
+            onUpdateReceivingDetails={handleUpdateCheckInReceivingDetails}
             onPageChange={navigateToPage}
           />
         );
@@ -9936,6 +9953,7 @@ export default function App() {
             onUpdateAssignment={
               handleUpdateAssignment
             }
+            onUpdateReceivingDetails={handleUpdateCheckInReceivingDetails}
             onPageChange={setCurrentPage}
           />
         );

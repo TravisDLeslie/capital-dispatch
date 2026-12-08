@@ -113,6 +113,7 @@ export default function SearchPage({
   theirTruckPOs = /** @type {any[]} */ ([]),
   onDeleteCheckIn,
   onUpdateAssignment,
+  onUpdateReceivingDetails,
   onPageChange,
   initialSearch = "",
 }) {
@@ -446,6 +447,7 @@ export default function SearchPage({
                                   showFullDate
                                   onDelete={onDeleteCheckIn}
                                   onUpdateAssignment={onUpdateAssignment}
+                                  onUpdateReceivingDetails={onUpdateReceivingDetails}
                                 />
                               ))}
                             </div>

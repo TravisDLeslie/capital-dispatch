@@ -14,6 +14,7 @@ export default function TodayPage({
   theirTruckPOs = /** @type {any[]} */ ([]),
   onDeleteCheckIn,
   onUpdateAssignment,
+  onUpdateReceivingDetails,
   onPageChange,
 }) {
   const todaysCheckIns = checkIns
@@ -127,6 +128,7 @@ export default function TodayPage({
               theirTruckPOs={theirTruckPOs}
               onDelete={onDeleteCheckIn}
               onUpdateAssignment={onUpdateAssignment}
+              onUpdateReceivingDetails={onUpdateReceivingDetails}
             />
           ))}
         </div>
