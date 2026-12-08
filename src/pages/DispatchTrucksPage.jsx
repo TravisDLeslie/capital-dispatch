@@ -212,7 +212,7 @@ function getVisibleMapTiles(center, zoom) {
   return tiles;
 }
 
-function getMapFocus(points, { zoomBias = 0, maxZoom = 16 } = {}) {
+function getMapFocus(points, { zoomBias = 0, maxZoom = 18 } = {}) {
   if (!points.length) {
     return { center: DEFAULT_MAP_CENTER, zoom: 10 };
   }
@@ -221,10 +221,12 @@ function getMapFocus(points, { zoomBias = 0, maxZoom = 16 } = {}) {
   const maxLatitude = Math.max(...points.map((point) => point.latitude));
   const minLongitude = Math.min(...points.map((point) => point.longitude));
   const maxLongitude = Math.max(...points.map((point) => point.longitude));
-  const latitudeSpan = Math.max(maxLatitude - minLatitude, 0.001);
-  const longitudeSpan = Math.max(maxLongitude - minLongitude, 0.001);
-  const requiredZoomForWidth = Math.log2(360 / (longitudeSpan * 1.4));
-  const requiredZoomForHeight = Math.log2(170 / (latitudeSpan * 1.4));
+  // Keep a little breathing room around the fleet without leaving a large
+  // amount of empty map when every truck is parked at the yard.
+  const latitudeSpan = Math.max(maxLatitude - minLatitude, 0.0005);
+  const longitudeSpan = Math.max(maxLongitude - minLongitude, 0.0005);
+  const requiredZoomForWidth = Math.log2(360 / (longitudeSpan * 1.7));
+  const requiredZoomForHeight = Math.log2(170 / (latitudeSpan * 1.7));
 
   return {
     center: {
@@ -275,6 +277,23 @@ function getVehicleSpeed(vehicle) {
   const speed = Number(rawSpeed);
 
   return Number.isFinite(speed) ? Math.max(0, speed) : 0;
+}
+
+function getVehicleHeading(vehicle) {
+  const rawHeading = getFirstVehicleValue(vehicle, [
+    "stats.heading",
+    "stats.location.heading",
+    "stats.course",
+    "heading",
+    "course",
+    "bearing",
+    "location.heading",
+  ]);
+  const heading = Number(rawHeading);
+
+  if (!Number.isFinite(heading)) return 0;
+
+  return ((heading % 360) + 360) % 360;
 }
 
 function getVehicleEngineRunning(vehicle) {
@@ -666,7 +685,7 @@ export default function DispatchTrucksPage({
     direction: 0,
     lastZoomAt: 0,
   });
-  const didFitInitialVehiclesRef = useRef(false);
+  const lastFittedFleetSignatureRef = useRef("");
   const [vehicles, setVehicles] = useState([]);
   const [vehicleSettings, setVehicleSettings] = useState([]);
   const [selectedVehicleId, setSelectedVehicleId] = useState("");
@@ -782,6 +801,7 @@ export default function DispatchTrucksPage({
             alias: displayDetail.alias,
             badge: vehicleBadges[index],
             coordinates,
+            heading: getVehicleHeading(vehicle),
             id,
             isEngineRunning: getVehicleEngineRunning(vehicle),
             isMoving,
@@ -1017,18 +1037,50 @@ export default function DispatchTrucksPage({
   }, [isMapExpanded]);
 
   useEffect(() => {
-    if (didFitInitialVehiclesRef.current || trucksWithLocations.length === 0) {
+    if (
+      trucksWithLocations.length === 0 ||
+      selectedVehicleId ||
+      selectedTripId
+    ) {
       return;
     }
 
-    didFitInitialVehiclesRef.current = true;
+    const fleetSignature = trucksWithLocations
+      .map(
+        (truckRow) =>
+          `${truckRow.id}:${truckRow.coordinates.latitude.toFixed(6)},${truckRow.coordinates.longitude.toFixed(6)}`,
+      )
+      .sort()
+      .join("|");
+
+    if (lastFittedFleetSignatureRef.current === fleetSignature) return;
+
+    lastFittedFleetSignatureRef.current = fleetSignature;
     const focus = getMapFocus(
       trucksWithLocations.map((truckRow) => truckRow.coordinates),
-      { zoomBias: 1, maxZoom: 17 },
+      { zoomBias: 1, maxZoom: 18 },
     );
     setMapCenter(focus.center);
     setMapZoom(focus.zoom);
-  }, [trucksWithLocations]);
+  }, [selectedTripId, selectedVehicleId, trucksWithLocations]);
+
+  useEffect(() => {
+    if (
+      !isMapExpanded ||
+      selectedVehicleId ||
+      selectedTripId ||
+      trucksWithLocations.length === 0
+    ) {
+      return;
+    }
+
+    const focus = getMapFocus(
+      trucksWithLocations.map((truckRow) => truckRow.coordinates),
+      { zoomBias: 1, maxZoom: 18 },
+    );
+    setMapCenter(focus.center);
+    setMapZoom(focus.zoom);
+  }, [isMapExpanded, selectedTripId, selectedVehicleId, trucksWithLocations]);
 
   useEffect(() => {
     const historyWindow = getDailyHistoryWindow(historyDate);
@@ -1226,7 +1278,7 @@ export default function DispatchTrucksPage({
   function fitAllTrucks() {
     const focus = getMapFocus(
       trucksWithLocations.map((truckRow) => truckRow.coordinates),
-      { zoomBias: 1, maxZoom: 17 },
+      { zoomBias: 1, maxZoom: 18 },
     );
     setMapCenter(focus.center);
     setMapZoom(focus.zoom);
@@ -1276,7 +1328,7 @@ export default function DispatchTrucksPage({
   }
 
   function zoomMap(nextZoom) {
-    setMapZoom(Math.max(8, Math.min(17, nextZoom)));
+    setMapZoom(Math.max(8, Math.min(18, nextZoom)));
   }
 
   function zoomMapAtPoint(nextZoom, clientX, clientY) {
@@ -2086,16 +2138,19 @@ export default function DispatchTrucksPage({
 
           <div className={isMapExpanded ? "flex min-h-0 flex-1" : ""}>
             {isMapExpanded ? (
-              <aside className="w-[22rem] shrink-0 overflow-y-auto border-r border-slate-200 bg-slate-50 p-3">
-                <div className="mb-3 px-1">
-                  <p className="text-[10px] font-black uppercase tracking-[0.14em] text-[#FC2C38]">
-                    Live fleet details
+              <aside className="w-[19rem] shrink-0 overflow-y-auto border-r border-slate-800 bg-[#202a3b] p-3 text-white">
+                <div className="mb-3 border-b border-white/10 px-2 pb-3">
+                  <p className="text-[10px] font-black uppercase tracking-[0.16em] text-blue-300">
+                    Live fleet
                   </p>
-                  <p className="mt-1 text-sm font-bold text-slate-500">
-                    Select a truck to focus it and view its current assignment.
+                  <p className="mt-1 text-sm font-black text-white">
+                    Viewing {trucksWithLocations.length} of {truckRows.length} trucks
+                  </p>
+                  <p className="mt-1 text-xs font-semibold text-slate-300">
+                    Select a truck to focus the map.
                   </p>
                 </div>
-                <div className="space-y-2">
+                <div className="space-y-1">
                   {truckRows.map((truckRow) => {
                     const isSelected = selectedVehicleId === truckRow.id;
                     const stateStyles = getTruckStateStyles(
@@ -2107,75 +2162,51 @@ export default function DispatchTrucksPage({
                         key={truckRow.id}
                         type="button"
                         onClick={() => selectTruck(truckRow)}
-                        className={`w-full rounded-2xl border p-3 text-left transition ${
+                        className={`w-full rounded-xl border p-2.5 text-left transition ${
                           isSelected
-                            ? "border-blue-500 bg-white ring-2 ring-blue-100"
-                            : "border-slate-200 bg-white hover:border-slate-300"
+                            ? "border-blue-400 bg-blue-500/20 ring-1 ring-blue-300"
+                            : "border-transparent bg-transparent hover:bg-white/10"
                         }`}
                       >
-                        <span className="flex items-start gap-3">
+                        <span className="flex items-center gap-3">
                           <span
-                            className={`relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-2 border-white text-white shadow-sm ${stateStyles.icon}`}
+                            className={`relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-white text-white shadow-sm ${stateStyles.icon}`}
                           >
-                            {truckRow.mapBadgeIconUrl ||
-                            truckRow.photoDataUrl ? (
+                            {truckRow.photoDataUrl ||
+                            truckRow.mapBadgeIconUrl ? (
                               <img
                                 src={
-                                  truckRow.mapBadgeIconUrl ||
-                                  truckRow.photoDataUrl
+                                  truckRow.photoDataUrl ||
+                                  truckRow.mapBadgeIconUrl
                                 }
                                 alt=""
                                 className={`h-full w-full ${
-                                  truckRow.mapBadgeIconUrl
-                                    ? "bg-white object-contain p-1"
-                                    : "object-cover"
+                                  truckRow.photoDataUrl
+                                    ? "object-cover"
+                                    : "bg-white object-contain"
                                 }`}
                               />
                             ) : (
                               <Truck className="h-6 w-6" aria-hidden="true" />
                             )}
-                            <span
-                              className={`absolute bottom-0.5 right-0.5 rounded-md px-1.5 py-0.5 text-[8px] font-black text-white ${stateStyles.markerBadge}`}
-                            >
-                              {truckRow.badge}
-                            </span>
+                            <span className={`absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white ${stateStyles.icon}`} />
                           </span>
                           <span className="min-w-0 flex-1">
-                            <span className="flex items-start justify-between gap-2">
-                              <span className="truncate text-sm font-black text-slate-950">
+                            <span className="flex items-center justify-between gap-2">
+                              <span className="truncate text-sm font-black text-white">
                                 {truckRow.title}
                               </span>
-                              <span
-                                className={`shrink-0 rounded-full px-2 py-1 text-[8px] font-black uppercase tracking-[0.06em] ${stateStyles.badge}`}
-                              >
-                                {getTruckOperationalLabel(
-                                  truckRow.operationalState,
-                                )}
-                              </span>
+                              <Navigation
+                                className="h-3.5 w-3.5 shrink-0 fill-blue-400 text-blue-400"
+                                style={{ transform: `rotate(${truckRow.heading}deg)` }}
+                                aria-hidden="true"
+                              />
                             </span>
-                            <span className="mt-1 block text-xs font-semibold leading-4 text-slate-500">
-                              {truckRow.location || "Location not reported"}
+                            <span className="mt-0.5 block truncate text-[10px] font-black uppercase tracking-[0.08em] text-slate-300">
+                              {truckRow.yearMakeModel || truckRow.alias || "Bouncie truck"}
                             </span>
-                            {truckRow.yardActivity?.message ? (
-                              <span className="mt-2 block rounded-xl bg-slate-50 px-2 py-2 text-[10px] font-bold leading-4 text-slate-700">
-                                {truckRow.yardActivity.message}
-                              </span>
-                            ) : null}
-                            <TruckDeliveryEvent
-                              atYard={
-                                truckRow.yardActivity?.atYard === true
-                              }
-                              departedAt={
-                                truckRow.yardActivity?.departedAt
-                              }
-                              delivery={
-                                truckRow.yardActivity?.latestCompletedDelivery
-                              }
-                              returnedAt={truckRow.yardActivity?.returnedAt}
-                            />
-                            <span className="mt-2 flex items-center gap-1 text-[9px] font-black uppercase tracking-[0.06em] text-slate-400">
-                              <Clock3 className="h-3 w-3" aria-hidden="true" />
-                              {truckRow.lastUpdated || "No report time"}
+                            <span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[8px] font-black uppercase tracking-[0.06em] ${stateStyles.badge}`}>
+                              {getTruckOperationalLabel(truckRow.operationalState)}
                             </span>
                           </span>
                         </span>
@@ -2256,19 +2287,22 @@ export default function DispatchTrucksPage({
                     event.stopPropagation();
                     collapseTruckHistory(truckRow);
                   }}
-                  className="absolute z-20 -translate-x-1/2 -translate-y-full"
+                  aria-label={`Focus ${truckRow.title} on the map`}
+                  className="group absolute"
                   style={{
                     left: `${(truckRow.pixel.x / MAP_WIDTH) * 100}%`,
                     top: `${(truckRow.pixel.y / MAP_HEIGHT) * 100}%`,
+                    transform: "translate(-50%, -68px)",
+                    zIndex: isSelected ? 28 : 20,
                   }}
                   title={`${truckRow.title} — ${getTruckOperationalLabel(truckRow.operationalState)} — ${truckRow.location || "location reported"}`}
                 >
-                  <span className={`relative flex h-12 w-12 items-center justify-center overflow-hidden rounded-2xl border-4 border-white text-xs font-black text-white shadow-xl transition ${stateStyles.marker} ${isSelected ? "scale-125 ring-4 ring-blue-400/50" : "hover:scale-110"}`}>
+                  <span className={`relative flex h-16 w-16 items-center justify-center overflow-hidden rounded-full border-4 border-white text-xs font-black text-white shadow-2xl transition ${stateStyles.marker} ${isSelected ? "scale-110 ring-4 ring-blue-400/50" : "group-hover:scale-105"}`}>
                     {truckRow.mapBadgeIconUrl ? (
                       <img
                         src={truckRow.mapBadgeIconUrl}
                         alt={`${truckRow.title} map badge`}
-                        className="h-full w-full scale-125 bg-white object-contain"
+                        className="h-full w-full scale-110 bg-white object-contain"
                       />
                     ) : truckRow.vehicleModelUrl ? (
                       <model-viewer
@@ -2295,11 +2329,18 @@ export default function DispatchTrucksPage({
                     ) : (
                       <Truck className="h-5 w-5" aria-hidden="true" />
                     )}
-                    <span className={`absolute bottom-0 right-0 rounded-tl-md px-1 py-0.5 text-[7px] font-black text-white ${stateStyles.markerBadge}`}>
-                      {truckRow.badge}
-                    </span>
+                    <span className={`absolute right-0.5 top-0.5 h-3 w-3 rounded-full border-2 border-white ${stateStyles.icon}`} />
                   </span>
-                  <span className={`mx-auto block h-3 w-3 -translate-y-1 rotate-45 border-b-2 border-r-2 border-white ${stateStyles.marker}`} />
+                  <span className="relative mx-auto -mt-1 flex h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-blue-600 text-white shadow-lg">
+                    <Navigation
+                      className="h-4 w-4 fill-current"
+                      style={{ transform: `rotate(${truckRow.heading}deg)` }}
+                      aria-hidden="true"
+                    />
+                  </span>
+                  <span className="mx-auto mt-1 block max-w-[9rem] truncate rounded-full bg-[#202a3b] px-3 py-1 text-[10px] font-black text-white shadow-lg">
+                    {truckRow.title}
+                  </span>
                 </button>
               );
             })}
