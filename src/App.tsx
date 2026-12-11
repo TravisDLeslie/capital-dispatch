@@ -5778,6 +5778,7 @@ export default function App() {
     const deliveryTitle = String(orderPayload.deliveryTitle || "").trim();
     const customerName = String(orderPayload.customerName || "").trim();
     const businessName = String(orderPayload.businessName || "").trim();
+    const jobNumber = String(orderPayload.jobNumber || "").trim();
     const customerId = String(orderPayload.customerId || "").trim();
     const customerContactId = String(
       orderPayload.customerContactId || "",
@@ -5902,6 +5903,7 @@ export default function App() {
       customerId,
       customerName,
       businessName,
+      jobNumber,
       contactId: customerContactId,
       contactLabel: customerContactLabel,
       contactName: customerName,
@@ -5967,6 +5969,8 @@ export default function App() {
           firstItem.routeDate || String(orderPayload.deliveryDate || ""),
         orderedBy,
         customerName: customerDisplayName,
+        businessName,
+        jobNumber,
         orderNumber: sourceOrderNumber,
         driver: "",
         supplierAddress: firstItem.supplierAddress,
@@ -6013,6 +6017,8 @@ export default function App() {
         pickupDate: returnDate,
         orderedBy,
         customerName: vendorReturnVendor || "Vendor return",
+        businessName: vendorReturnVendor || "Vendor return",
+        jobNumber,
         orderNumber: sourceOrderNumber,
         driver: "",
         supplierAddress: String(orderPayload.deliveryAddress || "").trim(),
@@ -6071,6 +6077,7 @@ export default function App() {
         vendorAddress: firstItem.supplierAddress,
         customerName: customerDisplayName,
         businessName,
+        jobNumber,
         orderNumber: sourceOrderNumber,
         isStock: false,
         status: "scheduled",
@@ -6114,6 +6121,7 @@ export default function App() {
         podDate: firstItem.supplierDate || String(orderPayload.deliveryDate || ""),
         customerName: customerDisplayName,
         businessName,
+        jobNumber,
         orderNumber: sourceOrderNumber,
         status: "open",
         sourceOrderId: orderId,
@@ -6152,6 +6160,8 @@ export default function App() {
         customerId,
         deliveryTitle,
         customerName: customerDisplayName,
+        businessName,
+        jobNumber,
         address: String(orderPayload.deliveryAddress || "").trim(),
         contactId: customerContactId,
         contactLabel: customerContactLabel,
@@ -6224,6 +6234,7 @@ export default function App() {
       customerId,
       customerName,
       businessName,
+      jobNumber,
       customerContactId,
       customerContactLabel,
       customerContactEmail,
@@ -9858,6 +9869,7 @@ export default function App() {
             employeeNames={approvedEmployeeNames}
             deliveries={deliveries}
             supplierRuns={supplierRuns}
+            checkIns={checkIns}
             yardTasks={yardTasks}
             orderBuilds={orderBuilds}
             employeeAliasMap={employeeAliasMap}
@@ -10416,6 +10428,7 @@ export default function App() {
         return (
           <DeliveryHistoryPage
             deliveries={visibleDeliveries}
+            customers={customers}
             onPageChange={navigateToPage}
             onUpdateDelivery={handleUpdateDelivery}
             onUpdateDeliveredAt={handleUpdateCompletedDeliveryTime}

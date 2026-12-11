@@ -14,6 +14,7 @@ import {
   Search,
   Trash2,
   Truck,
+  UserRound,
   Warehouse,
   X,
 } from "lucide-react";
@@ -97,6 +98,37 @@ function normalizeOrderSearch(value) {
     .replace(/[^a-z0-9]+/g, "");
 }
 
+function getCreatorValue(value) {
+  if (!value) {
+    return "";
+  }
+
+  if (typeof value === "string") {
+    return value.trim();
+  }
+
+  return String(
+    value.name || value.displayName || value.email || "",
+  ).trim();
+}
+
+function getOrderCreator(build, processedOrder) {
+  return (
+    [
+      build?.createdByName,
+      getCreatorValue(build?.createdBy),
+      processedOrder?.createdByName,
+      getCreatorValue(processedOrder?.createdBy),
+      build?.orderedBy,
+      processedOrder?.orderedBy,
+      build?.createdByEmail,
+      processedOrder?.createdByEmail,
+    ]
+      .map((value) => String(value || "").trim())
+      .find(Boolean) || "Not recorded"
+  );
+}
+
 function matchesOrderSearch(build, query) {
   const trimmedQuery = String(query || "").trim().toLowerCase();
 
@@ -111,6 +143,10 @@ function matchesOrderSearch(build, query) {
     build.customerName,
     build.phoneNumber,
     build.deliveryAddress,
+    build.createdByName,
+    build.createdByEmail,
+    build.orderedBy,
+    getCreatorValue(build.createdBy),
     getHandoffBadge(build)?.label,
     ...items.flatMap((item) => [
       item.itemNumber,
@@ -808,6 +844,7 @@ export default function OrderBuildsPage({
             const processedOrder = salesOrdersById.get(
               String(build.orderId || "").trim(),
             );
+            const orderCreator = getOrderCreator(build, processedOrder);
             const summaryUrl = String(
               processedOrder?.orderSummary?.url || "",
             ).trim();
@@ -845,6 +882,10 @@ export default function OrderBuildsPage({
                         <h2 className="truncate text-lg font-black tracking-tight text-slate-950">
                           {build.businessName || build.customerName || "No customer"}
                         </h2>
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.08em] text-slate-600">
+                          <UserRound className="h-3.5 w-3.5" aria-hidden="true" />
+                          Created by {orderCreator}
+                        </span>
                       </div>
                       <p className="mt-1 truncate text-xs font-bold text-slate-500 sm:text-sm">
                         {build.customerName || "No contact"}

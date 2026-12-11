@@ -24,6 +24,8 @@ import Breadcrumbs from "../components/Breadcrumbs";
 import EmptyState from "../components/EmptyState";
 import MarkDeliveredModal from "../components/MarkDeliveredModal";
 import PageContainer from "../components/PageContainer";
+import cashAccounts from "../data/cashAccounts.json";
+import chargeAccounts from "../data/chargeAccounts.json";
 import { getDeliveryScopeSummary } from "../utils/deliveryScope";
 import { isDeliveryComplete } from "../utils/deliveryStatus";
 import { downloadDeliveryPhoto } from "../utils/photoDownload";
@@ -43,6 +45,90 @@ function normalizeText(value) {
 
 function normalizeNumber(value) {
   return String(value || "").replace(/\D/g, "");
+}
+
+function normalizeAccountName(value) {
+  return normalizeText(value).replace(/[^a-z0-9]/g, "");
+}
+
+function getContractorName(delivery) {
+  return String(
+    delivery?.businessName || delivery?.customerName || "",
+  ).trim();
+}
+
+function getAccountNumber(delivery) {
+  return String(
+    delivery?.accountNumber ||
+      delivery?.customerAccountNumber ||
+      delivery?.accountJobNumber ||
+      "",
+  ).trim();
+}
+
+function getResolvedAccountNumber(delivery, accountNumberByContractor) {
+  const contractorName = getContractorName(delivery);
+
+  return String(
+    getAccountNumber(delivery) ||
+      accountNumberByContractor.get(normalizeAccountName(contractorName)) ||
+      "",
+  ).trim();
+}
+
+function getContractorIdentity(delivery, accountNumberByContractor) {
+  const accountNumber = getResolvedAccountNumber(
+    delivery,
+    accountNumberByContractor,
+  );
+
+  if (accountNumber) {
+    return `account:${normalizeText(accountNumber)}`;
+  }
+
+  const contractorName = getContractorName(delivery);
+  return contractorName
+    ? `name:${normalizeAccountName(contractorName)}`
+    : "";
+}
+
+function deliveryMatchesContractorFilter(
+  delivery,
+  contractorFilter,
+  accountNumberByContractor,
+) {
+  if (!contractorFilter) {
+    return true;
+  }
+
+  const contractorIdentity = getContractorIdentity(
+    delivery,
+    accountNumberByContractor,
+  );
+
+  if (
+    contractorFilter.startsWith("account:") ||
+    contractorFilter.startsWith("name:")
+  ) {
+    return contractorIdentity === contractorFilter;
+  }
+
+  // Keep an already-selected contractor working during a hot reload.
+  return (
+    normalizeText(getContractorName(delivery)) ===
+    normalizeText(contractorFilter)
+  );
+}
+
+function getJobNumber(delivery) {
+  return String(delivery?.jobNumber || delivery?.job || "").trim();
+}
+
+function compareNatural(firstValue, secondValue) {
+  return firstValue.localeCompare(secondValue, undefined, {
+    numeric: true,
+    sensitivity: "base",
+  });
 }
 
 function getDateValue(value) {
@@ -419,6 +505,7 @@ function PhotoPreviewGrid({
 
 export default function DeliveryHistoryPage({
   deliveries,
+  customers,
   onPageChange,
   onUpdateDelivery,
   onUpdateDeliveredAt,
@@ -427,6 +514,8 @@ export default function DeliveryHistoryPage({
   isSuperAdmin = false,
 }) {
   const [searchValue, setSearchValue] = useState("");
+  const [contractorFilter, setContractorFilter] = useState("");
+  const [jobFilter, setJobFilter] = useState("");
   const [openDeliveryKeys, setOpenDeliveryKeys] = useState({});
   const [viewingPhoto, setViewingPhoto] = useState(null);
   const [updatingPhotoKey, setUpdatingPhotoKey] = useState("");
@@ -460,10 +549,127 @@ export default function DeliveryHistoryPage({
     [deliveries],
   );
 
+  const accountNumberByContractor = useMemo(() => {
+    const accountLookup = new Map();
+    const accountRecords = [
+      ...(customers || []).map((customer) => ({
+        name: customer.companyName || customer.name,
+        accountNumber: customer.accountNumber,
+      })),
+      ...chargeAccounts.map((account) => ({
+        name: account.name,
+        accountNumber: account.accountJobNumber,
+      })),
+      ...cashAccounts.map((account) => ({
+        name: account.name,
+        accountNumber: account.accountJobNumber,
+      })),
+    ];
+
+    accountRecords.forEach((account) => {
+      const accountName = normalizeAccountName(account.name);
+      const accountNumber = String(account.accountNumber || "").trim();
+
+      if (accountName && accountNumber && !accountLookup.has(accountName)) {
+        accountLookup.set(accountName, accountNumber);
+      }
+    });
+
+    return accountLookup;
+  }, [customers]);
+
+  const contractorOptions = useMemo(() => {
+    const contractorsByIdentity = new Map();
+
+    completedDeliveries.forEach((delivery) => {
+      const name = getContractorName(delivery);
+
+      if (!name) {
+        return;
+      }
+
+      const identity = getContractorIdentity(
+        delivery,
+        accountNumberByContractor,
+      );
+      const accountNumber = getResolvedAccountNumber(
+        delivery,
+        accountNumberByContractor,
+      );
+      const existingContractor = contractorsByIdentity.get(identity) || {
+        identity,
+        accountNumber,
+        names: new Map(),
+      };
+
+      existingContractor.names.set(
+        name,
+        (existingContractor.names.get(name) || 0) + 1,
+      );
+      contractorsByIdentity.set(identity, existingContractor);
+    });
+
+    return Array.from(contractorsByIdentity.values())
+      .map((contractor) => {
+        const name = Array.from(contractor.names.entries()).sort(
+          ([firstName, firstCount], [secondName, secondCount]) =>
+            secondCount - firstCount || compareNatural(firstName, secondName),
+        )[0][0];
+
+        return {
+          identity: contractor.identity,
+          name,
+          accountNumber: contractor.accountNumber,
+        };
+      })
+      .sort((first, second) => compareNatural(first.name, second.name));
+  }, [accountNumberByContractor, completedDeliveries]);
+
+  const jobOptions = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          completedDeliveries
+            .filter((delivery) =>
+              deliveryMatchesContractorFilter(
+                delivery,
+                contractorFilter,
+                accountNumberByContractor,
+              ),
+            )
+            .map(getJobNumber)
+            .filter(Boolean),
+        ),
+      ).sort(compareNatural),
+    [accountNumberByContractor, completedDeliveries, contractorFilter],
+  );
+
+  const scopedCompletedDeliveries = useMemo(
+    () =>
+      completedDeliveries.filter((delivery) => {
+        const contractorMatches = deliveryMatchesContractorFilter(
+          delivery,
+          contractorFilter,
+          accountNumberByContractor,
+        );
+        const jobMatches =
+          !jobFilter ||
+          normalizeText(getJobNumber(delivery)) === normalizeText(jobFilter);
+
+        return contractorMatches && jobMatches;
+      }),
+    [
+      accountNumberByContractor,
+      completedDeliveries,
+      contractorFilter,
+      jobFilter,
+    ],
+  );
+
   const completedDeliveriesByDate = useMemo(() => {
     const groupedDeliveries = new Map();
 
-    completedDeliveries.forEach((delivery) => {
+    scopedCompletedDeliveries.forEach((delivery) => {
       const dateKey = getCompletedDateKey(delivery);
 
       if (!dateKey) {
@@ -477,7 +683,7 @@ export default function DeliveryHistoryPage({
     });
 
     return groupedDeliveries;
-  }, [completedDeliveries]);
+  }, [scopedCompletedDeliveries]);
 
   const latestCompletedDateKey = getCompletedDateKey(completedDeliveries[0]);
   const calendarDays = useMemo(
@@ -486,7 +692,7 @@ export default function DeliveryHistoryPage({
   );
   const displayedMonthCount = useMemo(
     () =>
-      completedDeliveries.filter((delivery) => {
+      scopedCompletedDeliveries.filter((delivery) => {
         const date = getDateValue(
           delivery.deliveredAt || delivery.deliveryDate || delivery.updatedAt,
         );
@@ -497,7 +703,7 @@ export default function DeliveryHistoryPage({
           date.getMonth() === calendarMonth.getMonth()
         );
       }).length,
-    [calendarMonth, completedDeliveries],
+    [calendarMonth, scopedCompletedDeliveries],
   );
 
   useEffect(() => {
@@ -551,10 +757,10 @@ export default function DeliveryHistoryPage({
     const numberSearch = normalizeNumber(searchValue);
 
     const deliveriesToFilter = textSearch
-      ? completedDeliveries
+      ? scopedCompletedDeliveries
       : selectedDate && selectedDate !== "all"
         ? completedDeliveriesByDate.get(selectedDate) || []
-        : completedDeliveries;
+        : scopedCompletedDeliveries;
 
     if (!textSearch) {
       return deliveriesToFilter;
@@ -564,9 +770,12 @@ export default function DeliveryHistoryPage({
       const orderMatches =
         numberSearch.length > 0 &&
         normalizeNumber(delivery.orderNumber).includes(numberSearch);
-      const customerMatches = normalizeText(
-        delivery.customerName,
+      const contractorMatches = normalizeText(
+        `${delivery.businessName || ""} ${delivery.customerName || ""}`,
       ).includes(textSearch);
+      const jobMatches = normalizeText(getJobNumber(delivery)).includes(
+        textSearch,
+      );
       const addressMatches = normalizeText(delivery.address).includes(
         textSearch,
       );
@@ -574,17 +783,41 @@ export default function DeliveryHistoryPage({
         `${delivery.deliveryScope || ""} ${delivery.deliveryScopeNotes || ""}`,
       ).includes(textSearch);
 
-      return orderMatches || customerMatches || addressMatches || scopeMatches;
+      return (
+        orderMatches ||
+        contractorMatches ||
+        jobMatches ||
+        addressMatches ||
+        scopeMatches
+      );
     });
   }, [
-    completedDeliveries,
     completedDeliveriesByDate,
+    scopedCompletedDeliveries,
     searchValue,
     selectedDate,
   ]);
 
   const hasHistory = completedDeliveries.length > 0;
   const hasSearch = searchValue.trim().length > 0;
+  const hasScopedFilters = Boolean(contractorFilter || jobFilter);
+  const hasSearchOrFilters = hasSearch || hasScopedFilters;
+  const selectedContractor = contractorOptions.find(
+    (contractor) => contractor.identity === contractorFilter,
+  );
+  const selectedContractorLabel = selectedContractor
+    ? `${selectedContractor.name}${
+        selectedContractor.accountNumber
+          ? ` · Account # ${selectedContractor.accountNumber}`
+          : ""
+      }`
+    : contractorFilter;
+  const filterSummary = [
+    selectedContractorLabel,
+    jobFilter ? `Job # ${jobFilter}` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const viewingGalleryCount = Array.isArray(viewingPhoto?.gallery)
     ? viewingPhoto.gallery.filter((photo) => photo?.dataUrl).length
     : viewingPhoto?.dataUrl
@@ -873,32 +1106,103 @@ export default function DeliveryHistoryPage({
         </h1>
 
         <p className="mt-2 text-lg text-slate-500">
-          Pick a day to review completed stops, delivery details, and photos.
+          Search a contractor, narrow to a job, and review every completed stop
+          and photo.
         </p>
       </div>
 
       {hasHistory ? (
-        <label
-          htmlFor="delivery-history-search"
-          className="relative mb-6 block"
-        >
-          <span className="mb-2 block text-xs font-black uppercase tracking-[0.14em] text-slate-500">
-            Search past deliveries
-          </span>
-          <Search
-            className="pointer-events-none absolute bottom-4 left-4 h-5 w-5 text-slate-400"
-            aria-hidden="true"
-          />
-          <input
-            id="delivery-history-search"
-            type="search"
-            autoComplete="off"
-            value={searchValue}
-            onChange={(event) => setSearchValue(event.target.value)}
-            placeholder="Search order, customer, or address..."
-            className="w-full rounded-2xl border border-slate-300 bg-white py-3.5 pl-12 pr-4 text-base font-bold text-slate-900 shadow-sm outline-none transition placeholder:font-normal placeholder:text-slate-400 focus:border-[#FC2C38] focus:ring-4 focus:ring-red-100"
-          />
-        </label>
+        <section className="mb-6 rounded-[24px] border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="grid gap-3 xl:grid-cols-[minmax(0,1.4fr)_minmax(220px,0.8fr)_minmax(160px,0.55fr)]">
+            <label htmlFor="delivery-history-search" className="relative block">
+              <span className="mb-2 block text-xs font-black uppercase tracking-[0.14em] text-slate-500">
+                Search past deliveries
+              </span>
+              <Search
+                className="pointer-events-none absolute bottom-4 left-4 h-5 w-5 text-slate-400"
+                aria-hidden="true"
+              />
+              <input
+                id="delivery-history-search"
+                type="search"
+                autoComplete="off"
+                value={searchValue}
+                onChange={(event) => setSearchValue(event.target.value)}
+                placeholder="Search order, contractor, job, or address..."
+                className="w-full rounded-2xl border border-slate-300 bg-white py-3.5 pl-12 pr-4 text-base font-bold text-slate-900 shadow-sm outline-none transition placeholder:font-normal placeholder:text-slate-400 focus:border-[#FC2C38] focus:ring-4 focus:ring-red-100"
+              />
+            </label>
+
+            <label className="block">
+              <span className="mb-2 block text-xs font-black uppercase tracking-[0.14em] text-slate-500">
+                Contractor
+              </span>
+              <select
+                value={contractorFilter}
+                onChange={(event) => {
+                  setContractorFilter(event.target.value);
+                  setJobFilter("");
+                  setSelectedDate("all");
+                }}
+                className="w-full rounded-2xl border border-slate-300 bg-white px-4 py-3.5 text-base font-bold text-slate-900 shadow-sm outline-none transition focus:border-[#FC2C38] focus:ring-4 focus:ring-red-100"
+              >
+                <option value="">All contractors</option>
+                {contractorOptions.map((contractor) => (
+                  <option
+                    key={contractor.identity}
+                    value={contractor.identity}
+                  >
+                    {contractor.name}
+                    {contractor.accountNumber
+                      ? ` · Account # ${contractor.accountNumber}`
+                      : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="block">
+              <span className="mb-2 block text-xs font-black uppercase tracking-[0.14em] text-slate-500">
+                Job
+              </span>
+              <select
+                value={jobFilter}
+                disabled={!jobOptions.length}
+                onChange={(event) => {
+                  setJobFilter(event.target.value);
+                  setSelectedDate("all");
+                }}
+                className="w-full rounded-2xl border border-slate-300 bg-white px-4 py-3.5 text-base font-bold text-slate-900 shadow-sm outline-none transition focus:border-[#FC2C38] focus:ring-4 focus:ring-red-100 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
+              >
+                <option value="">All jobs</option>
+                {jobOptions.map((job) => (
+                  <option key={job} value={job}>
+                    Job # {job}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          {hasScopedFilters ? (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-blue-50 px-4 py-3">
+              <p className="text-sm font-black text-blue-900">
+                Showing {filterSummary}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setContractorFilter("");
+                  setJobFilter("");
+                  setSelectedDate("all");
+                }}
+                className="rounded-xl bg-white px-3 py-2 text-xs font-black uppercase tracking-[0.12em] text-blue-700 shadow-sm transition hover:bg-blue-100"
+              >
+                Clear filters
+              </button>
+            </div>
+          ) : null}
+        </section>
       ) : null}
 
       {hasHistory ? (
@@ -1013,6 +1317,9 @@ export default function DeliveryHistoryPage({
                           >
                             {delivery.orderNumber || "Delivery"} ·{" "}
                             {formatCustomerName(delivery.customerName)}
+                            {getJobNumber(delivery)
+                              ? ` · Job ${getJobNumber(delivery)}`
+                              : ""}
                           </span>
                         ))}
                         {dayDeliveries.length > 2 ? (
@@ -1034,10 +1341,18 @@ export default function DeliveryHistoryPage({
           >
             <div>
               <p className="text-xs font-black uppercase tracking-[0.14em] text-slate-400">
-                {hasSearch ? "Searching all history" : "Showing"}
+                {hasSearch
+                  ? "Searching filtered history"
+                  : hasScopedFilters
+                    ? "Contractor history"
+                    : "Showing"}
               </p>
               <p className="mt-1 text-lg font-black text-slate-950">
-                {hasSearch ? "Matching completed deliveries" : formatDayHeading(selectedDate)}
+                {hasSearch
+                  ? "Matching completed deliveries"
+                  : hasScopedFilters
+                    ? filterSummary
+                    : formatDayHeading(selectedDate)}
               </p>
               <p className="mt-1 text-sm font-semibold text-slate-500">
                 {matchingDeliveries.length}{" "}
@@ -1055,7 +1370,7 @@ export default function DeliveryHistoryPage({
         />
       ) : null}
 
-      {hasHistory && hasSearch && matchingDeliveries.length === 0 ? (
+      {hasHistory && hasSearchOrFilters && matchingDeliveries.length === 0 ? (
         <EmptyState
           title="No matching deliveries found"
           description="Try searching with fewer words or just the order number."
@@ -1069,7 +1384,7 @@ export default function DeliveryHistoryPage({
       ) : null}
 
       {hasHistory &&
-      !hasSearch &&
+      !hasSearchOrFilters &&
       selectedDate &&
       selectedDate !== "all" &&
       matchingDeliveries.length === 0 ? (
@@ -1082,6 +1397,7 @@ export default function DeliveryHistoryPage({
       {matchingDeliveries.length > 0 ? (
         <div className="space-y-4">
           {matchingDeliveries.map((delivery) => {
+            const deliveryJobNumber = getJobNumber(delivery);
             const items = Array.isArray(delivery.items)
               ? delivery.items
               : [];
@@ -1111,6 +1427,12 @@ export default function DeliveryHistoryPage({
             const proofPhotoLimitReached =
               proofPhotoCount >= MAX_DELIVERY_PROOF_PHOTOS;
             const deliveryDriverLabel = getDeliveryDriverLabel(delivery);
+            const deliveryAccountNumber =
+              getAccountNumber(delivery) ||
+              accountNumberByContractor.get(
+                normalizeAccountName(getContractorName(delivery)),
+              ) ||
+              "";
 
             return (
               <article
@@ -1124,9 +1446,16 @@ export default function DeliveryHistoryPage({
                   aria-expanded={deliveryIsOpen}
                 >
                   <div className="min-w-0">
-                    <p className="text-xs font-black uppercase tracking-[0.18em] text-[#FC2C38]">
-                      Order {delivery.orderNumber}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-xs font-black uppercase tracking-[0.18em] text-[#FC2C38]">
+                        Order {delivery.orderNumber}
+                      </p>
+                      {deliveryJobNumber ? (
+                        <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-blue-700">
+                          Job # {deliveryJobNumber}
+                        </span>
+                      ) : null}
+                    </div>
 
                     <h2 className="mt-2 truncate text-2xl font-black tracking-tight text-slate-900">
                       {formatCustomerName(delivery.customerName)}
@@ -1195,7 +1524,17 @@ export default function DeliveryHistoryPage({
 
                   </div>
 
-                    <span className="col-start-2 row-start-1 flex h-9 w-9 items-center justify-center self-start justify-self-end rounded-full border border-slate-200 bg-white text-slate-600 shadow-sm lg:col-start-auto lg:row-start-auto">
+                  <div className="col-start-2 row-start-1 flex items-center justify-end gap-2 self-start justify-self-end lg:col-start-auto lg:row-start-auto">
+                    {deliveryAccountNumber ? (
+                      <span
+                        className="whitespace-nowrap rounded-full border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-black uppercase tracking-[0.1em] text-slate-600"
+                        title={`Account # ${deliveryAccountNumber}`}
+                      >
+                        Acct # {deliveryAccountNumber}
+                      </span>
+                    ) : null}
+
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-sm">
                       <ChevronDown
                         aria-hidden="true"
                         className={`h-5 w-5 transition-transform ${
@@ -1204,6 +1543,7 @@ export default function DeliveryHistoryPage({
                         strokeWidth={2.6}
                       />
                     </span>
+                  </div>
                 </button>
 
                 {deliveryPhotos.length > 0 ? (

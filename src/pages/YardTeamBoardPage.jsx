@@ -86,6 +86,13 @@ const assignmentStyles = {
     border: "border-violet-200 bg-violet-50/50",
     iconStyle: "bg-violet-600 text-white",
   },
+  checkin: {
+    label: "Check-in",
+    icon: PackageCheck,
+    badge: "bg-cyan-100 text-cyan-900",
+    border: "border-cyan-200 bg-cyan-50/50",
+    iconStyle: "bg-cyan-600 text-white",
+  },
 };
 
 function getLocalDateValue(date = new Date()) {
@@ -146,6 +153,57 @@ function formatHistoryTime(date) {
     hour: "numeric",
     minute: "2-digit",
   });
+}
+
+function formatAssignmentDateTime(value) {
+  const date = getDateFromValue(value);
+  if (!date) return "";
+
+  return date.toLocaleString([], {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+function getCheckInMaterials(checkIn) {
+  if (Array.isArray(checkIn?.materials)) return checkIn.materials;
+  if (Array.isArray(checkIn?.items)) return checkIn.items;
+  return [];
+}
+
+function getCheckInMaterialLabel(material, index) {
+  const description = String(
+    material?.description ||
+      material?.itemDescription ||
+      material?.name ||
+      material?.itemNumber ||
+      `Item ${index + 1}`,
+  ).trim();
+  const quantity = String(
+    material?.receivedQuantity ||
+      material?.quantityReceived ||
+      material?.quantity ||
+      material?.qty ||
+      "",
+  ).trim();
+
+  return [quantity ? `Qty ${quantity}` : "", description]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+function getCheckInMaterialSummary(checkIn) {
+  const materials = getCheckInMaterials(checkIn);
+  if (!materials.length) return "Material received";
+
+  const firstMaterial = getCheckInMaterialLabel(materials[0], 0);
+  const additionalCount = materials.length - 1;
+  return additionalCount > 0
+    ? `${firstMaterial} · +${additionalCount} more`
+    : firstMaterial;
 }
 
 function normalizeName(value) {
@@ -322,6 +380,14 @@ function AssignmentRow({ assignment, children }) {
               {assignment.detail}
             </p>
           ) : null}
+          {assignment.assignedAt ? (
+            <p className="mt-2 flex items-center gap-1.5 text-[11px] font-black text-slate-500">
+              <Clock3 aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+              <span>
+                Assigned {formatAssignmentDateTime(assignment.assignedAt)}
+              </span>
+            </p>
+          ) : null}
         </div>
       </div>
       {children ? (
@@ -336,6 +402,7 @@ function AssignmentRow({ assignment, children }) {
  *   employeeNames?: string[];
  *   deliveries?: Record<string, any>[];
  *   supplierRuns?: Record<string, any>[];
+ *   checkIns?: Record<string, any>[];
  *   yardTasks?: Record<string, any>[];
  *   orderBuilds?: Record<string, any>[];
  *   employeeAliasMap?: Record<string, string>;
@@ -349,6 +416,7 @@ export default function YardTeamBoardPage({
   employeeNames = [],
   deliveries = [],
   supplierRuns = [],
+  checkIns = [],
   yardTasks = [],
   orderBuilds = [],
   employeeAliasMap = {},
@@ -633,6 +701,7 @@ export default function YardTeamBoardPage({
         customerName: orderBuild ? getOrderBuildCustomer(orderBuild) : "",
         status: "open",
         teamBoardTaskStatus: "working",
+        assignedAt: createdAt,
         createdAt,
         updatedAt: createdAt,
         createdById: currentUser?.uid || currentUser?.id || "",
@@ -758,6 +827,7 @@ export default function YardTeamBoardPage({
             task?.teamBoardTaskStatus === "waiting_material"
               ? "waiting_material"
               : "working",
+          assignedAt: task?.assignedAt || task?.createdAt,
           type: "yard",
           title: task?.title || "Yard task",
           subtitle: task?.orderNumber
@@ -783,6 +853,10 @@ export default function YardTeamBoardPage({
           buildId: orderBuild.id,
           buildRecord: orderBuild,
           buildStatus,
+          assignedAt:
+            orderBuild?.teamBoardAssignedAt ||
+            orderBuild?.teamBoardStatusUpdatedAt ||
+            orderBuild?.updatedAt,
           type: "build",
           title: `Build order #${orderBuild?.orderNumber || "—"}`,
           subtitle: `${getOrderBuildCustomer(orderBuild)} · ${itemCount} material line${itemCount === 1 ? "" : "s"}`,
@@ -962,6 +1036,41 @@ export default function YardTeamBoardPage({
         });
       });
 
+    checkIns.forEach((checkIn) => {
+      const checkedInAt = getFirstValidDate(
+        checkIn?.checkedInAt,
+        checkIn?.receivedAt,
+        checkIn?.createdAt,
+      );
+      if (!checkedInAt || getLocalDateValue(checkedInAt) !== todayValue) return;
+
+      const checkedInBy =
+        checkIn?.checkedInBy ||
+        checkIn?.checkedInByName ||
+        checkIn?.receivedByName ||
+        checkIn?.createdByName;
+      const orderNumber = String(
+        checkIn?.orderAssignment?.orderNumber ||
+          checkIn?.orderNumber ||
+          checkIn?.customer?.orderNumber ||
+          "",
+      ).trim();
+
+      addHistoryEntry(checkedInBy, {
+        id: `history-checkin-${checkIn.id || checkedInAt.getTime()}`,
+        type: "checkin",
+        title: `Checked in PO ${checkIn?.poNumber || "—"}`,
+        subtitle: [
+          checkIn?.vendor || "Material received",
+          orderNumber ? `Order #${orderNumber}` : "",
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        detail: getCheckInMaterialSummary(checkIn),
+        completedAt: checkedInAt,
+      });
+    });
+
     yardTasks
       .filter((task) => task?.status === "complete")
       .forEach((task) => {
@@ -1003,6 +1112,7 @@ export default function YardTeamBoardPage({
         secondEntry.completedSortValue - firstEntry.completedSortValue,
     );
   }, [
+    checkIns,
     deliveries,
     employeeAliasMap,
     orderBuilds,

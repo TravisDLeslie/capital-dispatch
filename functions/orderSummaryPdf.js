@@ -1,5 +1,6 @@
 const path = require("node:path");
 const PDFDocument = require("pdfkit");
+const sharp = require("sharp");
 
 const BRAND_RED = "#FC2C38";
 const INK = "#0F172A";
@@ -8,10 +9,69 @@ const MUTED = "#64748B";
 const LINE = "#DCE4EE";
 const PANEL = "#F8FAFC";
 const LOGO_PATH = path.join(__dirname, "assets", "capital-lumber-logo.png");
+const MAX_PRODUCT_IMAGE_BYTES = 8 * 1024 * 1024;
+const PRODUCT_IMAGE_TIMEOUT_MS = 6000;
 
 function clean(value, fallback = "") {
   const normalized = String(value ?? "").trim();
   return normalized || fallback;
+}
+
+async function fetchProductImageBuffer(imageUrl) {
+  const normalizedUrl = clean(imageUrl);
+  if (!normalizedUrl) return null;
+
+  try {
+    let sourceBuffer;
+
+    if (normalizedUrl.startsWith("data:image/")) {
+      const encodedImage = normalizedUrl.split(",", 2)[1];
+      if (!encodedImage) return null;
+      sourceBuffer = Buffer.from(encodedImage, "base64");
+    } else {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), PRODUCT_IMAGE_TIMEOUT_MS);
+      let response;
+
+      try {
+        response = await fetch(normalizedUrl, { signal: controller.signal });
+      } finally {
+        clearTimeout(timeout);
+      }
+
+      if (!response.ok) return null;
+
+      const reportedSize = Number(response.headers.get("content-length") || 0);
+      if (reportedSize > MAX_PRODUCT_IMAGE_BYTES) return null;
+      sourceBuffer = Buffer.from(await response.arrayBuffer());
+    }
+
+    if (!sourceBuffer.length || sourceBuffer.length > MAX_PRODUCT_IMAGE_BYTES) {
+      return null;
+    }
+
+    return await sharp(sourceBuffer)
+      .rotate()
+      .resize({
+        width: 240,
+        height: 240,
+        fit: "inside",
+        withoutEnlargement: true,
+      })
+      .png({ compressionLevel: 8 })
+      .toBuffer();
+  } catch {
+    return null;
+  }
+}
+
+async function prepareOrderItems(items) {
+  return Promise.all(
+    items.map(async (item) => ({
+      ...item,
+      productImageBuffer: await fetchProductImageBuffer(item.imageUrl),
+    })),
+  );
 }
 
 function formatOrderNumber(value) {
@@ -198,9 +258,10 @@ function drawFirstPageSummary(doc, order) {
 function drawTableHeader(doc, y) {
   const left = doc.page.margins.left;
   const columns = [
-    { label: "QTY", x: left, width: 52 },
-    { label: "ITEM #", x: left + 58, width: 108 },
-    { label: "DESCRIPTION", x: left + 172, width: 368 },
+    { label: "QTY", x: left, width: 46 },
+    { label: "ITEM #", x: left + 52, width: 82 },
+    { label: "PHOTO", x: left + 140, width: 60 },
+    { label: "DESCRIPTION", x: left + 206, width: 334 },
   ];
 
   doc.rect(left, y, 540, 24).fill("#EEF2F7");
@@ -221,10 +282,10 @@ function drawTableHeader(doc, y) {
 function getRowHeight(doc, item) {
   const description = clean(item.description, "Order item");
   const descriptionHeight = doc.font("Helvetica-Bold").fontSize(8.3).heightOfString(description, {
-    width: 356,
+    width: 322,
     lineGap: 1.5,
   });
-  return Math.max(34, Math.ceil(descriptionHeight + 17));
+  return Math.max(item.productImageBuffer ? 60 : 40, Math.ceil(descriptionHeight + 17));
 }
 
 function drawItemRow(doc, item, y, index) {
@@ -234,10 +295,27 @@ function drawItemRow(doc, item, y, index) {
   doc.moveTo(left, y + rowHeight).lineTo(left + 540, y + rowHeight).lineWidth(0.45).strokeColor(LINE).stroke();
 
   const cells = [
-    { value: clean(item.quantity, "1"), x: left + 6, width: 44, font: "Helvetica-Bold", size: 8.5 },
-    { value: clean(item.itemNumber, "—"), x: left + 64, width: 96, font: "Helvetica", size: 8 },
-    { value: clean(item.description, "Order item"), x: left + 178, width: 356, font: "Helvetica-Bold", size: 8.3 },
+    { value: clean(item.quantity, "1"), x: left + 6, width: 38, font: "Helvetica-Bold", size: 8.5 },
+    { value: clean(item.itemNumber, "—"), x: left + 58, width: 70, font: "Helvetica", size: 8 },
+    { value: clean(item.description, "Order item"), x: left + 212, width: 322, font: "Helvetica-Bold", size: 8.3 },
   ];
+
+  if (item.productImageBuffer) {
+    const imageSize = 46;
+    const imageX = left + 147;
+    const imageY = y + Math.max(7, (rowHeight - imageSize) / 2);
+
+    doc.roundedRect(imageX - 2, imageY - 2, imageSize + 4, imageSize + 4, 5).fillAndStroke("#FFFFFF", LINE);
+    try {
+      doc.image(item.productImageBuffer, imageX, imageY, {
+        fit: [imageSize, imageSize],
+        align: "center",
+        valign: "center",
+      });
+    } catch {
+      // A failed product image should never prevent the order summary from rendering.
+    }
+  }
 
   cells.forEach((cell) => {
     doc
@@ -310,7 +388,12 @@ function drawNotesAndConfirmation(doc, order, startY) {
   return y + 86;
 }
 
-function generateOrderSummaryPdf(order) {
+async function generateOrderSummaryPdf(order) {
+  const sourceItems = Array.isArray(order.items) && order.items.length
+    ? order.items
+    : [{ quantity: "1", description: "Order details on file" }];
+  const items = await prepareOrderItems(sourceItems);
+
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({
       size: "LETTER",
@@ -330,10 +413,6 @@ function generateOrderSummaryPdf(order) {
     drawHeader(doc, order, 1);
     let y = drawFirstPageSummary(doc, order);
     y = drawTableHeader(doc, y);
-    const items = Array.isArray(order.items) && order.items.length
-      ? order.items
-      : [{ quantity: "1", description: "Order details on file" }];
-
     items.forEach((item, index) => {
       const rowHeight = getRowHeight(doc, item);
       if (y + rowHeight > doc.page.height - 82) {

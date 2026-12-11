@@ -13,6 +13,7 @@ import {
   FileText,
   FileUp,
   Hand,
+  Info,
   LoaderCircle,
   LockKeyhole,
   MapPin,
@@ -1337,6 +1338,172 @@ function ChoiceButton({
   );
 }
 
+function SampleOrderSummaryModal({ order, onClose }) {
+  const displayDate = new Intl.DateTimeFormat("en-US", {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  }).format(new Date(`${order.deliveryDate}T12:00:00`));
+
+  return (
+    <div
+      className="fixed inset-0 z-[95] flex items-end bg-slate-950/70 p-0 backdrop-blur-sm sm:items-center sm:p-6"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="sample-order-summary-title"
+    >
+      <div className="mx-auto flex max-h-[94vh] w-full max-w-5xl flex-col overflow-hidden rounded-t-[2rem] bg-slate-100 shadow-2xl sm:rounded-[2rem]">
+        <div className="flex items-center justify-between gap-4 border-b border-slate-200 bg-white px-5 py-4 sm:px-6">
+          <div className="min-w-0">
+            <p className="text-xs font-black uppercase tracking-[0.18em] text-[#FC2C38]">
+              Example only · nothing sent or saved
+            </p>
+            <h2
+              id="sample-order-summary-title"
+              className="mt-1 truncate text-xl font-black text-slate-950 sm:text-2xl"
+            >
+              Sample Customer Order Summary
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50"
+            aria-label="Close sample order summary"
+          >
+            <X className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-6">
+          <article className="mx-auto max-w-4xl overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200">
+            <header className="border-b border-slate-200 px-5 py-5 sm:px-8 sm:py-7">
+              <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <div className="inline-flex items-center gap-3">
+                    <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#FC2C38] text-white">
+                      <Building2 className="h-6 w-6" aria-hidden="true" />
+                    </span>
+                    <div>
+                      <p className="text-xl font-black text-slate-950">
+                        Capital Lumber Co.
+                      </p>
+                      <p className="text-xs font-bold text-slate-500">
+                        Since 1905 · 208-343-5481
+                      </p>
+                    </div>
+                  </div>
+                  <p className="mt-5 text-[11px] font-black uppercase tracking-[0.18em] text-[#FC2C38]">
+                    Customer order summary
+                  </p>
+                  <h3 className="mt-1 text-3xl font-black tracking-tight text-slate-950">
+                    Order {order.orderNumber}
+                  </h3>
+                </div>
+                <div className="rounded-2xl bg-slate-950 px-4 py-3 text-left text-white sm:text-right">
+                  <p className="text-[10px] font-black uppercase tracking-[0.15em] text-slate-400">
+                    Order date
+                  </p>
+                  <p className="mt-1 text-sm font-black">{displayDate}</p>
+                </div>
+              </div>
+            </header>
+
+            <section className="grid gap-3 border-b border-slate-200 bg-slate-50 px-5 py-5 sm:grid-cols-3 sm:px-8">
+              <div className="rounded-xl bg-white p-4 ring-1 ring-slate-200">
+                <p className="text-[10px] font-black uppercase tracking-[0.14em] text-slate-400">
+                  Customer
+                </p>
+                <p className="mt-1 font-black text-slate-950">
+                  {order.customerName}
+                </p>
+                <p className="mt-1 text-sm font-bold text-slate-500">
+                  {order.businessName}
+                </p>
+              </div>
+              <div className="rounded-xl bg-white p-4 ring-1 ring-slate-200">
+                <p className="text-[10px] font-black uppercase tracking-[0.14em] text-slate-400">
+                  Account
+                </p>
+                <p className="mt-1 font-black text-slate-950">
+                  #{order.accountNumber}
+                </p>
+                <p className="mt-1 text-sm font-bold text-slate-500">
+                  {order.phoneNumber}
+                </p>
+              </div>
+              <div className="rounded-xl bg-white p-4 ring-1 ring-slate-200">
+                <p className="text-[10px] font-black uppercase tracking-[0.14em] text-slate-400">
+                  Handoff
+                </p>
+                <p className="mt-1 font-black capitalize text-slate-950">
+                  {order.orderMethod}
+                </p>
+                <p className="mt-1 text-sm font-bold leading-5 text-slate-500">
+                  {order.deliveryAddress}
+                </p>
+              </div>
+            </section>
+
+            <section className="px-5 py-5 sm:px-8 sm:py-7">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-[11px] font-black uppercase tracking-[0.16em] text-[#FC2C38]">
+                    Material
+                  </p>
+                  <h4 className="mt-1 text-xl font-black text-slate-950">
+                    Order items
+                  </h4>
+                </div>
+                <span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-black text-slate-600">
+                  {order.items.length} items
+                </span>
+              </div>
+
+              <div className="mt-4 overflow-hidden rounded-2xl border border-slate-200">
+                <div className="hidden grid-cols-[80px_100px_64px_minmax(0,1fr)] bg-slate-950 px-4 py-3 text-[10px] font-black uppercase tracking-[0.14em] text-slate-300 sm:grid">
+                  <span>Quantity</span>
+                  <span>Item #</span>
+                  <span>Photo</span>
+                  <span>Description</span>
+                </div>
+                {order.items.map((item, index) => (
+                  <div
+                    key={`${item.itemNumber}-${item.description}`}
+                    className={`grid grid-cols-[64px_minmax(0,1fr)] gap-x-3 gap-y-1 px-4 py-3 sm:grid-cols-[80px_100px_64px_minmax(0,1fr)] sm:items-center sm:gap-0 ${
+                      index > 0 ? "border-t border-slate-200" : ""
+                    }`}
+                  >
+                    <span className="text-sm font-black text-[#FC2C38]">
+                      Qty {item.quantity}
+                    </span>
+                    <span className="text-xs font-black uppercase tracking-[0.1em] text-slate-500 sm:text-sm sm:normal-case sm:tracking-normal">
+                      Item {item.itemNumber}
+                    </span>
+                    <InventoryProductThumbnail
+                      item={item}
+                      className="row-start-2 h-12 w-12 sm:row-auto"
+                    />
+                    <span className="text-sm font-black text-slate-950">
+                      {item.description}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <footer className="border-t border-slate-200 bg-blue-50 px-5 py-4 text-sm font-bold leading-6 text-blue-950 sm:px-8">
+              This is an example of what the customer receives after the order is
+              processed. The real summary uses the order's saved customer,
+              delivery, and material information.
+            </footer>
+          </article>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /**
  * @param {{
  *   currentUser?: { id?: string; name?: string; email?: string } | null;
@@ -1375,6 +1542,7 @@ export default function OrderFlowPage({
 }) {
   const [orderEntryMode, setOrderEntryMode] = useState("customer");
   const [orderNumber, setOrderNumber] = useState("");
+  const [jobNumber, setJobNumber] = useState("");
   const [customerName, setCustomerName] = useState("");
   const [businessName, setBusinessName] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
@@ -1406,7 +1574,10 @@ export default function OrderFlowPage({
   const [orderSummaryPreviewUrl, setOrderSummaryPreviewUrl] = useState("");
   const [orderSummaryPreviewFileName, setOrderSummaryPreviewFileName] = useState("");
   const [orderSummaryPreviewError, setOrderSummaryPreviewError] = useState("");
+  const [isSampleOrderSummaryPreview, setIsSampleOrderSummaryPreview] =
+    useState(false);
   const orderSummaryPreviewUrlRef = useRef("");
+  const customerTextInfoRef = useRef(null);
   const [processError, setProcessError] = useState("");
   const [processValidationIssues, setProcessValidationIssues] = useState([]);
   const [processSummary, setProcessSummary] = useState(null);
@@ -1425,6 +1596,34 @@ export default function OrderFlowPage({
       }
     },
   );
+
+  useEffect(() => {
+    function closeCustomerTextInfo(event) {
+      const infoPopover = customerTextInfoRef.current;
+
+      if (
+        infoPopover?.open &&
+        !infoPopover.contains(event.target)
+      ) {
+        infoPopover.open = false;
+      }
+    }
+
+    function closeCustomerTextInfoWithEscape(event) {
+      if (event.key === "Escape" && customerTextInfoRef.current?.open) {
+        customerTextInfoRef.current.open = false;
+      }
+    }
+
+    document.addEventListener("pointerdown", closeCustomerTextInfo);
+    document.addEventListener("keydown", closeCustomerTextInfoWithEscape);
+
+    return () => {
+      document.removeEventListener("pointerdown", closeCustomerTextInfo);
+      document.removeEventListener("keydown", closeCustomerTextInfoWithEscape);
+    };
+  }, []);
+
   const calendarBlockOffsByDate = useMemo(
     () => getCalendarBlockOffMap(calendarBlockOffs),
     [calendarBlockOffs],
@@ -2220,6 +2419,10 @@ export default function OrderFlowPage({
       setOrderNumber(formatOrderNumberInput(orderImportDraft.orderNumber));
     }
 
+    if (orderImportDraft.jobNumber) {
+      setJobNumber(String(orderImportDraft.jobNumber).trim());
+    }
+
     if (orderImportDraft.businessName) {
       handleBusinessNameChange(orderImportDraft.businessName);
     }
@@ -2319,6 +2522,7 @@ export default function OrderFlowPage({
 
     return {
       orderNumber,
+      jobNumber: jobNumber.trim(),
       customerName: isVendorReturnOrder ? vendorReturnVendor : customerName,
       businessName: isVendorReturnOrder ? vendorReturnVendor : businessName,
       phoneNumber,
@@ -2512,9 +2716,60 @@ export default function OrderFlowPage({
 
     setOrderSummaryPreviewUrl("");
     setOrderSummaryPreviewFileName("");
+    setIsSampleOrderSummaryPreview(false);
   }
 
-  async function previewOrderSummary() {
+  function buildSampleOrderSummaryPayload() {
+    const getSampleItem = (itemNumber, quantity, fallbackDescription) => {
+      const matchingCatalogItem = availableInventoryCatalog.find(
+        (item) =>
+          String(item?.itemNumber || "").trim().toLowerCase() ===
+          String(itemNumber).trim().toLowerCase(),
+      );
+
+      return {
+        quantity,
+        itemNumber,
+        description: matchingCatalogItem?.description || fallbackDescription,
+        imageUrl: matchingCatalogItem?.imageUrl || "",
+        path: "inStock",
+      };
+    };
+
+    return {
+      orderNumber: "123-456",
+      customerName: "John Doe",
+      businessName: "Doe Construction",
+      phoneNumber: "208-555-0123",
+      accountNumber: "12345",
+      orderedBy: "Capital Lumber Sales",
+      orderMethod: "delivery",
+      deliveryAddress: "1234 W Example St, Boise, ID 83702",
+      deliveryDate: new Date().toISOString().slice(0, 10),
+      deliveryNotes:
+        "Please call the customer before arrival and place material on the north side of the jobsite.",
+      items: [
+        getSampleItem("01", "120", "2X4-8' #1 S4S FIR KD"),
+        getSampleItem("902", "32", '4X8-7/16" OSB'),
+        getSampleItem("12", "48", "2X6-16 #2 & BTR FIR KD"),
+        getSampleItem("7033", "14", '11-7/8" TJI-110 TRUS-JOIST'),
+        getSampleItem("903", "5", '4X8-3/4" T&G OSB (23/32")'),
+      ],
+    };
+  }
+
+  async function previewOrderSummary({ sample = false } = {}) {
+    if (sample) {
+      if (isPreviewingOrderSummary) {
+        return;
+      }
+
+      setOrderSummaryPreviewError("");
+      closeOrderSummaryPreview();
+      setIsSampleOrderSummaryPreview(true);
+      return;
+    }
+
     if (
       typeof onPreviewOrderSummary !== "function" ||
       !canProcessOrder ||
@@ -2527,7 +2782,9 @@ export default function OrderFlowPage({
     setOrderSummaryPreviewError("");
 
     try {
-      const preview = await onPreviewOrderSummary(buildOrderPayload());
+      const preview = await onPreviewOrderSummary(
+        buildOrderPayload(),
+      );
       const binaryPdf = window.atob(preview.pdfBase64);
       const pdfBytes = new Uint8Array(binaryPdf.length);
 
@@ -2541,6 +2798,7 @@ export default function OrderFlowPage({
       );
       orderSummaryPreviewUrlRef.current = previewUrl;
       setOrderSummaryPreviewFileName(preview.fileName);
+      setIsSampleOrderSummaryPreview(false);
       setOrderSummaryPreviewUrl(previewUrl);
     } catch (error) {
       console.error("Unable to preview order summary PDF:", error);
@@ -2758,10 +3016,15 @@ export default function OrderFlowPage({
               <p className="mt-2 text-lg font-black text-slate-700">
                 {businessName || "Business name"}
               </p>
-              {accountNumber ? (
-                <p className="mt-1 text-xs font-black uppercase tracking-[0.12em] text-slate-400">
-                  Account # {accountNumber}
-                </p>
+              {accountNumber || jobNumber.trim() ? (
+                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs font-black uppercase tracking-[0.12em] text-slate-400">
+                  {accountNumber ? (
+                    <span>Account # {accountNumber}</span>
+                  ) : null}
+                  {jobNumber.trim() ? (
+                    <span>Job # {jobNumber.trim()}</span>
+                  ) : null}
+                </div>
               ) : null}
               <p className="text-sm font-bold text-slate-500">
                 {customerName || "Customer name"} · {phoneNumber || "No phone"}
@@ -2986,7 +3249,7 @@ export default function OrderFlowPage({
           <div className="mt-5 grid gap-3 sm:grid-cols-[minmax(0,0.45fr)_minmax(0,1fr)]">
             <button
               type="button"
-              onClick={previewOrderSummary}
+              onClick={() => previewOrderSummary()}
               disabled={
                 !canProcessOrder ||
                 isProcessingOrder ||
@@ -3083,6 +3346,13 @@ export default function OrderFlowPage({
           }}
         />
 
+        {isSampleOrderSummaryPreview ? (
+          <SampleOrderSummaryModal
+            order={buildSampleOrderSummaryPayload()}
+            onClose={() => setIsSampleOrderSummaryPreview(false)}
+          />
+        ) : null}
+
         {orderSummaryPreviewUrl ? (
           <div className="fixed inset-0 z-[90] flex items-end bg-slate-950/70 p-0 backdrop-blur-sm sm:items-center sm:p-6">
             <div className="mx-auto flex h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-t-[2rem] bg-white shadow-2xl sm:rounded-[2rem]">
@@ -3124,7 +3394,9 @@ export default function OrderFlowPage({
                 <span className="truncate">
                   {orderSummaryPreviewFileName || "Capital Lumber order summary draft"}
                 </span>
-                <span className="shrink-0">Process Order to save and send</span>
+                <span className="shrink-0">
+                  Process Order to save and send
+                </span>
               </div>
             </div>
           </div>
@@ -3905,28 +4177,92 @@ export default function OrderFlowPage({
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2">
             {!isReturnWorkflow ? (
-              <label
+              <div
                 className={`flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-black transition ${
                   customerTextUpdatesEnabled
-                    ? "border-emerald-300 bg-emerald-50 text-emerald-800"
-                    : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                    ? "border-blue-400 bg-blue-100 text-blue-950 shadow-sm"
+                    : "border-blue-200 bg-blue-50 text-slate-700 hover:border-blue-300 hover:bg-blue-100"
                 }`}
               >
-                <input
-                  type="checkbox"
-                  checked={customerTextUpdatesEnabled}
-                  onChange={(event) =>
-                    setCustomerTextUpdatesEnabled(event.target.checked)
-                  }
-                  className="h-4 w-4 shrink-0 accent-emerald-600"
-                />
-                <span className="flex flex-col leading-tight">
-                  <span>Customer to get updates via text</span>
-                  <span className="text-[10px] font-bold opacity-75">
-                    Secure PDF summary sends after Process
+                <label className="flex cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={customerTextUpdatesEnabled}
+                    onChange={(event) =>
+                      setCustomerTextUpdatesEnabled(event.target.checked)
+                    }
+                    className="h-4 w-4 shrink-0 accent-blue-600"
+                  />
+                  <span className="flex flex-col leading-tight">
+                    <span>Customer to get updates via text</span>
+                    <span className="text-[10px] font-bold text-blue-700/80">
+                      Secure PDF summary sends after Process
+                    </span>
                   </span>
-                </span>
-              </label>
+                </label>
+                <details
+                  ref={customerTextInfoRef}
+                  className="group relative inline-flex text-blue-600"
+                >
+                  <summary
+                    className="inline-flex cursor-pointer list-none items-center rounded-full outline-none transition hover:text-blue-800 focus-visible:ring-2 focus-visible:ring-blue-400 [&::-webkit-details-marker]:hidden"
+                    aria-label="Customer text update information and sample order summary"
+                  >
+                    <Info className="h-3.5 w-3.5" aria-hidden="true" />
+                  </summary>
+                  <span className="absolute right-0 top-full z-50 mt-2 hidden w-80 rounded-xl bg-slate-950 px-3 py-3 text-left text-[11px] font-bold normal-case leading-4 tracking-normal text-white shadow-xl group-open:block">
+                    <span className="grid gap-2">
+                      <span className="flex items-start gap-2">
+                        <span className="mt-0.5 text-blue-300">•</span>
+                        <span>
+                          <strong className="text-blue-200">
+                            After Process:
+                          </strong>{" "}
+                          Sends a secure order summary.
+                        </span>
+                      </span>
+                      <span className="flex items-start gap-2">
+                        <span className="mt-0.5 text-blue-300">•</span>
+                        <span>
+                          <strong className="text-blue-200">Will Call:</strong>{" "}
+                          Sends when all South and Their Truck material is
+                          checked in.
+                        </span>
+                      </span>
+                      <span className="flex items-start gap-2">
+                        <span className="mt-0.5 text-blue-300">•</span>
+                        <span>
+                          <strong className="text-blue-200">Delivery:</strong>{" "}
+                          Sends scheduled, day-of, and delivered updates with
+                          photos.
+                        </span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          if (customerTextInfoRef.current) {
+                            customerTextInfoRef.current.open = false;
+                          }
+                          previewOrderSummary({ sample: true });
+                        }}
+                        className="mt-1 inline-flex min-h-9 w-full items-center justify-center gap-2 rounded-lg bg-blue-500 px-3 text-xs font-black text-white transition hover:bg-blue-400"
+                      >
+                        <FileText
+                          className="h-3.5 w-3.5"
+                          aria-hidden="true"
+                        />
+                        View example order summary
+                      </button>
+                      {orderSummaryPreviewError ? (
+                        <span className="rounded-lg bg-red-500/20 px-2.5 py-2 text-red-100">
+                          {orderSummaryPreviewError}
+                        </span>
+                      ) : null}
+                    </span>
+                  </span>
+                </details>
+              </div>
             ) : null}
             <span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-black text-slate-600">
               {isVendorReturnOrder
@@ -4022,7 +4358,7 @@ export default function OrderFlowPage({
             </Field>
           </div>
         ) : (
-        <div className="grid gap-2.5 xl:grid-cols-[150px_minmax(180px,1.1fr)_minmax(170px,1fr)_170px_135px] xl:items-end">
+        <div className="grid gap-2.5 xl:grid-cols-[130px_95px_minmax(180px,1.2fr)_150px_160px_125px] xl:items-end">
           <Field label={isReturnOrder ? "Return #" : "Order #"}>
             <TextInput
               value={orderNumber}
@@ -4039,6 +4375,36 @@ export default function OrderFlowPage({
               className={`text-xl font-black ${
                 isReturnOrder ? "cursor-default bg-violet-50 text-violet-800" : ""
               }`}
+            />
+          </Field>
+
+          <Field
+            label={
+              <span className="inline-flex items-center gap-1.5">
+                Job #
+                <span
+                  className="group relative inline-flex cursor-help text-slate-400 outline-none transition hover:text-blue-600 focus:text-blue-600"
+                  tabIndex={0}
+                  aria-label="Job number information"
+                >
+                  <Info className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span
+                    role="tooltip"
+                    className="pointer-events-none absolute bottom-full left-1/2 z-30 mb-2 hidden w-52 -translate-x-1/2 rounded-xl bg-slate-950 px-3 py-2 text-center text-[11px] font-bold normal-case leading-4 tracking-normal text-white shadow-xl group-hover:block group-focus:block"
+                  >
+                    This will allow us to filter deliveries per job.
+                  </span>
+                </span>
+              </span>
+            }
+          >
+            <TextInput
+              value={jobNumber}
+              onChange={(event) => setJobNumber(event.target.value)}
+              placeholder="1 or 153"
+              inputMode="numeric"
+              maxLength={20}
+              autoComplete="off"
             />
           </Field>
 
@@ -4108,7 +4474,23 @@ export default function OrderFlowPage({
             </div>
           </Field>
 
-          <Field label="Account #">
+          <Field
+            label={
+              <span className="inline-flex items-center gap-1.5">
+                <span>Account #</span>
+                <span
+                  className="group relative inline-flex cursor-help items-center"
+                  tabIndex={0}
+                  aria-label="Account # in Spruce"
+                >
+                  <Info className="h-3.5 w-3.5 text-blue-600" aria-hidden="true" />
+                  <span className="pointer-events-none absolute bottom-full left-1/2 z-30 mb-2 hidden w-max max-w-48 -translate-x-1/2 rounded-lg bg-slate-950 px-3 py-2 text-[11px] font-bold normal-case tracking-normal text-white shadow-xl group-hover:block group-focus:block">
+                    Account # in Spruce
+                  </span>
+                </span>
+              </span>
+            }
+          >
             <div>
               <div className="relative">
                 <TextInput
@@ -5161,6 +5543,11 @@ export default function OrderFlowPage({
                     Account # {accountNumber}
                   </p>
                 ) : null}
+                {!isVendorReturnOrder && jobNumber.trim() ? (
+                  <p className="mt-1 text-sm font-black text-slate-500">
+                    Job # {jobNumber.trim()}
+                  </p>
+                ) : null}
               </div>
 
               <div className="rounded-3xl border border-slate-200 bg-slate-50 p-4">
@@ -5635,6 +6022,13 @@ export default function OrderFlowPage({
             </button>
           </div>
         </div>
+      ) : null}
+
+      {isSampleOrderSummaryPreview ? (
+        <SampleOrderSummaryModal
+          order={buildSampleOrderSummaryPayload()}
+          onClose={() => setIsSampleOrderSummaryPreview(false)}
+        />
       ) : null}
     </PageContainer>
   );

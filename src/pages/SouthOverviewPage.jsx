@@ -161,7 +161,7 @@ export default function SouthOverviewPage({
         </div>
       </div>
 
-      <section className="mb-6 grid gap-3 lg:grid-cols-2">
+      <section className="mb-6 grid gap-3 md:grid-cols-3">
         {canOpen("supplier-runs-check") ? (
           <QuickAction
             icon={PackageCheck}
