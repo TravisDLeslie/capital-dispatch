@@ -362,7 +362,8 @@ const fulfillmentPaths = [
     description: "Vendor brings this material in on their truck.",
     icon: Package,
     tone: "border-blue-200 bg-blue-50 text-blue-800",
-    activeTone: "border-blue-500 bg-blue-50 text-blue-800 ring-blue-100",
+    activeTone:
+      "border-blue-600 bg-blue-600 text-white ring-blue-200",
   },
   {
     id: "wePickup",
@@ -371,7 +372,8 @@ const fulfillmentPaths = [
     description: "Dispatch this material onto a South pickup route.",
     icon: Truck,
     tone: "border-red-200 bg-red-50 text-[#FC2C38]",
-    activeTone: "border-[#FC2C38] bg-red-50 text-[#FC2C38] ring-red-100",
+    activeTone:
+      "border-[#FC2C38] bg-[#FC2C38] text-white ring-red-200",
   },
   {
     id: "pod",
@@ -380,7 +382,8 @@ const fulfillmentPaths = [
     description: "Customer picks this material up from our supplier.",
     icon: ShoppingBag,
     tone: "border-amber-200 bg-amber-50 text-amber-800",
-    activeTone: "border-amber-500 bg-amber-50 text-amber-800 ring-amber-100",
+    activeTone:
+      "border-amber-600 bg-amber-600 text-white ring-amber-200",
   },
   {
     id: "inStock",
@@ -390,7 +393,7 @@ const fulfillmentPaths = [
     icon: Warehouse,
     tone: "border-emerald-200 bg-emerald-50 text-emerald-800",
     activeTone:
-      "border-emerald-500 bg-emerald-50 text-emerald-800 ring-emerald-100",
+      "border-emerald-600 bg-emerald-600 text-white ring-emerald-200",
   },
 ];
 
@@ -953,9 +956,9 @@ function OrderEntryToolbar({
                 type="button"
                 onClick={() => onModeChange(orderType.id)}
                 aria-pressed={isSelected}
-                className={`min-h-10 cursor-pointer rounded-lg border px-2.5 py-2 text-sm font-black transition-all duration-150 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-red-100 ${
+                className={`min-h-10 cursor-pointer rounded-lg border px-2.5 py-2 text-sm font-black transition-all duration-150 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-100 ${
                   isSelected
-                    ? "border-slate-950 bg-slate-950 text-white shadow-md"
+                    ? "border-blue-600 bg-blue-600 text-white shadow-md"
                     : "border-slate-200 bg-white/70 text-slate-600 shadow-sm hover:-translate-y-0.5 hover:border-slate-400 hover:bg-white hover:text-slate-950 hover:shadow-md active:translate-y-0 active:bg-slate-200"
                 }`}
               >
