@@ -1333,11 +1333,22 @@ function MobileDeliveryFlowCard({
               {stepStatus}
             </p>
 
-            {delivery.hasHardware ? (
-              <p className="mt-2 inline-flex items-center gap-2 rounded-lg border border-red-300 bg-red-50 px-3 py-1.5 text-sm font-black uppercase tracking-[0.08em] text-[#FC2C38]">
-                <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-                Load Hardware
-              </p>
+            {delivery.hasHardware || delivery.needsTarp ? (
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                {delivery.hasHardware ? (
+                  <p className="inline-flex items-center gap-2 rounded-lg border border-red-300 bg-red-50 px-3 py-1.5 text-sm font-black uppercase tracking-[0.08em] text-[#FC2C38]">
+                    <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+                    Load Hardware
+                  </p>
+                ) : null}
+
+                {delivery.needsTarp ? (
+                  <p className="inline-flex items-center gap-2 rounded-lg border border-blue-300 bg-blue-50 px-3 py-1.5 text-sm font-black uppercase tracking-[0.08em] text-blue-700">
+                    <CloudRain className="h-4 w-4" aria-hidden="true" />
+                    Grab Tarp(s)
+                  </p>
+                ) : null}
+              </div>
             ) : null}
 
             <div className="mt-2 flex items-start justify-between gap-3">
