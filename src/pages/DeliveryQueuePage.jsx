@@ -1106,9 +1106,24 @@ function DriverDeliveryInformation({
           )}
         </div>
 
-        <div className="rounded-xl bg-white px-3 py-3 shadow-sm ring-1 ring-blue-100">
-          <p className="flex items-center gap-2 text-xs font-black uppercase tracking-[0.1em] text-slate-500">
-            <MessageSquare className="h-4 w-4 text-blue-700" aria-hidden="true" />
+        <div
+          className={`rounded-xl px-3 py-3 shadow-sm ring-1 ${
+            notes.length > 0
+              ? "border border-amber-300 bg-amber-50 ring-amber-200"
+              : "bg-white ring-blue-100"
+          }`}
+        >
+          <p
+            className={`flex items-center gap-2 text-xs font-black uppercase tracking-[0.1em] ${
+              notes.length > 0 ? "text-amber-900" : "text-slate-500"
+            }`}
+          >
+            <MessageSquare
+              className={`h-4 w-4 ${
+                notes.length > 0 ? "text-amber-700" : "text-blue-700"
+              }`}
+              aria-hidden="true"
+            />
             {isVendorReturn
               ? "Vendor Return Notes"
               : isReturn
@@ -1118,7 +1133,7 @@ function DriverDeliveryInformation({
           {notes.length > 0 ? (
             <div className="mt-1 space-y-1">
               {notes.map((note) => (
-                <p key={note} className="text-sm font-bold leading-5 text-slate-800">
+                <p key={note} className="text-sm font-bold leading-5 text-amber-950">
                   {note}
                 </p>
               ))}
@@ -1334,17 +1349,17 @@ function MobileDeliveryFlowCard({
             </p>
 
             {delivery.hasHardware || delivery.needsTarp ? (
-              <div className="mt-2 flex flex-wrap items-center gap-2">
+              <div className="mt-2 flex flex-nowrap items-center gap-1.5">
                 {delivery.hasHardware ? (
-                  <p className="inline-flex items-center gap-2 rounded-lg border border-red-300 bg-red-50 px-3 py-1.5 text-sm font-black uppercase tracking-[0.08em] text-[#FC2C38]">
-                    <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+                  <p className="inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-red-300 bg-red-50 px-2 py-1.5 text-xs font-black uppercase tracking-[0.03em] text-[#FC2C38]">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     Load Hardware
                   </p>
                 ) : null}
 
                 {delivery.needsTarp ? (
-                  <p className="inline-flex items-center gap-2 rounded-lg border border-blue-300 bg-blue-50 px-3 py-1.5 text-sm font-black uppercase tracking-[0.08em] text-blue-700">
-                    <CloudRain className="h-4 w-4" aria-hidden="true" />
+                  <p className="inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-blue-300 bg-blue-50 px-2 py-1.5 text-xs font-black uppercase tracking-[0.03em] text-blue-700">
+                    <CloudRain className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     Grab Tarp(s)
                   </p>
                 ) : null}
