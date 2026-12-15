@@ -593,20 +593,25 @@ function PhotoRequirementGuide({ delivery }) {
   }
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-      <div className="flex items-center gap-3">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-950 text-white">
-          <Images className="h-5 w-5" aria-hidden="true" />
-        </span>
-        <div>
-          <p className="text-sm font-black text-slate-950">Photo examples</p>
-          <p className="text-xs font-semibold text-slate-600">
-            Use these angles so the office and customer can clearly verify the stop.
-          </p>
+    <section className="rounded-2xl border border-slate-200 bg-slate-50 p-3 sm:p-4">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-950 text-white">
+            <Images className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-sm font-black text-slate-950">Photo examples</p>
+            <p className="text-xs font-semibold text-slate-600">
+              Swipe through the required views before taking photos.
+            </p>
+          </div>
         </div>
+        <span className="shrink-0 text-[10px] font-black uppercase tracking-[0.08em] text-blue-600 sm:hidden">
+          Swipe →
+        </span>
       </div>
 
-      <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="-mx-3 mt-3 flex snap-x snap-mandatory gap-2 overflow-x-auto px-3 pb-1 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-3">
         {examples.map((example, index) => {
           const Icon = example.icon;
           const accentClasses =
@@ -620,19 +625,19 @@ function PhotoRequirementGuide({ delivery }) {
             return (
               <div
                 key={example.label}
-                className={`overflow-hidden rounded-xl border ${accentClasses}`}
+                className={`flex w-[16rem] shrink-0 snap-start overflow-hidden rounded-xl border sm:block sm:w-auto sm:shrink ${accentClasses}`}
               >
                 <img
                   src={example.image}
                   alt={example.imageAlt}
-                  className="h-36 w-full object-cover"
+                  className="h-20 w-24 shrink-0 object-cover sm:h-32 sm:w-full"
                   loading="lazy"
                 />
-                <div className="p-3">
+                <div className="min-w-0 p-2.5 sm:p-3">
                   <p className="text-xs font-black uppercase tracking-[0.06em]">
                     {index + 1}. {example.label}
                   </p>
-                  <p className="mt-1 text-xs font-semibold leading-5 text-slate-600">
+                  <p className="mt-1 text-[11px] font-semibold leading-4 text-slate-600 sm:text-xs sm:leading-5">
                     {example.detail}
                   </p>
                 </div>
@@ -643,16 +648,16 @@ function PhotoRequirementGuide({ delivery }) {
           return (
             <div
               key={example.label}
-              className={`flex gap-3 rounded-xl border p-3 ${accentClasses}`}
+              className={`flex w-[15rem] shrink-0 snap-start gap-2.5 rounded-xl border p-2.5 sm:w-auto sm:shrink sm:gap-3 sm:p-3 ${accentClasses}`}
             >
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white shadow-sm">
                 <Icon className="h-4 w-4" aria-hidden="true" />
               </span>
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs font-black uppercase tracking-[0.06em]">
                   {index + 1}. {example.label}
                 </p>
-                <p className="mt-1 text-xs font-semibold leading-5 text-slate-600">
+                <p className="mt-0.5 text-[11px] font-semibold leading-4 text-slate-600 sm:mt-1 sm:text-xs sm:leading-5">
                   {example.detail}
                 </p>
               </div>
