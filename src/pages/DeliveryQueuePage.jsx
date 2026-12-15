@@ -49,7 +49,7 @@ import {
 } from "../utils/photoStorage";
 import { formatCustomerName } from "../utils/textFormatters";
 
-const MAX_DELIVERY_PROOF_PHOTOS = 10;
+const DELIVERY_PROOF_PHOTO_SAFETY_LIMIT = 30;
 const MIN_REGULAR_DELIVERY_PHOTOS = 3;
 const MIN_RETURN_DELIVERY_PHOTOS = 1;
 const MIN_HARDWARE_PHOTOS = 1;
@@ -1214,7 +1214,7 @@ function MobileDeliveryFlowCard({
   const proofPhotoCount =
     deliveryPhotos.length + hardwarePhotos.length + tarpPhotos.length;
   const proofPhotoLimitReached =
-    proofPhotoCount >= MAX_DELIVERY_PROOF_PHOTOS;
+    proofPhotoCount >= DELIVERY_PROOF_PHOTO_SAFETY_LIMIT;
   const {
     requiredDeliveryPhotos,
     hasRequiredDeliveryPhotos,
@@ -1534,12 +1534,12 @@ function MobileDeliveryFlowCard({
           <>
             <div className="rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3">
               <p className="text-sm font-black text-blue-900">
-                {proofPhotoCount} of {MAX_DELIVERY_PROOF_PHOTOS} proof photos saved
+                {proofPhotoCount} proof photos saved
               </p>
               <p className="mt-1 text-xs font-bold text-blue-700">
                 {isGroupedStop
-                  ? `One photo set is saved to all ${stopDeliveryCount} orders at this drop.`
-                  : "Delivery photos, hardware photos, and wrapped views share this total."}
+                  ? `One photo set is saved to all ${stopDeliveryCount} orders at this drop. Minimums are required to complete; extra photos are allowed.`
+                  : "Minimums are required to complete; extra delivery, hardware, and wrapped-view photos are allowed."}
               </p>
             </div>
             <PhotoRequirementGuide delivery={delivery} />
@@ -1552,7 +1552,7 @@ function MobileDeliveryFlowCard({
                   {isReturn ? "Pickup Photo" : "Delivery Photos"}
                 </p>
                 <span className="rounded-full bg-red-50 px-2.5 py-1 text-xs font-black uppercase text-[#FC2C38]">
-                  {deliveryPhotos.length}/{requiredDeliveryPhotos} required
+                  {deliveryPhotos.length} saved · {requiredDeliveryPhotos} minimum
                 </span>
               </div>
               <p className="mt-2 text-sm font-semibold text-slate-600">
@@ -1626,7 +1626,7 @@ function MobileDeliveryFlowCard({
                     Hardware Photo
                   </p>
                   <span className="rounded-full bg-white px-2.5 py-1 text-xs font-black uppercase text-[#FC2C38]">
-                    {hardwarePhotos.length}/{MIN_HARDWARE_PHOTOS} required
+                    {hardwarePhotos.length} saved · {MIN_HARDWARE_PHOTOS} minimum
                   </span>
                 </div>
                 <p className="mt-2 text-sm font-semibold text-slate-700">
@@ -1699,7 +1699,7 @@ function MobileDeliveryFlowCard({
                     Add wrapped views
                   </p>
                   <span className="rounded-full bg-white px-2.5 py-1 text-xs font-black uppercase text-blue-700">
-                    {tarpPhotos.length}/{MIN_TARP_PHOTOS} required
+                    {tarpPhotos.length} saved · {MIN_TARP_PHOTOS} minimum
                   </span>
                 </div>
                 <p className="mt-2 text-sm font-semibold text-slate-700">
@@ -1850,14 +1850,14 @@ function MobileDeliveryFlowCard({
                         : "text-red-700"
                     }`}
                   >
-                    {deliveryPhotos.length} / {requiredDeliveryPhotos}
+                    {deliveryPhotos.length} saved · minimum {requiredDeliveryPhotos}
                   </span>
                 </div>
                 <div className="flex justify-between gap-4">
                   <span className="font-semibold text-slate-500">Hardware</span>
                   <span className="font-bold text-emerald-700">
                     {delivery.hasHardware
-                      ? `${hardwarePhotos.length} / ${MIN_HARDWARE_PHOTOS} photos`
+                      ? `${hardwarePhotos.length} saved · minimum ${MIN_HARDWARE_PHOTOS}`
                       : "None"}
                   </span>
                 </div>
@@ -1873,7 +1873,7 @@ function MobileDeliveryFlowCard({
                           : "text-red-700"
                       }`}
                     >
-                      {tarpPhotos.length} / {MIN_TARP_PHOTOS} photos
+                      {tarpPhotos.length} saved · minimum {MIN_TARP_PHOTOS}
                     </span>
                   </div>
                 ) : null}
@@ -2311,7 +2311,7 @@ export default function DeliveryQueuePage({
 
         return Math.max(
           0,
-          MAX_DELIVERY_PROOF_PHOTOS -
+          DELIVERY_PROOF_PHOTO_SAFETY_LIMIT -
             savedDeliveryPhotos.length -
             savedHardwarePhotos.length -
             savedTarpPhotos.length,
@@ -2325,7 +2325,7 @@ export default function DeliveryQueuePage({
 
     if (remainingPhotoSlots === 0) {
       setError(
-        `This delivery already has the maximum of ${MAX_DELIVERY_PROOF_PHOTOS} proof photos.`,
+        `This delivery has reached the safety limit of ${DELIVERY_PROOF_PHOTO_SAFETY_LIMIT} proof photos.`,
       );
       return;
     }
@@ -2386,7 +2386,7 @@ export default function DeliveryQueuePage({
 
       if (skippedPhotoCount > 0) {
         setError(
-          `Saved ${filesToSave.length} photo${filesToSave.length === 1 ? "" : "s"}. A delivery can have up to ${MAX_DELIVERY_PROOF_PHOTOS} proof photos total.`,
+          `Saved ${filesToSave.length} photo${filesToSave.length === 1 ? "" : "s"}. ${skippedPhotoCount} ${skippedPhotoCount === 1 ? "was" : "were"} skipped because this delivery reached its ${DELIVERY_PROOF_PHOTO_SAFETY_LIMIT}-photo safety limit.`,
         );
       }
     } catch (photoError) {
@@ -3067,7 +3067,7 @@ export default function DeliveryQueuePage({
                     hardwarePhotos.length +
                     tarpPhotos.length;
                   const proofPhotoLimitReached =
-                    proofPhotoCount >= MAX_DELIVERY_PROOF_PHOTOS;
+                    proofPhotoCount >= DELIVERY_PROOF_PHOTO_SAFETY_LIMIT;
                   const {
                     requiredDeliveryPhotos,
                     hasRequiredDeliveryPhotos,
@@ -3807,7 +3807,7 @@ export default function DeliveryQueuePage({
                               </span>
 
                               <span className="rounded-full bg-blue-100 px-3 py-1 text-xs font-black text-blue-800">
-                                {tarpPhotos.length} / {MIN_TARP_PHOTOS} required
+                                {tarpPhotos.length} saved · {MIN_TARP_PHOTOS} minimum
                               </span>
                             </div>
 
@@ -3931,7 +3931,7 @@ export default function DeliveryQueuePage({
                             Completion
                           </p>
                           <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-black text-blue-700">
-                            {proofPhotoCount} / {MAX_DELIVERY_PROOF_PHOTOS} total photos
+                            {proofPhotoCount} photos saved · extras allowed
                           </span>
                         </div>
 
@@ -3949,7 +3949,7 @@ export default function DeliveryQueuePage({
                           </span>
 
                           <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-black text-slate-700">
-                            {deliveryPhotos.length} / {requiredDeliveryPhotos} required
+                            {deliveryPhotos.length} saved · {requiredDeliveryPhotos} minimum
                           </span>
 
                           <div className="grid gap-2 sm:grid-cols-2">
@@ -4062,7 +4062,7 @@ export default function DeliveryQueuePage({
                                 Delivery Photos
                               </p>
                               <p className="mt-1 text-2xl font-black text-slate-900">
-                                {deliveryPhotos.length} / {requiredDeliveryPhotos}
+                                {deliveryPhotos.length} saved · min {requiredDeliveryPhotos}
                               </p>
                             </div>
 
@@ -4072,7 +4072,7 @@ export default function DeliveryQueuePage({
                               </p>
                               <p className="mt-1 text-base font-black text-slate-900">
                                 {delivery.hasHardware
-                                  ? `${hardwarePhotos.length} / ${MIN_HARDWARE_PHOTOS}`
+                                  ? `${hardwarePhotos.length} saved · min ${MIN_HARDWARE_PHOTOS}`
                                   : "None"}
                               </p>
                             </div>
@@ -4083,7 +4083,7 @@ export default function DeliveryQueuePage({
                               </p>
                               <p className="mt-1 text-base font-black text-slate-900">
                                 {delivery.needsTarp
-                                  ? `${tarpPhotos.length} / ${MIN_TARP_PHOTOS}`
+                                  ? `${tarpPhotos.length} saved · min ${MIN_TARP_PHOTOS}`
                                   : "None"}
                               </p>
                             </div>
