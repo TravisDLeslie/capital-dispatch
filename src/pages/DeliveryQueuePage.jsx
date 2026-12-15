@@ -50,6 +50,10 @@ import {
 import { formatCustomerName } from "../utils/textFormatters";
 
 const MAX_DELIVERY_PROOF_PHOTOS = 10;
+const MIN_REGULAR_DELIVERY_PHOTOS = 3;
+const MIN_RETURN_DELIVERY_PHOTOS = 1;
+const MIN_HARDWARE_PHOTOS = 1;
+const MIN_TARP_PHOTOS = 2;
 
 function getDirectionsUrl(address) {
   return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
@@ -147,6 +151,89 @@ function isVendorReturnDelivery(delivery) {
     delivery?.deliveryType === "vendorReturn" ||
     delivery?.routeStopType === "vendorReturn"
   );
+}
+
+function getRequiredDeliveryPhotoCount(delivery) {
+  return isReturnDelivery(delivery) || isVendorReturnDelivery(delivery)
+    ? MIN_RETURN_DELIVERY_PHOTOS
+    : MIN_REGULAR_DELIVERY_PHOTOS;
+}
+
+function getPhotoRequirementState(
+  delivery,
+  deliveryPhotos = [],
+  hardwarePhotos = [],
+  tarpPhotos = [],
+) {
+  const requiredDeliveryPhotos = getRequiredDeliveryPhotoCount(delivery);
+
+  return {
+    requiredDeliveryPhotos,
+    hasRequiredDeliveryPhotos:
+      deliveryPhotos.length >= requiredDeliveryPhotos,
+    hasRequiredHardwarePhotos:
+      !delivery?.hasHardware || hardwarePhotos.length >= MIN_HARDWARE_PHOTOS,
+    hasRequiredTarpPhotos:
+      !delivery?.needsTarp || tarpPhotos.length >= MIN_TARP_PHOTOS,
+  };
+}
+
+function getMissingPhotoRequirementText(
+  delivery,
+  deliveryPhotos = [],
+  hardwarePhotos = [],
+  tarpPhotos = [],
+) {
+  const requirements = getPhotoRequirementState(
+    delivery,
+    deliveryPhotos,
+    hardwarePhotos,
+    tarpPhotos,
+  );
+  const missing = [];
+  const missingDeliveryPhotos = Math.max(
+    requirements.requiredDeliveryPhotos - deliveryPhotos.length,
+    0,
+  );
+  const missingHardwarePhotos = delivery?.hasHardware
+    ? Math.max(MIN_HARDWARE_PHOTOS - hardwarePhotos.length, 0)
+    : 0;
+  const missingTarpPhotos = delivery?.needsTarp
+    ? Math.max(MIN_TARP_PHOTOS - tarpPhotos.length, 0)
+    : 0;
+
+  if (missingDeliveryPhotos > 0) {
+    missing.push(
+      `${missingDeliveryPhotos} delivery photo${
+        missingDeliveryPhotos === 1 ? "" : "s"
+      }`,
+    );
+  }
+
+  if (missingHardwarePhotos > 0) {
+    missing.push(
+      `${missingHardwarePhotos} hardware photo${
+        missingHardwarePhotos === 1 ? "" : "s"
+      }`,
+    );
+  }
+
+  if (missingTarpPhotos > 0) {
+    missing.push(
+      `${missingTarpPhotos} tarp photo${missingTarpPhotos === 1 ? "" : "s"}`,
+    );
+  }
+
+  if (missing.length === 0) {
+    return "";
+  }
+
+  const missingLabel =
+    missing.length === 1
+      ? missing[0]
+      : `${missing.slice(0, -1).join(", ")} and ${missing.at(-1)}`;
+
+  return `Add ${missingLabel}`;
 }
 
 function formatForkliftLabel(value) {
@@ -446,6 +533,134 @@ function PhotoPreviewGrid({ photos, label, onView }) {
         />
       ))}
     </div>
+  );
+}
+
+function PhotoRequirementGuide({ delivery }) {
+  const isReturn = isReturnDelivery(delivery) || isVendorReturnDelivery(delivery);
+  const examples = isReturn
+    ? [
+        {
+          label: "Pickup proof",
+          detail: "Show all material collected from the site.",
+          icon: Package,
+        },
+      ]
+    : [
+        {
+          label: "Wide shot",
+          detail: "Show the full delivery and where it was placed.",
+          icon: Camera,
+        },
+        {
+          label: "Material detail",
+          detail: "Make the material and quantity easy to identify.",
+          icon: Package,
+        },
+        {
+          label: "Final placement",
+          detail: "Show the completed drop and surrounding area.",
+          icon: MapPin,
+        },
+      ];
+
+  if (delivery?.hasHardware) {
+    examples.push({
+      label: "Hardware",
+      detail: "Show all hardware clearly in one photo.",
+      icon: ShieldAlert,
+      accent: "red",
+    });
+  }
+
+  if (delivery?.needsTarp) {
+    examples.push(
+      {
+        label: "Lumber unwrapped",
+        detail: "Show the full delivered stack before the tarp is installed.",
+        image: "/delivery-examples/lumber-unwrapped.jpg",
+        imageAlt: "Delivered lumber stacked at the jobsite before being wrapped",
+        accent: "blue",
+      },
+      {
+        label: "Lumber wrapped",
+        detail: "Show the full stack completely covered and protected before leaving.",
+        image: "/delivery-examples/lumber-wrapped.jpg",
+        imageAlt: "Delivered lumber wrapped with Capital Lumber protective covering",
+        accent: "blue",
+      },
+    );
+  }
+
+  return (
+    <section className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+      <div className="flex items-center gap-3">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-950 text-white">
+          <Images className="h-5 w-5" aria-hidden="true" />
+        </span>
+        <div>
+          <p className="text-sm font-black text-slate-950">Photo examples</p>
+          <p className="text-xs font-semibold text-slate-600">
+            Use these angles so the office and customer can clearly verify the stop.
+          </p>
+        </div>
+      </div>
+
+      <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        {examples.map((example, index) => {
+          const Icon = example.icon;
+          const accentClasses =
+            example.accent === "red"
+              ? "border-red-200 bg-red-50 text-red-700"
+              : example.accent === "blue"
+                ? "border-blue-200 bg-blue-50 text-blue-700"
+                : "border-slate-200 bg-white text-slate-700";
+
+          if (example.image) {
+            return (
+              <div
+                key={example.label}
+                className={`overflow-hidden rounded-xl border ${accentClasses}`}
+              >
+                <img
+                  src={example.image}
+                  alt={example.imageAlt}
+                  className="h-36 w-full object-cover"
+                  loading="lazy"
+                />
+                <div className="p-3">
+                  <p className="text-xs font-black uppercase tracking-[0.06em]">
+                    {index + 1}. {example.label}
+                  </p>
+                  <p className="mt-1 text-xs font-semibold leading-5 text-slate-600">
+                    {example.detail}
+                  </p>
+                </div>
+              </div>
+            );
+          }
+
+          return (
+            <div
+              key={example.label}
+              className={`flex gap-3 rounded-xl border p-3 ${accentClasses}`}
+            >
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white shadow-sm">
+                <Icon className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <div>
+                <p className="text-xs font-black uppercase tracking-[0.06em]">
+                  {index + 1}. {example.label}
+                </p>
+                <p className="mt-1 text-xs font-semibold leading-5 text-slate-600">
+                  {example.detail}
+                </p>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 
@@ -974,8 +1189,9 @@ function MobileDeliveryFlowCard({
   deliveryStep,
   setDeliveryStep,
   isUpdating,
-  deliveryPhotos,
-  hardwarePhotos,
+  deliveryPhotos = [],
+  hardwarePhotos = [],
+  tarpPhotos = [],
   scopeSummary,
   contactPhone,
   deliveryLocationNotes,
@@ -995,14 +1211,31 @@ function MobileDeliveryFlowCard({
   );
   const items = Array.isArray(delivery.items) ? delivery.items : [];
   const deliveryOrderDocuments = getDeliveryOrderDocuments(delivery);
-  const proofPhotoCount = deliveryPhotos.length + hardwarePhotos.length;
+  const proofPhotoCount =
+    deliveryPhotos.length + hardwarePhotos.length + tarpPhotos.length;
   const proofPhotoLimitReached =
     proofPhotoCount >= MAX_DELIVERY_PROOF_PHOTOS;
-  const hasRequiredMaterialPhoto = deliveryPhotos.length > 0;
-  const hasRequiredHardwarePhoto =
-    !delivery.hasHardware || hardwarePhotos.length > 0;
+  const {
+    requiredDeliveryPhotos,
+    hasRequiredDeliveryPhotos,
+    hasRequiredHardwarePhotos,
+    hasRequiredTarpPhotos,
+  } = getPhotoRequirementState(
+    delivery,
+    deliveryPhotos,
+    hardwarePhotos,
+    tarpPhotos,
+  );
   const canCompleteDelivery =
-    hasRequiredMaterialPhoto && hasRequiredHardwarePhoto;
+    hasRequiredDeliveryPhotos &&
+    hasRequiredHardwarePhotos &&
+    hasRequiredTarpPhotos;
+  const missingPhotoRequirementText = getMissingPhotoRequirementText(
+    delivery,
+    deliveryPhotos,
+    hardwarePhotos,
+    tarpPhotos,
+  );
   const isGroupedStop = stopDeliveryCount > 1;
   const originAddress =
     delivery.deliveryOriginAddress || "3105 W State St, Boise, ID 83703";
@@ -1306,25 +1539,26 @@ function MobileDeliveryFlowCard({
               <p className="mt-1 text-xs font-bold text-blue-700">
                 {isGroupedStop
                   ? `One photo set is saved to all ${stopDeliveryCount} orders at this drop.`
-                  : "Delivery and hardware photos share this total."}
+                  : "Delivery, hardware, and tarp photos share this total."}
               </p>
             </div>
+            <PhotoRequirementGuide delivery={delivery} />
             <div className="rounded-2xl border border-slate-200 bg-white p-4">
               <div className="flex items-center justify-between gap-3">
                 <p className="flex items-center gap-3 text-sm font-black uppercase tracking-[0.08em] text-slate-900">
                   <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#FC2C38] text-xs text-white">
                     1
                   </span>
-                  Material Photo
+                  {isReturn ? "Pickup Photo" : "Delivery Photos"}
                 </p>
-                <span className="text-xs font-black uppercase text-[#FC2C38]">
-                  Required
+                <span className="rounded-full bg-red-50 px-2.5 py-1 text-xs font-black uppercase text-[#FC2C38]">
+                  {deliveryPhotos.length}/{requiredDeliveryPhotos} required
                 </span>
               </div>
               <p className="mt-2 text-sm font-semibold text-slate-600">
                 {isReturn
                   ? "Take a photo of the material being picked up."
-                  : "Take a photo of the delivered material."}
+                  : "Take a wide shot, a material detail, and a final placement photo."}
               </p>
 
               <div className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -1391,8 +1625,8 @@ function MobileDeliveryFlowCard({
                     </span>
                     Hardware Photo
                   </p>
-                  <span className="text-xs font-black uppercase text-[#FC2C38]">
-                    Required
+                  <span className="rounded-full bg-white px-2.5 py-1 text-xs font-black uppercase text-[#FC2C38]">
+                    {hardwarePhotos.length}/{MIN_HARDWARE_PHOTOS} required
                   </span>
                 </div>
                 <p className="mt-2 text-sm font-semibold text-slate-700">
@@ -1455,10 +1689,84 @@ function MobileDeliveryFlowCard({
               </div>
             ) : null}
 
+            {delivery.needsTarp ? (
+              <div className="rounded-2xl border border-blue-200 bg-blue-50 p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="flex items-center gap-3 text-sm font-black uppercase tracking-[0.08em] text-slate-900">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-700 text-xs text-white">
+                      {2 + Number(delivery.hasHardware)}
+                    </span>
+                    Tarp Photos
+                  </p>
+                  <span className="rounded-full bg-white px-2.5 py-1 text-xs font-black uppercase text-blue-700">
+                    {tarpPhotos.length}/{MIN_TARP_PHOTOS} required
+                  </span>
+                </div>
+                <p className="mt-2 text-sm font-semibold text-slate-700">
+                  Take one photo showing full tarp coverage and one showing the
+                  tarp secured to the load.
+                </p>
+
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                  <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-blue-200 bg-white px-4 py-4 text-sm font-black text-blue-700">
+                    <Camera className="h-5 w-5" aria-hidden="true" />
+                    Take Photo
+                    <input
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      disabled={isUpdating || proofPhotoLimitReached}
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        onPhotoChange(
+                          delivery,
+                          file,
+                          "tarpPhoto",
+                          "tarpPhotos",
+                        );
+                        event.target.value = "";
+                      }}
+                      className="sr-only"
+                    />
+                  </label>
+
+                  <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-4 text-sm font-black text-slate-700">
+                    <Images className="h-5 w-5" aria-hidden="true" />
+                    Upload Photo
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      disabled={isUpdating || proofPhotoLimitReached}
+                      onChange={(event) => {
+                        const files = Array.from(event.target.files || []);
+                        onPhotosChange(
+                          delivery,
+                          files,
+                          "tarpPhoto",
+                          "tarpPhotos",
+                        );
+                        event.target.value = "";
+                      }}
+                      className="sr-only"
+                    />
+                  </label>
+                </div>
+
+                <div className="mt-3">
+                  <PhotoPreviewGrid
+                    photos={tarpPhotos}
+                    label="tarp photo"
+                    onView={onViewPhoto}
+                  />
+                </div>
+              </div>
+            ) : null}
+
             <div className="rounded-2xl border border-slate-200 bg-white p-4">
               <p className="flex items-center gap-3 text-sm font-black uppercase tracking-[0.08em] text-slate-900">
                 <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#FC2C38] text-xs text-white">
-                  {delivery.hasHardware ? 3 : 2}
+                  {2 + Number(delivery.hasHardware) + Number(delivery.needsTarp)}
                 </span>
                 Condition
               </p>
@@ -1532,15 +1840,41 @@ function MobileDeliveryFlowCard({
                   </span>
                 </div>
                 <div className="flex justify-between gap-4">
+                  <span className="font-semibold text-slate-500">
+                    {isReturn ? "Pickup photos" : "Delivery photos"}
+                  </span>
+                  <span
+                    className={`font-bold ${
+                      hasRequiredDeliveryPhotos
+                        ? "text-emerald-700"
+                        : "text-red-700"
+                    }`}
+                  >
+                    {deliveryPhotos.length} / {requiredDeliveryPhotos}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-4">
                   <span className="font-semibold text-slate-500">Hardware</span>
                   <span className="font-bold text-emerald-700">
                     {delivery.hasHardware
-                      ? hardwarePhotos.length > 0
-                        ? "Delivered"
-                        : "Photo required"
+                      ? `${hardwarePhotos.length} / ${MIN_HARDWARE_PHOTOS} photos`
                       : "None"}
                   </span>
                 </div>
+                {delivery.needsTarp ? (
+                  <div className="flex justify-between gap-4">
+                    <span className="font-semibold text-slate-500">Tarp</span>
+                    <span
+                      className={`font-bold ${
+                        hasRequiredTarpPhotos
+                          ? "text-emerald-700"
+                          : "text-red-700"
+                      }`}
+                    >
+                      {tarpPhotos.length} / {MIN_TARP_PHOTOS} photos
+                    </span>
+                  </div>
+                ) : null}
               </div>
             </div>
 
@@ -1561,9 +1895,7 @@ function MobileDeliveryFlowCard({
             </button>
             {!canCompleteDelivery ? (
               <p className="text-center text-xs font-black text-red-700">
-                Add one material photo
-                {delivery.hasHardware ? " and one hardware photo" : ""} to
-                complete {isGroupedStop ? "this drop" : "this delivery"}.
+                {missingPhotoRequirementText} to complete {isGroupedStop ? "this drop" : "this delivery"}.
               </p>
             ) : null}
           </>
@@ -1969,12 +2301,18 @@ export default function DeliveryQueuePage({
           "hardwarePhoto",
           "hardwarePhotos",
         );
+        const savedTarpPhotos = getPhotoList(
+          targetDelivery,
+          "tarpPhoto",
+          "tarpPhotos",
+        );
 
         return Math.max(
           0,
           MAX_DELIVERY_PROOF_PHOTOS -
             savedDeliveryPhotos.length -
-            savedHardwarePhotos.length,
+            savedHardwarePhotos.length -
+            savedTarpPhotos.length,
         );
       },
     );
@@ -1985,7 +2323,7 @@ export default function DeliveryQueuePage({
 
     if (remainingPhotoSlots === 0) {
       setError(
-        `This delivery already has the maximum of ${MAX_DELIVERY_PROOF_PHOTOS} delivery and hardware photos.`,
+        `This delivery already has the maximum of ${MAX_DELIVERY_PROOF_PHOTOS} proof photos.`,
       );
       return;
     }
@@ -2003,7 +2341,12 @@ export default function DeliveryQueuePage({
     }));
 
     try {
-      const category = photosField === "hardwarePhotos" ? "hardware" : "material";
+      const category =
+        photosField === "hardwarePhotos"
+          ? "hardware"
+          : photosField === "tarpPhotos"
+            ? "tarp"
+            : "material";
       const uploadedPhotosByDelivery = await Promise.all(
         proofTargetDeliveries.map(async (targetDelivery) => {
           const photos = [];
@@ -2041,7 +2384,7 @@ export default function DeliveryQueuePage({
 
       if (skippedPhotoCount > 0) {
         setError(
-          `Saved ${filesToSave.length} photo${filesToSave.length === 1 ? "" : "s"}. A delivery can have up to ${MAX_DELIVERY_PROOF_PHOTOS} delivery and hardware photos total.`,
+          `Saved ${filesToSave.length} photo${filesToSave.length === 1 ? "" : "s"}. A delivery can have up to ${MAX_DELIVERY_PROOF_PHOTOS} proof photos total.`,
         );
       }
     } catch (photoError) {
@@ -2175,28 +2518,56 @@ export default function DeliveryQueuePage({
             getDeliveryStopKey(candidate) === deliveryStopKey,
         )
       : [delivery];
-    const deliveryMissingMaterialPhoto = deliveriesAtStop.find(
-      (stopDelivery) =>
-        getPhotoList(stopDelivery, "deliveryPhoto", "deliveryPhotos").length ===
-        0,
-    );
-    const deliveryMissingHardwarePhoto = deliveriesAtStop.find(
-      (stopDelivery) =>
-        stopDelivery.hasHardware &&
-        getPhotoList(stopDelivery, "hardwarePhoto", "hardwarePhotos").length ===
-          0,
-    );
-
-    if (deliveryMissingMaterialPhoto) {
-      setError(
-        `Add a material photo before completing order ${deliveryMissingMaterialPhoto.orderNumber}.`,
+    const deliveryMissingProof = deliveriesAtStop.find((stopDelivery) => {
+      const deliveryPhotos = getPhotoList(
+        stopDelivery,
+        "deliveryPhoto",
+        "deliveryPhotos",
       );
-      return;
-    }
+      const hardwarePhotos = getPhotoList(
+        stopDelivery,
+        "hardwarePhoto",
+        "hardwarePhotos",
+      );
+      const tarpPhotos = getPhotoList(
+        stopDelivery,
+        "tarpPhoto",
+        "tarpPhotos",
+      );
 
-    if (deliveryMissingHardwarePhoto) {
+      return getMissingPhotoRequirementText(
+        stopDelivery,
+        deliveryPhotos,
+        hardwarePhotos,
+        tarpPhotos,
+      );
+    });
+
+    if (deliveryMissingProof) {
+      const deliveryPhotos = getPhotoList(
+        deliveryMissingProof,
+        "deliveryPhoto",
+        "deliveryPhotos",
+      );
+      const hardwarePhotos = getPhotoList(
+        deliveryMissingProof,
+        "hardwarePhoto",
+        "hardwarePhotos",
+      );
+      const tarpPhotos = getPhotoList(
+        deliveryMissingProof,
+        "tarpPhoto",
+        "tarpPhotos",
+      );
+      const missingRequirement = getMissingPhotoRequirementText(
+        deliveryMissingProof,
+        deliveryPhotos,
+        hardwarePhotos,
+        tarpPhotos,
+      );
+
       setError(
-        `Add a hardware photo before completing order ${deliveryMissingHardwarePhoto.orderNumber}.`,
+        `${missingRequirement} before completing order ${deliveryMissingProof.orderNumber}.`,
       );
       return;
     }
@@ -2235,11 +2606,17 @@ export default function DeliveryQueuePage({
           "hardwarePhotos",
         )
       : [];
+    const currentTarpPhotos = currentDriverDelivery
+      ? getPhotoList(currentDriverDelivery, "tarpPhoto", "tarpPhotos")
+      : [];
     const currentScopeSummary = currentDriverDelivery
       ? getDeliveryScopeSummary(currentDriverDelivery)
       : null;
     const currentDriverStopHasHardware = currentDriverStopDeliveries.some(
       (stopDelivery) => Boolean(stopDelivery.hasHardware),
+    );
+    const currentDriverStopNeedsTarp = currentDriverStopDeliveries.some(
+      (stopDelivery) => Boolean(stopDelivery.needsTarp),
     );
     const currentDriverStopItemCount = currentDriverStopDeliveries.reduce(
       (itemCount, stopDelivery) =>
@@ -2254,6 +2631,7 @@ export default function DeliveryQueuePage({
       ? {
           ...currentDriverDelivery,
           hasHardware: currentDriverStopHasHardware,
+          needsTarp: currentDriverStopNeedsTarp,
         }
       : null;
     const currentDeliveryStep = currentDriverDelivery
@@ -2413,6 +2791,7 @@ export default function DeliveryQueuePage({
                   isUpdating={updatingDeliveryId === currentDriverDelivery.id}
                   deliveryPhotos={currentDeliveryPhotos}
                   hardwarePhotos={currentHardwarePhotos}
+                  tarpPhotos={currentTarpPhotos}
                   scopeSummary={currentScopeSummary}
                   contactPhone={
                     currentDriverDelivery.contactPhone ||
@@ -2676,15 +3055,39 @@ export default function DeliveryQueuePage({
                     "hardwarePhoto",
                     "hardwarePhotos",
                   );
+                  const tarpPhotos = getPhotoList(
+                    delivery,
+                    "tarpPhoto",
+                    "tarpPhotos",
+                  );
                   const proofPhotoCount =
-                    deliveryPhotos.length + hardwarePhotos.length;
+                    deliveryPhotos.length +
+                    hardwarePhotos.length +
+                    tarpPhotos.length;
                   const proofPhotoLimitReached =
                     proofPhotoCount >= MAX_DELIVERY_PROOF_PHOTOS;
-                  const hasRequiredMaterialPhoto = deliveryPhotos.length > 0;
-                  const hasRequiredHardwarePhoto =
-                    !delivery.hasHardware || hardwarePhotos.length > 0;
+                  const {
+                    requiredDeliveryPhotos,
+                    hasRequiredDeliveryPhotos,
+                    hasRequiredHardwarePhotos,
+                    hasRequiredTarpPhotos,
+                  } = getPhotoRequirementState(
+                    delivery,
+                    deliveryPhotos,
+                    hardwarePhotos,
+                    tarpPhotos,
+                  );
                   const canCompleteDelivery =
-                    hasRequiredMaterialPhoto && hasRequiredHardwarePhoto;
+                    hasRequiredDeliveryPhotos &&
+                    hasRequiredHardwarePhotos &&
+                    hasRequiredTarpPhotos;
+                  const missingPhotoRequirementText =
+                    getMissingPhotoRequirementText(
+                      delivery,
+                      deliveryPhotos,
+                      hardwarePhotos,
+                      tarpPhotos,
+                    );
                   const deliveryOrderDocuments =
                     getDeliveryOrderDocuments(delivery);
 
@@ -2745,6 +3148,7 @@ export default function DeliveryQueuePage({
                         isUpdating={isUpdating}
                         deliveryPhotos={deliveryPhotos}
                         hardwarePhotos={hardwarePhotos}
+                        tarpPhotos={tarpPhotos}
                         scopeSummary={scopeSummary}
                         contactPhone={contactPhone}
                         deliveryLocationNotes={deliveryLocationNotes}
@@ -3370,6 +3774,100 @@ export default function DeliveryQueuePage({
                         </section>
                       ) : null}
 
+                      {deliveryStep === 2 && delivery.needsTarp ? (
+                        <section className="mt-4 rounded-2xl border-2 border-blue-300 bg-blue-50 p-4">
+                          <div className="flex items-start gap-3">
+                            <CloudRain
+                              className="mt-0.5 h-7 w-7 text-blue-700"
+                              aria-hidden="true"
+                            />
+
+                            <div>
+                              <p className="text-xl font-black text-slate-900">
+                                Tarp photo proof
+                              </p>
+
+                              <p className="mt-1 text-sm font-bold text-blue-700">
+                                Add two photos: one showing full tarp coverage and
+                                one showing the tarp secured.
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="mt-4 rounded-2xl border border-blue-200 bg-white p-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="flex items-center gap-2 text-sm font-black text-slate-900">
+                                <Camera
+                                  className="h-4 w-4 text-blue-700"
+                                  aria-hidden="true"
+                                />
+                                Tarp photos
+                              </span>
+
+                              <span className="rounded-full bg-blue-100 px-3 py-1 text-xs font-black text-blue-800">
+                                {tarpPhotos.length} / {MIN_TARP_PHOTOS} required
+                              </span>
+                            </div>
+
+                            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                              <label className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-black text-white">
+                                <Camera className="h-4 w-4" aria-hidden="true" />
+                                Take Photo
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  capture="environment"
+                                  disabled={isUpdating || proofPhotoLimitReached}
+                                  onChange={(event) => {
+                                    const file = event.target.files?.[0];
+                                    handlePhotoChange(
+                                      delivery,
+                                      file,
+                                      "tarpPhoto",
+                                      "tarpPhotos",
+                                    );
+                                    event.target.value = "";
+                                  }}
+                                  className="sr-only"
+                                />
+                              </label>
+
+                              <label className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-blue-200 bg-white px-4 py-2.5 text-sm font-black text-blue-800">
+                                <Images className="h-4 w-4" aria-hidden="true" />
+                                Upload Photos
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  multiple
+                                  disabled={isUpdating || proofPhotoLimitReached}
+                                  onChange={(event) => {
+                                    const files = Array.from(
+                                      event.target.files || [],
+                                    );
+                                    handlePhotosChange(
+                                      delivery,
+                                      files,
+                                      "tarpPhoto",
+                                      "tarpPhotos",
+                                    );
+                                    event.target.value = "";
+                                  }}
+                                  className="sr-only"
+                                />
+                              </label>
+                            </div>
+
+                            <div className="mt-4">
+                              <PhotoPreviewGrid
+                                photos={tarpPhotos}
+                                label="tarp photo"
+                                onView={setViewingPhoto}
+                              />
+                            </div>
+                          </div>
+                        </section>
+                      ) : null}
+
                       {deliveryStep === 0 && delivery.needsTarp ? (
                         <section className="mt-4 rounded-2xl border border-blue-200 bg-blue-50 p-4">
                           <p className="flex items-center gap-2 text-lg font-black text-slate-900">
@@ -3416,6 +3914,11 @@ export default function DeliveryQueuePage({
                       ) : null}
 
                       {deliveryStep === 2 ? (
+                      <>
+                      <div className="mt-4">
+                        <PhotoRequirementGuide delivery={delivery} />
+                      </div>
+
                       <section className="mt-4 space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <p className="flex items-center gap-2 text-sm font-black text-slate-900">
@@ -3437,7 +3940,14 @@ export default function DeliveryQueuePage({
                               className="h-4 w-4 text-[#FC2C38]"
                               aria-hidden="true"
                             />
-                            Material photo
+                            {isReturnDelivery(delivery) ||
+                            isVendorReturnDelivery(delivery)
+                              ? "Pickup Photo"
+                              : "Delivery Photos"}
+                          </span>
+
+                          <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-black text-slate-700">
+                            {deliveryPhotos.length} / {requiredDeliveryPhotos} required
                           </span>
 
                           <div className="grid gap-2 sm:grid-cols-2">
@@ -3488,7 +3998,7 @@ export default function DeliveryQueuePage({
                             </label>
                           </div>
 
-                          {deliveryPhotos.length > 0 ? (
+                          {hasRequiredDeliveryPhotos ? (
                             <span className="text-sm font-bold text-emerald-700">
                               {deliveryPhotos.length} delivery{" "}
                               {deliveryPhotos.length === 1
@@ -3498,7 +4008,9 @@ export default function DeliveryQueuePage({
                             </span>
                           ) : (
                             <span className="max-w-full text-wrap text-xs font-semibold leading-5 text-slate-500">
-                              At least one clear material photo is required after drop-off.
+                              {deliveryPhotos.length} of {requiredDeliveryPhotos}{" "}
+                              required. Show the load, material detail, and final
+                              placement clearly.
                             </span>
                           )}
                         </div>
@@ -3511,6 +4023,7 @@ export default function DeliveryQueuePage({
                         </div>
 
                       </section>
+                      </>
                       ) : null}
 
                       {deliveryStep === 3 ? (
@@ -3541,13 +4054,13 @@ export default function DeliveryQueuePage({
                             </button>
                           </div>
 
-                          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                          <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                             <div className="rounded-2xl bg-white px-4 py-3">
                               <p className="text-xs font-black uppercase tracking-[0.12em] text-slate-500">
                                 Delivery Photos
                               </p>
                               <p className="mt-1 text-2xl font-black text-slate-900">
-                                {deliveryPhotos.length}
+                                {deliveryPhotos.length} / {requiredDeliveryPhotos}
                               </p>
                             </div>
 
@@ -3557,9 +4070,18 @@ export default function DeliveryQueuePage({
                               </p>
                               <p className="mt-1 text-base font-black text-slate-900">
                                 {delivery.hasHardware
-                                  ? hardwarePhotos.length > 0
-                                    ? "Delivered"
-                                    : "Photo Required"
+                                  ? `${hardwarePhotos.length} / ${MIN_HARDWARE_PHOTOS}`
+                                  : "None"}
+                              </p>
+                            </div>
+
+                            <div className="rounded-2xl bg-white px-4 py-3">
+                              <p className="text-xs font-black uppercase tracking-[0.12em] text-slate-500">
+                                Tarp
+                              </p>
+                              <p className="mt-1 text-base font-black text-slate-900">
+                                {delivery.needsTarp
+                                  ? `${tarpPhotos.length} / ${MIN_TARP_PHOTOS}`
                                   : "None"}
                               </p>
                             </div>
@@ -3576,15 +4098,15 @@ export default function DeliveryQueuePage({
 
                           {!canCompleteDelivery ? (
                             <p className="mt-3 text-sm font-black text-red-700">
-                              Add one material photo
-                              {delivery.hasHardware
-                                ? " and one hardware photo"
-                                : ""} before completing this delivery.
+                              {missingPhotoRequirementText} before completing
+                              this delivery.
                             </p>
                           ) : null}
 
-                          {deliveryPhotos.length || hardwarePhotos.length ? (
-                            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                          {deliveryPhotos.length ||
+                          hardwarePhotos.length ||
+                          tarpPhotos.length ? (
+                            <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                               <PhotoPreviewGrid
                                 photos={deliveryPhotos}
                                 label="delivery photo"
@@ -3594,6 +4116,12 @@ export default function DeliveryQueuePage({
                               <PhotoPreviewGrid
                                 photos={hardwarePhotos}
                                 label="hardware photo"
+                                onView={setViewingPhoto}
+                              />
+
+                              <PhotoPreviewGrid
+                                photos={tarpPhotos}
+                                label="tarp photo"
                                 onView={setViewingPhoto}
                               />
                             </div>
