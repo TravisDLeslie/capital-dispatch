@@ -220,7 +220,7 @@ function getMissingPhotoRequirementText(
 
   if (missingTarpPhotos > 0) {
     missing.push(
-      `${missingTarpPhotos} tarp photo${missingTarpPhotos === 1 ? "" : "s"}`,
+      `${missingTarpPhotos} wrapped view${missingTarpPhotos === 1 ? "" : "s"}`,
     );
   }
 
@@ -1539,7 +1539,7 @@ function MobileDeliveryFlowCard({
               <p className="mt-1 text-xs font-bold text-blue-700">
                 {isGroupedStop
                   ? `One photo set is saved to all ${stopDeliveryCount} orders at this drop.`
-                  : "Delivery, hardware, and tarp photos share this total."}
+                  : "Delivery photos, hardware photos, and wrapped views share this total."}
               </p>
             </div>
             <PhotoRequirementGuide delivery={delivery} />
@@ -1696,15 +1696,15 @@ function MobileDeliveryFlowCard({
                     <span className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-700 text-xs text-white">
                       {2 + Number(delivery.hasHardware)}
                     </span>
-                    Tarp Photos
+                    Add wrapped views
                   </p>
                   <span className="rounded-full bg-white px-2.5 py-1 text-xs font-black uppercase text-blue-700">
                     {tarpPhotos.length}/{MIN_TARP_PHOTOS} required
                   </span>
                 </div>
                 <p className="mt-2 text-sm font-semibold text-slate-700">
-                  Take one photo showing full tarp coverage and one showing the
-                  tarp secured to the load.
+                  Add two wrapped views: one before wrapping and one after the
+                  load is fully wrapped and secured.
                 </p>
 
                 <div className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -1756,7 +1756,7 @@ function MobileDeliveryFlowCard({
                 <div className="mt-3">
                   <PhotoPreviewGrid
                     photos={tarpPhotos}
-                    label="tarp photo"
+                    label="wrapped view"
                     onView={onViewPhoto}
                   />
                 </div>
@@ -1863,7 +1863,9 @@ function MobileDeliveryFlowCard({
                 </div>
                 {delivery.needsTarp ? (
                   <div className="flex justify-between gap-4">
-                    <span className="font-semibold text-slate-500">Tarp</span>
+                    <span className="font-semibold text-slate-500">
+                      Wrapped views
+                    </span>
                     <span
                       className={`font-bold ${
                         hasRequiredTarpPhotos
@@ -3784,12 +3786,12 @@ export default function DeliveryQueuePage({
 
                             <div>
                               <p className="text-xl font-black text-slate-900">
-                                Tarp photo proof
+                                Add wrapped views
                               </p>
 
                               <p className="mt-1 text-sm font-bold text-blue-700">
-                                Add two photos: one showing full tarp coverage and
-                                one showing the tarp secured.
+                                Add two wrapped views: one before wrapping and one
+                                after the load is fully wrapped and secured.
                               </p>
                             </div>
                           </div>
@@ -3801,7 +3803,7 @@ export default function DeliveryQueuePage({
                                   className="h-4 w-4 text-blue-700"
                                   aria-hidden="true"
                                 />
-                                Tarp photos
+                                Wrapped views
                               </span>
 
                               <span className="rounded-full bg-blue-100 px-3 py-1 text-xs font-black text-blue-800">
@@ -3860,7 +3862,7 @@ export default function DeliveryQueuePage({
                             <div className="mt-4">
                               <PhotoPreviewGrid
                                 photos={tarpPhotos}
-                                label="tarp photo"
+                                label="wrapped view"
                                 onView={setViewingPhoto}
                               />
                             </div>
@@ -4077,7 +4079,7 @@ export default function DeliveryQueuePage({
 
                             <div className="rounded-2xl bg-white px-4 py-3">
                               <p className="text-xs font-black uppercase tracking-[0.12em] text-slate-500">
-                                Tarp
+                                Wrapped views
                               </p>
                               <p className="mt-1 text-base font-black text-slate-900">
                                 {delivery.needsTarp
@@ -4121,7 +4123,7 @@ export default function DeliveryQueuePage({
 
                               <PhotoPreviewGrid
                                 photos={tarpPhotos}
-                                label="tarp photo"
+                                label="wrapped view"
                                 onView={setViewingPhoto}
                               />
                             </div>
