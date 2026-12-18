@@ -1,6 +1,14 @@
 {
   "rewrites": [
     {
+      "source": "/qr/sure-wall/:path*",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/qr/sure-wall",
+      "destination": "/index.html"
+    },
+    {
       "source": "/s/:token",
       "destination": "https://us-central1-capital-lumber-dispatch.cloudfunctions.net/orderSummaryRedirect?token=:token"
     }

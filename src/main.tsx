@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import SureWallQrPage from "./pages/SureWallQrPage";
 import "./index.css";
 
 const rootElement = document.getElementById("root");
@@ -9,9 +10,11 @@ if (!rootElement) {
   throw new Error("Unable to find app root element.");
 }
 
+const isSureWallQrPage = window.location.pathname.startsWith("/qr/sure-wall");
+
 createRoot(rootElement).render(
   <StrictMode>
-    <App />
+    {isSureWallQrPage ? <SureWallQrPage /> : <App />}
   </StrictMode>,
 );
 
