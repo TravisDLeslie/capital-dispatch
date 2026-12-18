@@ -3,6 +3,7 @@ import {
   Activity,
   BadgeCheck,
   CalendarDays,
+  CheckCircle2,
   Clock3,
   RefreshCw,
   X,
@@ -52,21 +53,30 @@ function getActivityDayLabel(date) {
   });
 }
 
-function getActivityDayGroups(activityEntries) {
+function getActivityDayGroups(activityEntries, historicalActivity) {
   const dayGroups = new Map();
+
+  function getDayGroup(occurredAt) {
+    const dayKey = getLocalDateKey(occurredAt);
+    const dayGroup = dayGroups.get(dayKey) || {
+      key: dayKey,
+      date: occurredAt,
+      actions: [],
+      areas: new Map(),
+    };
+
+    if (occurredAt > dayGroup.date) dayGroup.date = occurredAt;
+    dayGroups.set(dayKey, dayGroup);
+    return dayGroup;
+  }
 
   activityEntries.forEach((activityEntry) => {
     const occurredAt = getActivityDate(activityEntry.occurredAt);
     if (!occurredAt) return;
 
-    const dayKey = getLocalDateKey(occurredAt);
     const pageLabel =
       activityEntry.pageLabel || getActivityPageLabel(activityEntry.pageId);
-    const dayGroup = dayGroups.get(dayKey) || {
-      key: dayKey,
-      date: occurredAt,
-      areas: new Map(),
-    };
+    const dayGroup = getDayGroup(occurredAt);
     const areaKey = activityEntry.pageId || pageLabel;
     const area = dayGroup.areas.get(areaKey) || {
       key: areaKey,
@@ -78,29 +88,52 @@ function getActivityDayGroups(activityEntries) {
     area.count += 1;
     if (occurredAt > area.latestAt) area.latestAt = occurredAt;
     dayGroup.areas.set(areaKey, area);
-    dayGroups.set(dayKey, dayGroup);
   });
 
-  return [...dayGroups.values()].map((dayGroup) => ({
-    ...dayGroup,
-    areas: [...dayGroup.areas.values()].sort(
-      (firstArea, secondArea) => secondArea.latestAt - firstArea.latestAt,
-    ),
-  }));
+  historicalActivity.forEach((historicalEntry) => {
+    const occurredAt = getActivityDate(historicalEntry.occurredAt);
+    if (!occurredAt) return;
+
+    getDayGroup(occurredAt).actions.push({
+      ...historicalEntry,
+      occurredAt,
+    });
+  });
+
+  return [...dayGroups.values()]
+    .map((dayGroup) => ({
+      ...dayGroup,
+      actions: dayGroup.actions.sort(
+        (firstAction, secondAction) =>
+          secondAction.occurredAt - firstAction.occurredAt,
+      ),
+      areas: [...dayGroup.areas.values()].sort(
+        (firstArea, secondArea) => secondArea.latestAt - firstArea.latestAt,
+      ),
+    }))
+    .sort((firstDay, secondDay) => secondDay.date - firstDay.date);
 }
 
-export default function EmployeeActivityModal({ user, employeeName, onClose }) {
+export default function EmployeeActivityModal({
+  user,
+  employeeName,
+  historicalActivity = [],
+  onClose,
+}) {
   const [activityEntries, setActivityEntries] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
   const [isWaitingForRelease, setIsWaitingForRelease] = useState(false);
   const userId = user?.id || user?.uid || "";
-  const activityDayGroups = getActivityDayGroups(activityEntries);
+  const activityDayGroups = getActivityDayGroups(
+    activityEntries,
+    historicalActivity,
+  );
 
   useEffect(() => {
     if (!userId) {
       setIsLoading(false);
-      setErrorMessage("This employee is not linked to an app account yet.");
+      setErrorMessage("");
       return undefined;
     }
 
@@ -220,10 +253,10 @@ export default function EmployeeActivityModal({ user, employeeName, onClose }) {
           <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
             <div>
               <h3 className="text-lg font-black text-slate-950">
-                Daily app activity
+                Daily activity
               </h3>
               <p className="mt-1 text-sm font-semibold text-slate-500">
-                Areas used are grouped by day for a quick, readable summary.
+                Business actions and app areas are grouped by day.
               </p>
             </div>
             {activityDayGroups.length > 0 ? (
@@ -233,18 +266,26 @@ export default function EmployeeActivityModal({ user, employeeName, onClose }) {
             ) : null}
           </div>
 
-          {isLoading ? (
+          {isWaitingForRelease ? (
+            <div className="mb-4 rounded-2xl border border-blue-200 bg-blue-50 p-4 text-sm font-bold text-blue-800">
+              App-area tracking will activate when its permissions are published. Prior business actions are shown below.
+            </div>
+          ) : null}
+
+          {!userId ? (
+            <div className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm font-bold text-amber-800">
+              This employee is not linked to an app account. Matching prior actions are based on their employee name.
+            </div>
+          ) : null}
+
+          {isLoading && activityDayGroups.length === 0 ? (
             <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
               <RefreshCw className="mx-auto h-6 w-6 animate-spin text-blue-600" />
               <p className="mt-3 text-sm font-bold text-slate-500">Loading activity…</p>
             </div>
-          ) : errorMessage ? (
+          ) : errorMessage && !isWaitingForRelease && activityDayGroups.length === 0 ? (
             <div
-              className={`rounded-2xl border p-5 text-sm font-bold ${
-                isWaitingForRelease
-                  ? "border-blue-200 bg-blue-50 text-blue-800"
-                  : "border-red-200 bg-red-50 text-red-700"
-              }`}
+              className="rounded-2xl border border-red-200 bg-red-50 p-5 text-sm font-bold text-red-700"
             >
               {errorMessage}
             </div>
@@ -252,10 +293,10 @@ export default function EmployeeActivityModal({ user, employeeName, onClose }) {
             <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
               <CalendarDays className="mx-auto h-8 w-8 text-slate-300" />
               <p className="mt-3 text-base font-black text-slate-800">
-                No tracked activity yet
+                No attributed activity yet
               </p>
               <p className="mx-auto mt-1 max-w-md text-sm font-semibold leading-6 text-slate-500">
-                Activity will begin appearing here as this employee uses the app after this update.
+                Actions appear when saved records identify this employee or their linked app account.
               </p>
             </div>
           ) : (
@@ -279,10 +320,37 @@ export default function EmployeeActivityModal({ user, employeeName, onClose }) {
                       </p>
                     </div>
                     <span className="rounded-full bg-blue-100 px-3 py-1 text-xs font-black text-blue-700">
-                      {dayGroup.areas.length} {dayGroup.areas.length === 1 ? "area" : "areas"}
+                      {dayGroup.actions.length + dayGroup.areas.length}{" "}
+                      {dayGroup.actions.length + dayGroup.areas.length === 1
+                        ? "update"
+                        : "updates"}
                     </span>
                   </div>
                   <div className="divide-y divide-slate-100">
+                    {dayGroup.actions.map((action) => (
+                      <div key={action.id} className="flex items-start gap-3 px-4 py-3.5">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+                          <CheckCircle2 className="h-4 w-4" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-black text-slate-900">
+                            {action.title}
+                          </p>
+                          {action.detail ? (
+                            <p className="mt-0.5 text-xs font-semibold text-slate-500">
+                              {action.detail}
+                            </p>
+                          ) : null}
+                          <p className="mt-1 text-[11px] font-black uppercase tracking-wide text-emerald-700">
+                            {action.areaLabel} ·{" "}
+                            {action.occurredAt.toLocaleTimeString([], {
+                              hour: "numeric",
+                              minute: "2-digit",
+                            })}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
                     {dayGroup.areas.map((area) => (
                       <div key={area.key} className="flex items-center gap-3 px-4 py-3.5">
                         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
@@ -311,7 +379,7 @@ export default function EmployeeActivityModal({ user, employeeName, onClose }) {
           )}
 
           <p className="mt-5 text-center text-xs font-semibold leading-5 text-slate-400">
-            Activity records app areas used from this release forward; it does not reconstruct earlier actions.
+            Prior actions appear when an existing record identifies this employee. App-area visits are tracked from this release forward.
           </p>
         </div>
       </section>

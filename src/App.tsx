@@ -9804,6 +9804,16 @@ export default function App() {
           <EmployeeRecordsPage
             records={employeeRecords}
             users={users}
+            activitySources={{
+              checkIns,
+              deliveries,
+              orderBuilds,
+              podPickups,
+              salesOrders,
+              supplierRuns,
+              theirTruckPOs,
+              yardTasks,
+            }}
             currentUser={currentUserCreator}
             onPageChange={navigateToPage}
           />

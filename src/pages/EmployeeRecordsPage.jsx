@@ -23,6 +23,7 @@ import Breadcrumbs from "../components/Breadcrumbs";
 import EmployeeActivityModal from "../components/EmployeeActivityModal";
 import PageContainer from "../components/PageContainer";
 import { getFirebaseErrorMessage } from "../utils/firebaseErrorMessages";
+import { buildEmployeeHistoricalActivity } from "../utils/employeeActivityHistory";
 import {
   getEmployeeReviewDate,
   saveEmployeeRecord,
@@ -346,6 +347,7 @@ function SummaryCard({ icon: Icon, label, value, note, tone = "slate" }) {
  * @param {{
  *   records?: any[];
  *   users?: any[];
+ *   activitySources?: Record<string, any[]>;
  *   currentUser?: any;
  *   onPageChange?: (pageId: string) => void;
  * }} props
@@ -353,6 +355,7 @@ function SummaryCard({ icon: Icon, label, value, note, tone = "slate" }) {
 export default function EmployeeRecordsPage({
   records = [],
   users = [],
+  activitySources = {},
   currentUser,
   onPageChange,
 }) {
@@ -1296,6 +1299,11 @@ export default function EmployeeRecordsPage({
         <EmployeeActivityModal
           user={findEmployeeAppUser(activityRecord, appUsers)}
           employeeName={activityRecord.fullName}
+          historicalActivity={buildEmployeeHistoricalActivity({
+            employeeName: activityRecord.fullName,
+            user: findEmployeeAppUser(activityRecord, appUsers),
+            sources: activitySources,
+          })}
           onClose={() => setActivityRecord(null)}
         />
       ) : null}
