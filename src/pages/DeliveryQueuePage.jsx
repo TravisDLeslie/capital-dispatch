@@ -17,6 +17,7 @@ import {
   FileText,
   GripVertical,
   Images,
+  LoaderCircle,
   MapPin,
   MessageSquare,
   MoreHorizontal,
@@ -54,6 +55,50 @@ const MIN_REGULAR_DELIVERY_PHOTOS = 3;
 const MIN_RETURN_DELIVERY_PHOTOS = 1;
 const MIN_HARDWARE_PHOTOS = 1;
 const MIN_TARP_PHOTOS = 2;
+
+function waitForNextPaint() {
+  return new Promise((resolve) => {
+    if (
+      typeof window === "undefined" ||
+      typeof window.requestAnimationFrame !== "function"
+    ) {
+      resolve();
+      return;
+    }
+
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(resolve);
+    });
+  });
+}
+
+function PhotoUploadOverlay({ fileCount }) {
+  const safeFileCount = Math.max(1, Number(fileCount) || 1);
+
+  return (
+    <div
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/45 px-6 backdrop-blur-[2px]"
+      role="status"
+      aria-live="assertive"
+      aria-atomic="true"
+      aria-label="Saving delivery photos"
+    >
+      <div className="w-full max-w-xs rounded-[28px] bg-white p-6 text-center shadow-2xl">
+        <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-blue-50 text-blue-700">
+          <LoaderCircle className="h-9 w-9 animate-spin" aria-hidden="true" />
+        </span>
+        <p className="mt-4 text-lg font-black text-slate-950">
+          {safeFileCount === 1
+            ? "Saving photo..."
+            : `Saving ${safeFileCount} photos...`}
+        </p>
+        <p className="mt-2 text-sm font-semibold text-slate-600">
+          Keep this screen open while the upload finishes.
+        </p>
+      </div>
+    </div>
+  );
+}
 
 function getDirectionsUrl(address) {
   return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
@@ -1886,7 +1931,13 @@ function MobileDeliveryFlowCard({
                 </div>
                 <div className="flex justify-between gap-4">
                   <span className="font-semibold text-slate-500">Hardware</span>
-                  <span className="font-bold text-emerald-700">
+                  <span
+                    className={`font-bold ${
+                      hasRequiredHardwarePhotos
+                        ? "text-emerald-700"
+                        : "text-red-700"
+                    }`}
+                  >
                     {delivery.hasHardware
                       ? `${hardwarePhotos.length} saved · minimum ${MIN_HARDWARE_PHOTOS}`
                       : "None"}
@@ -1950,6 +2001,10 @@ export default function DeliveryQueuePage({
 }) {
   const [error, setError] = useState("");
   const [updatingDeliveryId, setUpdatingDeliveryId] = useState("");
+  const [photoUploadStatus, setPhotoUploadStatus] = useState({
+    activeBatches: 0,
+    fileCount: 0,
+  });
   const [reassigningDeliveryId, setReassigningDeliveryId] = useState("");
   const [viewingPhoto, setViewingPhoto] = useState(null);
   const [selectedDriver, setSelectedDriver] = useState("All");
@@ -2364,6 +2419,11 @@ export default function DeliveryQueuePage({
     const filesToSave = selectedFiles.slice(0, remainingPhotoSlots);
     const skippedPhotoCount = selectedFiles.length - filesToSave.length;
 
+    setPhotoUploadStatus((currentStatus) => ({
+      activeBatches: currentStatus.activeBatches + 1,
+      fileCount: currentStatus.fileCount + filesToSave.length,
+    }));
+
     setError("");
     setUpdatingDeliveryId(delivery.id);
     setActiveDriverDeliveryId(delivery.id);
@@ -2374,6 +2434,8 @@ export default function DeliveryQueuePage({
     }));
 
     try {
+      await waitForNextPaint();
+
       const category =
         photosField === "hardwarePhotos"
           ? "hardware"
@@ -2424,6 +2486,10 @@ export default function DeliveryQueuePage({
       console.error("Unable to save delivery photo:", photoError);
       setError(getDeliveryPhotoUploadError(photoError));
     } finally {
+      setPhotoUploadStatus((currentStatus) => ({
+        activeBatches: Math.max(0, currentStatus.activeBatches - 1),
+        fileCount: Math.max(0, currentStatus.fileCount - filesToSave.length),
+      }));
       setUpdatingDeliveryId("");
     }
   }
@@ -2673,6 +2739,9 @@ export default function DeliveryQueuePage({
 
     return (
       <PageContainer>
+        {photoUploadStatus.activeBatches > 0 ? (
+          <PhotoUploadOverlay fileCount={photoUploadStatus.fileCount} />
+        ) : null}
         <div className="mb-5">
           <p className="text-xs font-black uppercase tracking-[0.2em] text-[#FC2C38]">
             Driver
@@ -2941,6 +3010,9 @@ export default function DeliveryQueuePage({
 
   return (
     <PageContainer>
+      {photoUploadStatus.activeBatches > 0 ? (
+        <PhotoUploadOverlay fileCount={photoUploadStatus.fileCount} />
+      ) : null}
       <Breadcrumbs
         items={[
           { label: "Deliveries", onClick: () => onPageChange?.("deliveries") },

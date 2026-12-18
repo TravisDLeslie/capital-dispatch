@@ -75,16 +75,6 @@ export function getReceivingPhotoUploadError(error) {
   return `Unable to save that receiving photo${code ? ` (${code})` : ""}. Check the connection and try again.`;
 }
 
-function readFileAsDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-}
-
 function loadImage(dataUrl) {
   return new Promise((resolve, reject) => {
     const image = new Image();
@@ -218,8 +208,15 @@ export async function compressImageFile(file, options = {}) {
 }
 
 async function createImagePreviewDataUrl(file, options = {}) {
-  const originalDataUrl = await readFileAsDataUrl(file);
-  const image = await loadImage(originalDataUrl);
+  const preparedFile = await prepareBrowserImage(file);
+  const objectUrl = URL.createObjectURL(preparedFile);
+  let image;
+
+  try {
+    image = await loadImage(objectUrl);
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
   const maxWidth = options.maxWidth || 360;
   const scale = Math.min(maxWidth / image.width, 1);
   const width = Math.max(1, Math.round(image.width * scale));
@@ -323,12 +320,13 @@ export async function uploadDeliveryProofPhoto({
   const capturedAt = new Date().toISOString();
   const safeDeliveryId = safePathSegment(deliveryId, "delivery ID");
   const safeCategory = safePathSegment(category, "delivery photo category");
+  const preparedFile = await prepareBrowserImage(file);
   const [{ blob, width, height }, previewUrl] = await Promise.all([
-    compressImageFile(file, {
+    compressImageFile(preparedFile, {
       maxWidth: 2048,
       quality: 0.86,
     }),
-    createImagePreviewDataUrl(file),
+    createImagePreviewDataUrl(preparedFile),
   ]);
   const fileName = `${Date.now()}-${safeFileName(file.name || category)}.jpg`;
   const path = `deliveries/${safeDeliveryId}/proof-photos/${safeCategory}/${fileName}`;

@@ -327,6 +327,7 @@ function PhotoPreview({
   photoIndex = 0,
   label,
   isHardware = false,
+  isTarp = false,
   onView,
   deliveryId,
   photoField,
@@ -353,7 +354,9 @@ function PhotoPreview({
       className={`overflow-hidden rounded-2xl border bg-white transition ${
         isHardware
           ? "border-red-200 hover:bg-red-50"
-          : "border-slate-200 hover:bg-slate-50"
+          : isTarp
+            ? "border-blue-200 hover:bg-blue-50"
+            : "border-slate-200 hover:bg-slate-50"
       }`}
     >
       <button type="button" onClick={handleView} className="block w-full text-left">
@@ -369,7 +372,11 @@ function PhotoPreview({
           type="button"
           onClick={handleView}
           className={`flex items-center gap-2 text-sm font-black ${
-            isHardware ? "text-[#FC2C38]" : "text-slate-700"
+            isHardware
+              ? "text-[#FC2C38]"
+              : isTarp
+                ? "text-blue-700"
+                : "text-slate-700"
           }`}
         >
           <Camera className="h-4 w-4" aria-hidden="true" />
@@ -412,6 +419,7 @@ function CompletedPhotoUpload({
   title,
   detail,
   isHardware = false,
+  isTarp = false,
   isUpdating = false,
   disabled = false,
   onTakePhoto,
@@ -419,14 +427,24 @@ function CompletedPhotoUpload({
 }) {
   const toneClasses = isHardware
     ? "border-red-200 bg-red-50"
-    : "border-blue-200 bg-blue-50";
-  const iconClasses = isHardware ? "text-[#FC2C38]" : "text-blue-700";
+    : isTarp
+      ? "border-sky-200 bg-sky-50"
+      : "border-blue-200 bg-blue-50";
+  const iconClasses = isHardware
+    ? "text-[#FC2C38]"
+    : isTarp
+      ? "text-sky-700"
+      : "text-blue-700";
 
   return (
     <section className={`rounded-2xl border p-4 ${toneClasses}`}>
       <div className="flex items-start gap-3">
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white shadow-sm">
-          <Camera className={`h-5 w-5 ${iconClasses}`} aria-hidden="true" />
+          {isTarp ? (
+            <CloudRain className={`h-5 w-5 ${iconClasses}`} aria-hidden="true" />
+          ) : (
+            <Camera className={`h-5 w-5 ${iconClasses}`} aria-hidden="true" />
+          )}
         </span>
         <div>
           <p className="text-sm font-black text-slate-950">{title}</p>
@@ -478,6 +496,7 @@ function PhotoPreviewGrid({
   photos,
   label,
   isHardware = false,
+  isTarp = false,
   onView,
   deliveryId,
   photoField,
@@ -487,20 +506,158 @@ function PhotoPreviewGrid({
     return null;
   }
 
-  return photos.map((photo, photoIndex) => (
-    <PhotoPreview
-      key={`${label}-${photo.dataUrl}-${photoIndex}`}
-      photo={photo}
-      photos={photos}
-      photoIndex={photoIndex}
-      label={`${label} ${photoIndex + 1}`}
-      isHardware={isHardware}
-      onView={onView}
-      deliveryId={deliveryId}
-      photoField={photoField}
-      photosField={photosField}
-    />
-  ));
+  return (
+    <section
+      className={`sm:col-span-2 rounded-2xl border p-4 ${
+        isHardware
+          ? "border-red-200 bg-red-50/60"
+          : isTarp
+            ? "border-sky-200 bg-sky-50/60"
+            : "border-slate-200 bg-slate-50"
+      }`}
+    >
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <p
+          className={`flex items-center gap-2 text-sm font-black ${
+            isHardware
+              ? "text-[#FC2C38]"
+              : isTarp
+                ? "text-sky-700"
+                : "text-slate-900"
+          }`}
+        >
+          {isHardware ? (
+            <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+          ) : isTarp ? (
+            <CloudRain className="h-4 w-4" aria-hidden="true" />
+          ) : (
+            <Images className="h-4 w-4" aria-hidden="true" />
+          )}
+          {isHardware
+            ? "Hardware photos"
+            : isTarp
+              ? "Tarp photos"
+              : "Delivery photos"}
+        </p>
+        <span className="rounded-full bg-white px-2.5 py-1 text-xs font-black text-slate-600 shadow-sm ring-1 ring-slate-200">
+          {photos.length} {photos.length === 1 ? "photo" : "photos"}
+        </span>
+      </div>
+
+      <div className="grid gap-3 md:grid-cols-2">
+        {photos.map((photo, photoIndex) => (
+          <PhotoPreview
+            key={`${label}-${photo.dataUrl}-${photoIndex}`}
+            photo={photo}
+            photos={photos}
+            photoIndex={photoIndex}
+            label={`${label} ${photoIndex + 1}`}
+            isHardware={isHardware}
+            isTarp={isTarp}
+            onView={onView}
+            deliveryId={deliveryId}
+            photoField={photoField}
+            photosField={photosField}
+          />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function CompactPhotoGroup({
+  photos,
+  title,
+  isHardware = false,
+  isTarp = false,
+  deliveryId,
+  photoField,
+  photosField,
+  onView,
+}) {
+  if (!photos.length) {
+    return null;
+  }
+
+  const label = isHardware
+    ? "Hardware photo"
+    : isTarp
+      ? "Tarp photo"
+      : "Delivery photo";
+
+  return (
+    <div
+      className={`flex min-w-0 flex-col gap-3 rounded-2xl border p-3 sm:flex-row sm:items-center ${
+        isHardware
+          ? "border-red-100 bg-red-50/70"
+          : isTarp
+            ? "border-sky-100 bg-sky-50/70"
+            : "border-slate-200 bg-slate-50"
+      }`}
+    >
+      <div
+        className={`flex min-w-36 items-center gap-2 text-xs font-black uppercase tracking-[0.12em] ${
+          isHardware
+            ? "text-[#FC2C38]"
+            : isTarp
+              ? "text-sky-700"
+              : "text-slate-600"
+        }`}
+      >
+        {isHardware ? (
+          <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+        ) : isTarp ? (
+          <CloudRain className="h-4 w-4" aria-hidden="true" />
+        ) : (
+          <Images className="h-4 w-4" aria-hidden="true" />
+        )}
+        <span>{title}</span>
+        <span className="rounded-full bg-white px-2 py-0.5 text-[10px] text-slate-600 ring-1 ring-slate-200">
+          {photos.length}
+        </span>
+      </div>
+
+      <div className="flex min-w-0 items-center gap-2">
+        {photos.slice(0, 2).map((photo, photoIndex) => (
+          <button
+            key={`${deliveryId}-${photosField}-preview-${photo.dataUrl}-${photoIndex}`}
+            type="button"
+            onClick={() =>
+              onView?.({
+                ...photo,
+                label: `${label} ${photoIndex + 1}`,
+                deliveryId,
+                photoField,
+                photosField,
+                gallery: photos,
+                galleryIndex: photoIndex,
+                galleryLabel: label,
+              })
+            }
+            className={`group relative h-16 w-24 shrink-0 overflow-hidden rounded-xl border bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus:ring-2 focus:ring-offset-2 ${
+              isHardware
+                ? "border-red-200 hover:border-[#FC2C38] focus:ring-[#FC2C38]"
+                : isTarp
+                  ? "border-sky-200 hover:border-sky-600 focus:ring-sky-600"
+                  : "border-slate-200 hover:border-blue-500 focus:ring-blue-500"
+            }`}
+            aria-label={`Open ${label.toLowerCase()} ${photoIndex + 1} of ${photos.length}`}
+          >
+            <img
+              src={photo.previewUrl || photo.dataUrl}
+              alt={`${label} ${photoIndex + 1}`}
+              className="h-full w-full object-cover transition duration-200 group-hover:scale-105"
+            />
+            {photoIndex === 1 && photos.length > 2 ? (
+              <span className="absolute inset-0 flex items-center justify-center bg-slate-950/65 text-xs font-black text-white">
+                +{photos.length - 2} more
+              </span>
+            ) : null}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 export default function DeliveryHistoryPage({
@@ -917,16 +1074,22 @@ export default function DeliveryHistoryPage({
       "hardwarePhoto",
       "hardwarePhotos",
     );
+    const savedTarpPhotos = getPhotoList(
+      delivery,
+      "tarpPhoto",
+      "tarpPhotos",
+    );
     const remainingPhotoSlots = Math.max(
       0,
       MAX_DELIVERY_PROOF_PHOTOS -
         savedDeliveryPhotos.length -
-        savedHardwarePhotos.length,
+        savedHardwarePhotos.length -
+        savedTarpPhotos.length,
     );
 
     if (remainingPhotoSlots === 0) {
       setPhotoError(
-        `This delivery already has the maximum of ${MAX_DELIVERY_PROOF_PHOTOS} delivery and hardware photos.`,
+        `This delivery already has the maximum of ${MAX_DELIVERY_PROOF_PHOTOS} proof photos.`,
       );
       return;
     }
@@ -940,7 +1103,12 @@ export default function DeliveryHistoryPage({
 
     try {
       const newPhotos = [];
-      const category = photosField === "hardwarePhotos" ? "hardware" : "material";
+      const category =
+        photosField === "hardwarePhotos"
+          ? "hardware"
+          : photosField === "tarpPhotos"
+            ? "tarp"
+            : "material";
 
       for (const file of filesToSave) {
         newPhotos.push(
@@ -963,7 +1131,7 @@ export default function DeliveryHistoryPage({
 
       if (skippedPhotoCount > 0) {
         setPhotoError(
-          `Saved ${newPhotos.length} photo${newPhotos.length === 1 ? "" : "s"}. A delivery can have up to ${MAX_DELIVERY_PROOF_PHOTOS} delivery and hardware photos total.`,
+          `Saved ${newPhotos.length} photo${newPhotos.length === 1 ? "" : "s"}. A delivery can have up to ${MAX_DELIVERY_PROOF_PHOTOS} proof photos total.`,
         );
       }
     } catch (uploadError) {
@@ -1422,8 +1590,15 @@ export default function DeliveryHistoryPage({
               "hardwarePhoto",
               "hardwarePhotos",
             );
+            const tarpPhotos = getPhotoList(
+              delivery,
+              "tarpPhoto",
+              "tarpPhotos",
+            );
             const proofPhotoCount =
-              deliveryPhotos.length + hardwarePhotos.length;
+              deliveryPhotos.length +
+              hardwarePhotos.length +
+              tarpPhotos.length;
             const proofPhotoLimitReached =
               proofPhotoCount >= MAX_DELIVERY_PROOF_PHOTOS;
             const deliveryDriverLabel = getDeliveryDriverLabel(delivery);
@@ -1546,46 +1721,36 @@ export default function DeliveryHistoryPage({
                   </div>
                 </button>
 
-                {deliveryPhotos.length > 0 ? (
-                  <div className="mt-4 flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center">
-                    <div className="flex items-center gap-2 text-xs font-black uppercase tracking-[0.14em] text-slate-500">
-                      <Images className="h-4 w-4 text-[#FC2C38]" aria-hidden="true" />
-                      Delivery photos
-                    </div>
-
-                    <div className="flex min-w-0 items-center gap-2">
-                      {deliveryPhotos.slice(0, 2).map((photo, photoIndex) => (
-                        <button
-                          key={`${delivery.id}-preview-${photo.dataUrl}-${photoIndex}`}
-                          type="button"
-                          onClick={() =>
-                            setViewingPhoto({
-                              ...photo,
-                              label: `Delivery photo ${photoIndex + 1}`,
-                              deliveryId: delivery.id,
-                              photoField: "deliveryPhoto",
-                              photosField: "deliveryPhotos",
-                              gallery: deliveryPhotos,
-                              galleryIndex: photoIndex,
-                              galleryLabel: "Delivery photo",
-                            })
-                          }
-                          className="group relative h-20 w-28 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-100 shadow-sm transition hover:-translate-y-0.5 hover:border-[#FC2C38] hover:shadow-md focus:outline-none focus:ring-2 focus:ring-[#FC2C38] focus:ring-offset-2"
-                          aria-label={`Open delivery photo ${photoIndex + 1} of ${deliveryPhotos.length}`}
-                        >
-                          <img
-                            src={photo.previewUrl || photo.dataUrl}
-                            alt={`Delivery proof ${photoIndex + 1}`}
-                            className="h-full w-full object-cover transition duration-200 group-hover:scale-105"
-                          />
-                          {photoIndex === 1 && deliveryPhotos.length > 2 ? (
-                            <span className="absolute inset-0 flex items-center justify-center bg-slate-950/60 text-sm font-black text-white">
-                              +{deliveryPhotos.length - 2} more
-                            </span>
-                          ) : null}
-                        </button>
-                      ))}
-                    </div>
+                {deliveryPhotos.length > 0 ||
+                hardwarePhotos.length > 0 ||
+                tarpPhotos.length > 0 ? (
+                  <div className="mt-4 grid gap-3 border-t border-slate-100 pt-4 xl:grid-cols-3">
+                    <CompactPhotoGroup
+                      photos={deliveryPhotos}
+                      title="Delivery photos"
+                      deliveryId={delivery.id}
+                      photoField="deliveryPhoto"
+                      photosField="deliveryPhotos"
+                      onView={setViewingPhoto}
+                    />
+                    <CompactPhotoGroup
+                      photos={hardwarePhotos}
+                      title="Hardware photos"
+                      isHardware
+                      deliveryId={delivery.id}
+                      photoField="hardwarePhoto"
+                      photosField="hardwarePhotos"
+                      onView={setViewingPhoto}
+                    />
+                    <CompactPhotoGroup
+                      photos={tarpPhotos}
+                      title="Tarp photos"
+                      isTarp
+                      deliveryId={delivery.id}
+                      photoField="tarpPhoto"
+                      photosField="tarpPhotos"
+                      onView={setViewingPhoto}
+                    />
                   </div>
                 ) : null}
 
@@ -1825,6 +1990,40 @@ export default function DeliveryHistoryPage({
 	                    />
 	                  ) : null}
 
+	                  {onUpdateDelivery &&
+	                  (delivery.needsTarp || tarpPhotos.length > 0) ? (
+	                    <CompletedPhotoUpload
+	                      title={
+	                        tarpPhotos.length > 0
+	                          ? "Add more tarp photos"
+	                          : "Add tarp photos"
+	                      }
+	                      detail={`Attach proof of the wrapped load for this completed delivery. ${proofPhotoCount} of ${MAX_DELIVERY_PROOF_PHOTOS} total photos saved.`}
+	                      isTarp
+	                      disabled={proofPhotoLimitReached}
+	                      isUpdating={
+	                        updatingPhotoKey ===
+	                        `${delivery.id}:tarpPhotos`
+	                      }
+	                      onTakePhoto={(file) =>
+	                        handleCompletedDeliveryPhotos(
+	                          delivery,
+	                          [file],
+	                          "tarpPhoto",
+	                          "tarpPhotos",
+	                        )
+	                      }
+	                      onUploadPhotos={(files) =>
+	                        handleCompletedDeliveryPhotos(
+	                          delivery,
+	                          files,
+	                          "tarpPhoto",
+	                          "tarpPhotos",
+	                        )
+	                      }
+	                    />
+	                  ) : null}
+
 	                  <PhotoPreviewGrid
 	                    photos={deliveryPhotos}
 	                    label="delivery photo"
@@ -1842,6 +2041,16 @@ export default function DeliveryHistoryPage({
 	                    deliveryId={delivery.id}
 	                    photoField="hardwarePhoto"
 	                    photosField="hardwarePhotos"
+	                  />
+
+	                  <PhotoPreviewGrid
+	                    photos={tarpPhotos}
+	                    label="tarp photo"
+	                    isTarp
+	                    onView={setViewingPhoto}
+	                    deliveryId={delivery.id}
+	                    photoField="tarpPhoto"
+	                    photosField="tarpPhotos"
 	                  />
                 </div>
                 </>
