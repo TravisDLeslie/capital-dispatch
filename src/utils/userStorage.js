@@ -3,6 +3,7 @@ import {
   collection,
   doc,
   getDoc,
+  limit,
   onSnapshot,
   orderBy,
   query,
@@ -13,6 +14,13 @@ import {
 import { auth, db } from "./firebase";
 
 const USERS_COLLECTION = "users";
+const USER_ACTIVITY_COLLECTION = "activity";
+
+let lastRecordedActivity = {
+  userId: "",
+  pageId: "",
+  recordedAt: 0,
+};
 
 function getUserProfileFromDoc(userDoc) {
   return {
@@ -126,6 +134,97 @@ export function subscribeToUsers(onUsers, onError) {
     usersQuery,
     (usersSnapshot) => {
       onUsers(usersSnapshot.docs.map(getUserProfileFromDoc));
+    },
+    onError,
+  );
+}
+
+export async function recordUserActivity(userId, activity) {
+  if (!db || !userId || !activity?.pageId) {
+    return;
+  }
+
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const pageId = String(activity.pageId);
+  const pageLabel = String(activity.pageLabel || pageId);
+  const isRecentDuplicate =
+    lastRecordedActivity.userId === userId &&
+    lastRecordedActivity.pageId === pageId &&
+    now.getTime() - lastRecordedActivity.recordedAt < 60_000;
+
+  await updateDoc(doc(db, USERS_COLLECTION, userId), {
+    lastUsedAt: nowIso,
+    lastUsedPage: pageId,
+    lastUsedPageLabel: pageLabel,
+    updatedAt: nowIso,
+  });
+
+  if (isRecentDuplicate) {
+    return;
+  }
+
+  await addDoc(
+    collection(db, USERS_COLLECTION, userId, USER_ACTIVITY_COLLECTION),
+    {
+      type: "page_view",
+      action: "Used",
+      pageId,
+      pageLabel,
+      occurredAt: nowIso,
+    },
+  );
+
+  lastRecordedActivity = {
+    userId,
+    pageId,
+    recordedAt: now.getTime(),
+  };
+}
+
+export async function touchUserActivity(userId, activity = {}) {
+  if (!db || !userId) {
+    return;
+  }
+
+  const nowIso = new Date().toISOString();
+  const updates = {
+    lastUsedAt: nowIso,
+    updatedAt: nowIso,
+  };
+
+  if (activity.pageId) {
+    updates.lastUsedPage = String(activity.pageId);
+  }
+
+  if (activity.pageLabel) {
+    updates.lastUsedPageLabel = String(activity.pageLabel);
+  }
+
+  await updateDoc(doc(db, USERS_COLLECTION, userId), updates);
+}
+
+export function subscribeToUserActivity(userId, onActivity, onError) {
+  if (!db || !userId) {
+    onActivity([]);
+    return () => {};
+  }
+
+  const activityQuery = query(
+    collection(db, USERS_COLLECTION, userId, USER_ACTIVITY_COLLECTION),
+    orderBy("occurredAt", "desc"),
+    limit(250),
+  );
+
+  return onSnapshot(
+    activityQuery,
+    (activitySnapshot) => {
+      onActivity(
+        activitySnapshot.docs.map((activityDoc) => ({
+          id: activityDoc.id,
+          ...activityDoc.data(),
+        })),
+      );
     },
     onError,
   );

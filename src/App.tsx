@@ -132,10 +132,13 @@ import {
 } from "./utils/theirTruckPoStorage";
 import {
   ensureUserProfile,
+  recordUserActivity,
   subscribeToUserProfile,
   subscribeToUsers,
+  touchUserActivity,
   updateUserProfile,
 } from "./utils/userStorage";
+import { getActivityPageLabel } from "./utils/userActivityLabels";
 import { claimSupplierInvitation } from "./utils/supplierChatStorage";
 import {
   addEmailListEntry,
@@ -2308,6 +2311,53 @@ export default function App() {
   const isSuperAdmin = userRole === "superAdmin";
   const isApproved =
     isSuperAdmin || userProfile?.status === "approved";
+
+  useEffect(() => {
+    if (!currentUser?.uid || !isApproved) {
+      return;
+    }
+
+    recordUserActivity(currentUser.uid, {
+      pageId: currentPage,
+      pageLabel: getActivityPageLabel(currentPage),
+    }).catch((activityError) => {
+      if ((activityError as { code?: string })?.code !== "permission-denied") {
+        console.warn("Employee activity could not be recorded.", activityError);
+      }
+    });
+  }, [currentPage, currentUser?.uid, isApproved]);
+
+  useEffect(() => {
+    if (!currentUser?.uid || !isApproved) {
+      return undefined;
+    }
+
+    const userId = currentUser.uid;
+    const activity = {
+      pageId: currentPage,
+      pageLabel: getActivityPageLabel(currentPage),
+    };
+    const updateLastUsed = () => {
+      touchUserActivity(userId, activity).catch((activityError) => {
+        if ((activityError as { code?: string })?.code !== "permission-denied") {
+          console.warn("Employee last-used time could not be updated.", activityError);
+        }
+      });
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        updateLastUsed();
+      }
+    };
+    const heartbeatId = window.setInterval(updateLastUsed, 5 * 60 * 1000);
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      window.clearInterval(heartbeatId);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [currentPage, currentUser?.uid, isApproved]);
   const allowedPageIds = useMemo(
     () =>
       getAllowedPageIds(
@@ -3123,6 +3173,7 @@ export default function App() {
   useEffect(() => {
     if (
       !isSuperAdmin &&
+      !canReadAdmin &&
       !canShareDeliveryRoutes &&
       !(canReadSupplierChat && userRole !== "supplier")
     ) {
@@ -3140,7 +3191,13 @@ export default function App() {
         reportBackgroundSyncError(error);
       },
     );
-  }, [canReadSupplierChat, canShareDeliveryRoutes, isSuperAdmin, userRole]);
+  }, [
+    canReadAdmin,
+    canReadSupplierChat,
+    canShareDeliveryRoutes,
+    isSuperAdmin,
+    userRole,
+  ]);
 
   useEffect(() => {
     if (!isApproved || !canAssignSouthRoutes) {
@@ -9746,6 +9803,7 @@ export default function App() {
         return (
           <EmployeeRecordsPage
             records={employeeRecords}
+            users={users}
             currentUser={currentUserCreator}
             onPageChange={navigateToPage}
           />

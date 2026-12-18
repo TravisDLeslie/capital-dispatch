@@ -94,6 +94,9 @@ function normalizeRecord(record, actor) {
   return {
     id: String(record.id || createId()).trim(),
     fullName: String(record.fullName || "").trim(),
+    appUserId: String(record.appUserId || "").trim(),
+    appUserEmail: String(record.appUserEmail || "").trim().toLowerCase(),
+    appUserDisplayName: String(record.appUserDisplayName || "").trim(),
     startDate,
     review90Date:
       getEmployeeReviewDate(startDate) ||

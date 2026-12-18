@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import {
+  Activity,
   Archive,
   BellRing,
   CalendarCheck2,
@@ -8,6 +9,7 @@ import {
   CheckCircle2,
   ChevronRight,
   Edit3,
+  Link2,
   PartyPopper,
   Plus,
   RotateCcw,
@@ -18,6 +20,7 @@ import {
   X,
 } from "lucide-react";
 import Breadcrumbs from "../components/Breadcrumbs";
+import EmployeeActivityModal from "../components/EmployeeActivityModal";
 import PageContainer from "../components/PageContainer";
 import { getFirebaseErrorMessage } from "../utils/firebaseErrorMessages";
 import {
@@ -208,6 +211,9 @@ function getBlankEmployee() {
   return {
     id: "",
     fullName: "",
+    appUserId: "",
+    appUserEmail: "",
+    appUserDisplayName: "",
     startDate: "",
     review90Date: "",
     review90Notes: "",
@@ -227,6 +233,47 @@ function getBlankEmployee() {
     benefitsNotes: "",
     status: "active",
   };
+}
+
+function normalizeEmployeeIdentity(value) {
+  return String(value || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+}
+
+function getAppUserId(user) {
+  return String(user?.id || user?.uid || "");
+}
+
+function findEmployeeAppUser(record, users) {
+  if (!record) return null;
+
+  const savedUserId = String(record.appUserId || "");
+  if (savedUserId) {
+    const savedUser = users.find((user) => getAppUserId(user) === savedUserId);
+    if (savedUser) return savedUser;
+  }
+
+  const savedEmail = String(record.appUserEmail || "").trim().toLowerCase();
+  if (savedEmail) {
+    const emailUser = users.find(
+      (user) => String(user.email || "").trim().toLowerCase() === savedEmail,
+    );
+    if (emailUser) return emailUser;
+  }
+
+  const employeeName = normalizeEmployeeIdentity(record.fullName);
+  if (!employeeName) return null;
+
+  const nameMatches = users.filter((user) =>
+    [user.displayName, user.driverName]
+      .map(normalizeEmployeeIdentity)
+      .filter(Boolean)
+      .includes(employeeName),
+  );
+
+  return nameMatches.length === 1 ? nameMatches[0] : null;
 }
 
 function getEmployeeBenefits(record) {
@@ -298,12 +345,14 @@ function SummaryCard({ icon: Icon, label, value, note, tone = "slate" }) {
 /**
  * @param {{
  *   records?: any[];
+ *   users?: any[];
  *   currentUser?: any;
  *   onPageChange?: (pageId: string) => void;
  * }} props
  */
 export default function EmployeeRecordsPage({
   records = [],
+  users = [],
   currentUser,
   onPageChange,
 }) {
@@ -311,6 +360,7 @@ export default function EmployeeRecordsPage({
   const [searchTerm, setSearchTerm] = useState("");
   const [editingRecord, setEditingRecord] = useState(null);
   const [archiveRecord, setArchiveRecord] = useState(null);
+  const [activityRecord, setActivityRecord] = useState(null);
   const [archiveForm, setArchiveForm] = useState({
     departureDate: getTodayValue(),
     departureType: "left",
@@ -319,6 +369,21 @@ export default function EmployeeRecordsPage({
   const [isSaving, setIsSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
+
+  const appUsers = useMemo(
+    () =>
+      users
+        .filter(
+          (user) =>
+            user.role !== "supplier" && user.workView !== "supplier",
+        )
+        .sort((firstUser, secondUser) =>
+          String(firstUser.displayName || firstUser.email || "").localeCompare(
+            String(secondUser.displayName || secondUser.email || ""),
+          ),
+        ),
+    [users],
+  );
 
   const activeRecords = useMemo(
     () => records.filter((record) => record.status !== "archived"),
@@ -376,6 +441,7 @@ export default function EmployeeRecordsPage({
     return source.filter((record) =>
       [
         record.fullName,
+        record.appUserEmail,
         record.review90Notes,
         record.departureNotes,
         record.benefitsNotes,
@@ -396,6 +462,7 @@ export default function EmployeeRecordsPage({
 
   function openEditEmployee(record) {
     const blankEmployee = getBlankEmployee();
+    const linkedUser = findEmployeeAppUser(record, appUsers);
     setEditingRecord({
       ...blankEmployee,
       ...record,
@@ -405,6 +472,10 @@ export default function EmployeeRecordsPage({
       },
       review90Date:
         getEmployeeReviewDate(record.startDate) || record.review90Date || "",
+      appUserId: linkedUser ? getAppUserId(linkedUser) : "",
+      appUserEmail: linkedUser?.email || record.appUserEmail || "",
+      appUserDisplayName:
+        linkedUser?.displayName || record.appUserDisplayName || "",
     });
     setErrorMessage("");
   }
@@ -447,6 +518,9 @@ export default function EmployeeRecordsPage({
     try {
       const actor = getActor(currentUser);
       const now = new Date().toISOString();
+      const linkedUser = appUsers.find(
+        (user) => getAppUserId(user) === editingRecord.appUserId,
+      );
       const recordToSave = {
         ...editingRecord,
         fullName,
@@ -467,6 +541,9 @@ export default function EmployeeRecordsPage({
         review90CompletedByEmail: editingRecord.review90Completed
           ? editingRecord.review90CompletedByEmail || actor.email
           : "",
+        appUserId: linkedUser ? getAppUserId(linkedUser) : "",
+        appUserEmail: linkedUser?.email || "",
+        appUserDisplayName: linkedUser?.displayName || "",
       };
 
       await saveEmployeeRecord(recordToSave, actor);
@@ -748,6 +825,7 @@ export default function EmployeeRecordsPage({
               const anniversary = getNextAnniversary(record.startDate);
               const isArchived = record.status === "archived";
               const selectedBenefits = getEmployeeBenefits(record);
+              const linkedAppUser = findEmployeeAppUser(record, appUsers);
 
               return (
                 <article key={record.id} className="p-4 sm:p-5">
@@ -763,6 +841,11 @@ export default function EmployeeRecordsPage({
                         <p className="text-xs font-bold text-slate-500">
                           {isArchived ? "Former employee" : "Active employee"}
                         </p>
+                        {linkedAppUser ? (
+                          <p className="mt-1 truncate text-[10px] font-black uppercase tracking-[0.1em] text-blue-600">
+                            App account linked
+                          </p>
+                        ) : null}
                       </div>
                     </div>
 
@@ -836,6 +919,23 @@ export default function EmployeeRecordsPage({
                     </div>
 
                     <div className="flex shrink-0 flex-wrap gap-2 xl:justify-end">
+                      {linkedAppUser ? (
+                        <button
+                          type="button"
+                          onClick={() => setActivityRecord(record)}
+                          className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-black text-blue-800 transition hover:bg-blue-100"
+                        >
+                          <Activity className="h-4 w-4" /> Activity
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => openEditEmployee(record)}
+                          className="inline-flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-black text-amber-800 transition hover:bg-amber-100"
+                        >
+                          <Link2 className="h-4 w-4" /> Link app
+                        </button>
+                      )}
                       {!isArchived && !record.review90Completed ? (
                         <button
                           type="button"
@@ -938,6 +1038,29 @@ export default function EmployeeRecordsPage({
                   className="mt-2 w-full rounded-2xl border border-slate-200 px-4 py-3 font-bold text-slate-900 outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-100"
                   placeholder="Employee full name"
                 />
+              </label>
+              <label className="block sm:col-span-2">
+                <span className="text-xs font-black uppercase tracking-[0.14em] text-slate-500">
+                  App account
+                </span>
+                <select
+                  value={editingRecord.appUserId || ""}
+                  onChange={(event) =>
+                    updateEditingRecord("appUserId", event.target.value)
+                  }
+                  className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 font-bold text-slate-900 outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-100"
+                >
+                  <option value="">Not linked to an app account</option>
+                  {appUsers.map((user) => (
+                    <option key={getAppUserId(user)} value={getAppUserId(user)}>
+                      {user.displayName || user.driverName || user.email || "App user"}
+                      {user.email ? ` · ${user.email}` : ""}
+                    </option>
+                  ))}
+                </select>
+                <span className="mt-2 block text-xs font-semibold leading-5 text-slate-500">
+                  Linking connects login and activity data without mixing access settings into this employee record.
+                </span>
               </label>
               <label className="block">
                 <span className="text-xs font-black uppercase tracking-[0.14em] text-slate-500">
@@ -1167,6 +1290,14 @@ export default function EmployeeRecordsPage({
             </div>
           </form>
         </ModalShell>
+      ) : null}
+
+      {activityRecord ? (
+        <EmployeeActivityModal
+          user={findEmployeeAppUser(activityRecord, appUsers)}
+          employeeName={activityRecord.fullName}
+          onClose={() => setActivityRecord(null)}
+        />
       ) : null}
     </PageContainer>
   );

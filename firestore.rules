@@ -417,7 +417,7 @@ service cloud.firestore {
         isSuperAdmin()
       );
 
-      allow list: if isSuperAdmin() || canManageDeliveryRoutes() ||
+      allow list: if isAdmin() || canManageDeliveryRoutes() ||
         canUseSupplierChatInternal();
 
       allow update: if isSuperAdmin() ||
@@ -429,11 +429,39 @@ service cloud.firestore {
             "displayName",
             "photoURL",
             "lastLoginAt",
+            "lastUsedAt",
+            "lastUsedPage",
+            "lastUsedPageLabel",
             "updatedAt"
           ])
         );
 
       allow delete: if isSuperAdmin();
+    }
+
+    match /users/{userId}/activity/{activityId} {
+      allow read: if isAdmin() || (
+        signedIn() && request.auth.uid == userId
+      );
+
+      allow create: if signedIn() &&
+        request.auth.uid == userId &&
+        request.resource.data.keys().hasOnly([
+          "type",
+          "action",
+          "pageId",
+          "pageLabel",
+          "occurredAt"
+        ]) &&
+        request.resource.data.type == "page_view" &&
+        request.resource.data.action == "Used" &&
+        request.resource.data.pageId is string &&
+        request.resource.data.pageId.size() > 0 &&
+        request.resource.data.pageLabel is string &&
+        request.resource.data.pageLabel.size() > 0 &&
+        request.resource.data.occurredAt is string;
+
+      allow update, delete: if false;
     }
 
     match /supplierAccountDeletionRequests/{requestId} {
