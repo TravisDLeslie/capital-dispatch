@@ -45,6 +45,7 @@ import {
 import { isDeliveryComplete } from "../utils/deliveryStatus";
 import { downloadDeliveryPhoto } from "../utils/photoDownload";
 import {
+  compactDeliveryProofPhotoFields,
   getDeliveryPhotoUploadError,
   uploadDeliveryProofPhoto,
 } from "../utils/photoStorage";
@@ -2442,44 +2443,67 @@ export default function DeliveryQueuePage({
           : photosField === "tarpPhotos"
             ? "tarp"
             : "material";
-      const uploadedPhotosByDelivery = await Promise.all(
-        proofTargetDeliveries.map(async (targetDelivery) => {
-          const photos = [];
+      const compactedFieldsByDelivery = new Map(
+        proofTargetDeliveries.map((targetDelivery) => [
+          targetDelivery.id,
+          compactDeliveryProofPhotoFields(targetDelivery),
+        ]),
+      );
+      const savedPhotosByDelivery = new Map(
+        proofTargetDeliveries.map((targetDelivery) => [
+          targetDelivery.id,
+          [...compactedFieldsByDelivery.get(targetDelivery.id)[photosField]],
+        ]),
+      );
+      let savedPhotoCount = 0;
+      let failedPhotoCount = 0;
+      let firstPhotoError = null;
 
-          for (const file of filesToSave) {
-            photos.push(
-              await uploadDeliveryProofPhoto({
-                deliveryId: targetDelivery.id,
-                category,
-                file,
-              }),
-            );
+      // Upload and attach each photo before starting the next one. This keeps
+      // mobile memory use predictable and preserves successful photos when a
+      // later file loses connection or cannot be decoded.
+      for (const file of filesToSave) {
+        for (const targetDelivery of proofTargetDeliveries) {
+          try {
+            const photo = await uploadDeliveryProofPhoto({
+              deliveryId: targetDelivery.id,
+              category,
+              file,
+            });
+            const currentPhotos = savedPhotosByDelivery.get(targetDelivery.id);
+            const nextPhotos = [...currentPhotos, photo];
+
+            await onUpdateDelivery(targetDelivery.id, {
+              ...compactedFieldsByDelivery.get(targetDelivery.id),
+              [photoField]: photo,
+              [photosField]: nextPhotos,
+            });
+
+            savedPhotosByDelivery.set(targetDelivery.id, nextPhotos);
+
+            if (targetDelivery.id === delivery.id) {
+              savedPhotoCount += 1;
+            }
+          } catch (photoError) {
+            console.error("Unable to save delivery photo:", photoError);
+            firstPhotoError ||= photoError;
+
+            if (targetDelivery.id === delivery.id) {
+              failedPhotoCount += 1;
+            }
           }
+        }
+      }
 
-          return { targetDelivery, photos };
-        }),
-      );
-
-      await Promise.all(
-        uploadedPhotosByDelivery.map(({ targetDelivery, photos }) => {
-          const currentPhotos = getPhotoList(
-            targetDelivery,
-            photoField,
-            photosField,
-          );
-          const nextPhotos = [...currentPhotos, ...photos];
-          const latestPhoto = photos[photos.length - 1];
-
-          return onUpdateDelivery(targetDelivery.id, {
-            [photoField]: latestPhoto,
-            [photosField]: nextPhotos,
-          });
-        }),
-      );
-
-      if (skippedPhotoCount > 0) {
+      if (failedPhotoCount > 0) {
         setError(
-          `Saved ${filesToSave.length} photo${filesToSave.length === 1 ? "" : "s"}. ${skippedPhotoCount} ${skippedPhotoCount === 1 ? "was" : "were"} skipped because this delivery reached its ${DELIVERY_PROOF_PHOTO_SAFETY_LIMIT}-photo safety limit.`,
+          savedPhotoCount > 0
+            ? `Saved ${savedPhotoCount} photo${savedPhotoCount === 1 ? "" : "s"}, but ${failedPhotoCount} could not be saved. Check the connection and retry only the missing photo${failedPhotoCount === 1 ? "" : "s"}.`
+            : getDeliveryPhotoUploadError(firstPhotoError),
+        );
+      } else if (skippedPhotoCount > 0) {
+        setError(
+          `Saved ${savedPhotoCount} photo${savedPhotoCount === 1 ? "" : "s"}. ${skippedPhotoCount} ${skippedPhotoCount === 1 ? "was" : "were"} skipped because this delivery reached its ${DELIVERY_PROOF_PHOTO_SAFETY_LIMIT}-photo safety limit.`,
         );
       }
     } catch (photoError) {

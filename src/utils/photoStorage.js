@@ -207,30 +207,6 @@ export async function compressImageFile(file, options = {}) {
   };
 }
 
-async function createImagePreviewDataUrl(file, options = {}) {
-  const preparedFile = await prepareBrowserImage(file);
-  const objectUrl = URL.createObjectURL(preparedFile);
-  let image;
-
-  try {
-    image = await loadImage(objectUrl);
-  } finally {
-    URL.revokeObjectURL(objectUrl);
-  }
-  const maxWidth = options.maxWidth || 360;
-  const scale = Math.min(maxWidth / image.width, 1);
-  const width = Math.max(1, Math.round(image.width * scale));
-  const height = Math.max(1, Math.round(image.height * scale));
-  const canvas = document.createElement("canvas");
-  const context = canvas.getContext("2d");
-
-  canvas.width = width;
-  canvas.height = height;
-  context.drawImage(image, 0, 0, width, height);
-
-  return canvas.toDataURL("image/jpeg", options.quality || 0.68);
-}
-
 export async function uploadReceivingPhoto({
   materialId,
   category = "location",
@@ -308,6 +284,72 @@ export function compactReceivingPhoto(photo) {
   };
 }
 
+export function compactDeliveryPhoto(photo) {
+  if (!photo) {
+    return null;
+  }
+
+  if (typeof photo === "string") {
+    const url = photo.trim();
+
+    return url
+      ? {
+          url,
+          dataUrl: url,
+          previewUrl: url,
+        }
+      : null;
+  }
+
+  const storageUrl = String(photo.url || "").trim();
+  const existingDataUrl = String(photo.dataUrl || "").trim();
+  const existingPreviewUrl = String(photo.previewUrl || "").trim();
+  const remoteUrl =
+    storageUrl ||
+    (/^https?:\/\//i.test(existingDataUrl) ? existingDataUrl : "") ||
+    (/^https?:\/\//i.test(existingPreviewUrl) ? existingPreviewUrl : "");
+
+  if (!remoteUrl) {
+    return photo;
+  }
+
+  return {
+    ...photo,
+    url: remoteUrl,
+    dataUrl: remoteUrl,
+    previewUrl: remoteUrl,
+  };
+}
+
+export function compactDeliveryProofPhotoFields(delivery) {
+  const updates = {};
+  const fieldPairs = [
+    ["deliveryPhoto", "deliveryPhotos"],
+    ["hardwarePhoto", "hardwarePhotos"],
+    ["tarpPhoto", "tarpPhotos"],
+  ];
+
+  fieldPairs.forEach(([photoField, photosField]) => {
+    const photos = Array.isArray(delivery?.[photosField])
+      ? delivery[photosField].map(compactDeliveryPhoto).filter(Boolean)
+      : [];
+    const primaryPhoto = compactDeliveryPhoto(delivery?.[photoField]);
+    const primaryPhotoUrl = primaryPhoto?.url || primaryPhoto?.dataUrl || "";
+    const hasPrimaryPhoto =
+      primaryPhotoUrl &&
+      photos.some(
+        (photo) => (photo?.url || photo?.dataUrl || "") === primaryPhotoUrl,
+      );
+    const compactedPhotos =
+      primaryPhoto && !hasPrimaryPhoto ? [primaryPhoto, ...photos] : photos;
+
+    updates[photoField] = primaryPhoto || compactedPhotos.at(-1) || null;
+    updates[photosField] = compactedPhotos;
+  });
+
+  return updates;
+}
+
 export async function uploadDeliveryProofPhoto({
   deliveryId,
   category = "material",
@@ -320,14 +362,10 @@ export async function uploadDeliveryProofPhoto({
   const capturedAt = new Date().toISOString();
   const safeDeliveryId = safePathSegment(deliveryId, "delivery ID");
   const safeCategory = safePathSegment(category, "delivery photo category");
-  const preparedFile = await prepareBrowserImage(file);
-  const [{ blob, width, height }, previewUrl] = await Promise.all([
-    compressImageFile(preparedFile, {
-      maxWidth: 2048,
-      quality: 0.86,
-    }),
-    createImagePreviewDataUrl(preparedFile),
-  ]);
+  const { blob, width, height } = await compressImageFile(file, {
+    maxWidth: 1600,
+    quality: 0.8,
+  });
   const fileName = `${Date.now()}-${safeFileName(file.name || category)}.jpg`;
   const path = `deliveries/${safeDeliveryId}/proof-photos/${safeCategory}/${fileName}`;
   const photoRef = ref(storage, path);
@@ -342,7 +380,10 @@ export async function uploadDeliveryProofPhoto({
     url,
     path,
     dataUrl: url,
-    previewUrl,
+    // Keep the Firestore record small. The uploaded Storage URL is sufficient
+    // for both the thumbnail and full-size view; embedding a Base64 preview for
+    // every proof photo can push a delivery document over Firestore's limit.
+    previewUrl: url,
     name: file.name || fileName,
     type: "image/jpeg",
     size: blob.size,

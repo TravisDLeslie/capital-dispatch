@@ -30,6 +30,7 @@ import { getDeliveryScopeSummary } from "../utils/deliveryScope";
 import { isDeliveryComplete } from "../utils/deliveryStatus";
 import { downloadDeliveryPhoto } from "../utils/photoDownload";
 import {
+  compactDeliveryProofPhotoFields,
   getDeliveryPhotoUploadError,
   uploadDeliveryProofPhoto,
 } from "../utils/photoStorage";
@@ -1102,36 +1103,52 @@ export default function DeliveryHistoryPage({
     setUpdatingPhotoKey(updateKey);
 
     try {
-      const newPhotos = [];
       const category =
         photosField === "hardwarePhotos"
           ? "hardware"
           : photosField === "tarpPhotos"
             ? "tarp"
             : "material";
+      const compactedPhotoFields = compactDeliveryProofPhotoFields(delivery);
+      let nextPhotos = [...compactedPhotoFields[photosField]];
+      let savedPhotoCount = 0;
+      let failedPhotoCount = 0;
+      let firstPhotoError = null;
 
       for (const file of filesToSave) {
-        newPhotos.push(
-          await uploadDeliveryProofPhoto({
+        try {
+          const photo = await uploadDeliveryProofPhoto({
             deliveryId: delivery.id,
             category,
             file,
-          }),
-        );
+          });
+          const candidatePhotos = [...nextPhotos, photo];
+
+          await onUpdateDelivery(delivery.id, {
+            ...compactedPhotoFields,
+            [photoField]: photo,
+            [photosField]: candidatePhotos,
+            updatedAt: new Date().toISOString(),
+          });
+
+          nextPhotos = candidatePhotos;
+          savedPhotoCount += 1;
+        } catch (uploadError) {
+          console.error("Unable to add completed delivery photo:", uploadError);
+          firstPhotoError ||= uploadError;
+          failedPhotoCount += 1;
+        }
       }
 
-      const currentPhotos = getPhotoList(delivery, photoField, photosField);
-      const nextPhotos = [...currentPhotos, ...newPhotos];
-
-      await onUpdateDelivery(delivery.id, {
-        [photoField]: newPhotos[newPhotos.length - 1],
-        [photosField]: nextPhotos,
-        updatedAt: new Date().toISOString(),
-      });
-
-      if (skippedPhotoCount > 0) {
+      if (failedPhotoCount > 0) {
         setPhotoError(
-          `Saved ${newPhotos.length} photo${newPhotos.length === 1 ? "" : "s"}. A delivery can have up to ${MAX_DELIVERY_PROOF_PHOTOS} proof photos total.`,
+          savedPhotoCount > 0
+            ? `Saved ${savedPhotoCount} photo${savedPhotoCount === 1 ? "" : "s"}, but ${failedPhotoCount} could not be saved. Retry only the missing photo${failedPhotoCount === 1 ? "" : "s"}.`
+            : getDeliveryPhotoUploadError(firstPhotoError),
+        );
+      } else if (skippedPhotoCount > 0) {
+        setPhotoError(
+          `Saved ${savedPhotoCount} photo${savedPhotoCount === 1 ? "" : "s"}. A delivery can have up to ${MAX_DELIVERY_PROOF_PHOTOS} proof photos total.`,
         );
       }
     } catch (uploadError) {
