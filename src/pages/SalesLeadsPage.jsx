@@ -10,6 +10,7 @@ import {
   Phone,
   Plus,
   Search,
+  Send,
   UserRound,
   UsersRound,
   X,
@@ -32,6 +33,13 @@ const TYPE_OPTIONS = [
   ["project", "Project"],
   ["general", "General inquiry"],
 ];
+const LEAD_SIZE_OPTIONS = [
+  ["unknown", "Not sized yet"],
+  ["small", "Small"],
+  ["medium", "Medium"],
+  ["large", "Large"],
+  ["strategic", "Strategic / high value"],
+];
 
 const EMPTY_FORM = {
   companyName: "",
@@ -39,6 +47,7 @@ const EMPTY_FORM = {
   phone: "",
   email: "",
   leadType: "print-takeoff",
+  leadSize: "unknown",
   source: "Walk-in / phone",
   status: "new",
   takenByName: "",
@@ -108,6 +117,15 @@ export default function SalesLeadsPage({
   const [form, setForm] = useState(EMPTY_FORM);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState("");
+  const [handoffLead, setHandoffLead] = useState(null);
+  const [handoffForm, setHandoffForm] = useState({
+    nextOwner: "",
+    leadSize: "unknown",
+    followUp: "",
+    info: "",
+  });
+  const [isHandoffSaving, setIsHandoffSaving] = useState(false);
+  const [handoffError, setHandoffError] = useState("");
 
   const people = useMemo(() => {
     const names = [currentUser, ...users]
@@ -201,18 +219,56 @@ export default function SalesLeadsPage({
     }
   }
 
-  async function transferLead(lead, nextOwner) {
+  function openHandoff(lead, nextOwner) {
     if (!nextOwner || nextOwner === lead.ownerName) return;
-    const actorName = getPersonName(currentUser) || "Sales team";
-    const history = Array.isArray(lead.assignmentHistory) ? lead.assignmentHistory : [];
-    await onSaveLead({
-      ...lead,
-      ownerName: nextOwner,
-      assignmentHistory: [
-        ...history,
-        { from: lead.ownerName || "Unassigned", to: nextOwner, by: actorName, at: new Date().toISOString() },
-      ],
+    setHandoffLead(lead);
+    setHandoffForm({
+      nextOwner,
+      leadSize: lead.leadSize || "unknown",
+      followUp: lead.nextFollowUp || "",
+      info: lead.handoffNotes || lead.notes || "",
     });
+    setHandoffError("");
+  }
+
+  function updateHandoff(field, value) {
+    setHandoffForm((currentForm) => ({ ...currentForm, [field]: value }));
+  }
+
+  async function submitHandoff(event) {
+    event.preventDefault();
+    if (!handoffLead || !handoffForm.nextOwner) return;
+    setIsHandoffSaving(true);
+    setHandoffError("");
+    const actorName = getPersonName(currentUser) || "Sales team";
+    const history = Array.isArray(handoffLead.assignmentHistory) ? handoffLead.assignmentHistory : [];
+    const handoffInfo = handoffForm.info.trim();
+    try {
+      await onSaveLead({
+        ...handoffLead,
+        ownerName: handoffForm.nextOwner,
+        leadSize: handoffForm.leadSize,
+        nextFollowUp: handoffForm.followUp,
+        handoffNotes: handoffInfo,
+        assignmentHistory: [
+          ...history,
+          {
+            from: handoffLead.ownerName || "Unassigned",
+            to: handoffForm.nextOwner,
+            by: actorName,
+            leadSize: handoffForm.leadSize,
+            followUp: handoffForm.followUp,
+            info: handoffInfo,
+            at: new Date().toISOString(),
+          },
+        ],
+      });
+      setHandoffLead(null);
+    } catch (saveError) {
+      setHandoffError(saveError?.message || "The lead could not be sent.");
+    } finally {
+      setIsHandoffSaving(false);
+    }
   }
 
   return (
@@ -253,19 +309,21 @@ export default function SalesLeadsPage({
           const latestTransfer = Array.isArray(lead.assignmentHistory) ? lead.assignmentHistory.at(-1) : null;
           return <article key={lead.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
             <div className="flex flex-wrap items-start justify-between gap-4">
-              <button type="button" onClick={() => openEditLead(lead)} className="min-w-0 text-left"><div className="flex flex-wrap items-center gap-2"><h2 className="truncate text-xl font-black text-slate-950">{lead.companyName || lead.contactName || "Unnamed lead"}</h2><span className={`rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.1em] ring-1 ${statusClasses(lead.status)}`}>{labelFor(STATUS_OPTIONS, lead.status)}</span><span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.1em] text-slate-600">{labelFor(TYPE_OPTIONS, lead.leadType)}</span></div><p className="mt-1 text-sm font-semibold text-slate-500">{lead.contactName || "No contact named"}{lead.source ? ` · ${lead.source}` : ""}</p></button>
+              <button type="button" onClick={() => openEditLead(lead)} className="min-w-0 text-left"><div className="flex flex-wrap items-center gap-2"><h2 className="truncate text-xl font-black text-slate-950">{lead.companyName || lead.contactName || "Unnamed lead"}</h2><span className={`rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.1em] ring-1 ${statusClasses(lead.status)}`}>{labelFor(STATUS_OPTIONS, lead.status)}</span><span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.1em] text-slate-600">{labelFor(TYPE_OPTIONS, lead.leadType)}</span>{lead.leadSize && lead.leadSize !== "unknown" ? <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.1em] text-amber-800 ring-1 ring-amber-200">{labelFor(LEAD_SIZE_OPTIONS, lead.leadSize)} lead</span> : null}</div><p className="mt-1 text-sm font-semibold text-slate-500">{lead.contactName || "No contact named"}{lead.source ? ` · ${lead.source}` : ""}</p></button>
               <button type="button" onClick={() => openEditLead(lead)} className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-black text-slate-700 hover:border-blue-300 hover:bg-blue-50">Open lead <ArrowRight className="ml-1 inline h-4 w-4" /></button>
             </div>
             <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.2fr]">
-              <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] font-black uppercase tracking-[0.12em] text-slate-400">Current owner</p><div className="mt-1 flex items-center gap-2"><UserRound className="h-4 w-4 text-blue-700" /><span className="min-w-0 flex-1 truncate text-sm font-black text-slate-900">{lead.ownerName || "Unassigned"}</span></div><label className="mt-3 block"><span className="mb-1 block text-[10px] font-black uppercase tracking-[0.12em] text-slate-400">Send to</span><select value="" onChange={(event) => transferLead(lead, event.target.value)} className={`${inputClass} py-2 text-xs`}><option value="">Choose another salesperson...</option>{people.filter((person) => person !== lead.ownerName).map((person) => <option key={person} value={person}>{person}</option>)}</select></label>{latestTransfer ? <p className="mt-2 text-[11px] font-semibold text-slate-500">Given to {latestTransfer.to} by {latestTransfer.by}</p> : <p className="mt-2 text-[11px] font-semibold text-slate-500">Taken by {lead.createdByName || "Sales team"}</p>}</div>
-              <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] font-black uppercase tracking-[0.12em] text-slate-400">Next follow-up</p><p className="mt-1 flex items-center gap-2 text-sm font-black text-slate-900"><CalendarDays className="h-4 w-4 text-violet-700" />{formatDate(lead.nextFollowUp)}</p><p className="mt-2 text-[11px] font-semibold text-slate-500">{lead.notes || "No notes yet"}</p></div>
+              <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] font-black uppercase tracking-[0.12em] text-slate-400">Current owner</p><div className="mt-1 flex items-center gap-2"><UserRound className="h-4 w-4 text-blue-700" /><span className="min-w-0 flex-1 truncate text-sm font-black text-slate-900">{lead.ownerName || "Unassigned"}</span></div><label className="mt-3 block"><span className="mb-1 block text-[10px] font-black uppercase tracking-[0.12em] text-slate-400">Send lead to</span><select value="" onChange={(event) => openHandoff(lead, event.target.value)} className={`${inputClass} py-2 text-xs`}><option value="">Choose salesperson...</option>{people.filter((person) => person !== lead.ownerName).map((person) => <option key={person} value={person}>{person}</option>)}</select></label>{latestTransfer ? <p className="mt-2 text-[11px] font-semibold text-slate-500">Given to {latestTransfer.to} by {latestTransfer.by}</p> : <p className="mt-2 text-[11px] font-semibold text-slate-500">Taken by {lead.createdByName || "Sales team"}</p>}</div>
+              <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] font-black uppercase tracking-[0.12em] text-slate-400">Next follow-up</p><p className="mt-1 flex items-center gap-2 text-sm font-black text-slate-900"><CalendarDays className="h-4 w-4 text-violet-700" />{formatDate(lead.nextFollowUp)}</p><p className="mt-2 line-clamp-2 text-[11px] font-semibold text-slate-500">{lead.handoffNotes || lead.notes || "No notes yet"}</p></div>
               <div className="flex flex-wrap items-center gap-3 px-1 text-sm font-semibold text-slate-600"><a href={lead.phone ? `tel:${String(lead.phone).replace(/\D/g, "")}` : undefined} className="inline-flex items-center gap-1.5 hover:text-blue-700"><Phone className="h-4 w-4" />{lead.phone || "No phone"}</a>{lead.email ? <a href={`mailto:${lead.email}`} className="inline-flex items-center gap-1.5 hover:text-blue-700"><Mail className="h-4 w-4" />Email</a> : null}<span className="inline-flex items-center gap-1.5"><MessageSquareText className="h-4 w-4" />{Array.isArray(lead.assignmentHistory) ? lead.assignmentHistory.length : 0} transfers</span></div>
             </div>
           </article>;
         })}
       </div>
 
-      {isFormOpen ? <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/50 px-4 py-6"><div className="mx-auto max-w-3xl rounded-3xl bg-white shadow-2xl"><div className="flex items-start justify-between border-b border-slate-200 p-5 sm:p-7"><div><p className="text-xs font-black uppercase tracking-[0.16em] text-[#FC2C38]">Sales CRM</p><h2 className="mt-1 text-2xl font-black text-slate-950">{editingLead ? "Edit lead" : "New lead"}</h2></div><button type="button" onClick={() => setIsFormOpen(false)} className="rounded-full border border-slate-200 p-2 text-slate-500 hover:bg-slate-50"><X className="h-5 w-5" /></button></div><form onSubmit={submitLead} className="p-5 sm:p-7"><div className="grid gap-4 sm:grid-cols-2"><Field label="Company / project"><input value={form.companyName} onChange={(event) => updateForm("companyName", event.target.value)} className={inputClass} placeholder="Leslie Construction" /></Field><Field label="Contact name"><input value={form.contactName} onChange={(event) => updateForm("contactName", event.target.value)} className={inputClass} placeholder="Shane Smith" /></Field><Field label="Phone"><input value={form.phone} onChange={(event) => updateForm("phone", formatPhone(event.target.value))} className={inputClass} type="tel" inputMode="tel" placeholder="(208) 284-6163" /></Field><Field label="Email"><input value={form.email} onChange={(event) => updateForm("email", event.target.value)} className={inputClass} type="email" /></Field><Field label="Lead type"><select value={form.leadType} onChange={(event) => updateForm("leadType", event.target.value)} className={inputClass}>{TYPE_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field><Field label="Source"><select value={form.source} onChange={(event) => updateForm("source", event.target.value)} className={inputClass}>{["Walk-in / phone", "Referral", "Website", "Existing customer", "Jobsite", "Other"].map((value) => <option key={value}>{value}</option>)}</select></Field><Field label="Pipeline status"><select value={form.status} onChange={(event) => updateForm("status", event.target.value)} className={inputClass}>{STATUS_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field><Field label="Taken by"><select value={form.takenByName} onChange={(event) => setForm((currentForm) => ({ ...currentForm, takenByName: event.target.value, ...(editingLead ? {} : { ownerName: event.target.value }) }))} className={inputClass}><option value="">Select salesperson...</option>{people.map((person) => <option key={person} value={person}>{person}</option>)}</select></Field><Field label="Current owner"><div className="flex min-h-[42px] items-center rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-black text-slate-900">{form.ownerName || "Unassigned"}</div></Field><Field label="Next follow-up"><input value={form.nextFollowUp} onChange={(event) => updateForm("nextFollowUp", event.target.value)} className={inputClass} type="date" /></Field><Field label="Notes" className="sm:col-span-2"><textarea value={form.notes} onChange={(event) => updateForm("notes", event.target.value)} className={`${inputClass} min-h-24 resize-y`} placeholder="Scope, plans received, takeoff details, promised call back..." /></Field></div>{error ? <p className="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm font-bold text-red-700">{error}</p> : null}<p className="mt-4 text-xs font-semibold text-slate-500">Save the lead first, then use “Send to” on the lead card when you want to hand it to another salesperson.</p><div className="mt-6 flex flex-wrap justify-end gap-3"><button type="button" onClick={() => setIsFormOpen(false)} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-black text-slate-700">Cancel</button><button type="submit" disabled={isSaving} className="rounded-xl bg-slate-950 px-5 py-3 text-sm font-black text-white disabled:opacity-50">{isSaving ? "Saving..." : editingLead ? "Save changes" : "Create lead"}</button></div></form></div></div> : null}
+      {isFormOpen ? <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/50 px-4 py-6"><div className="mx-auto max-w-3xl rounded-3xl bg-white shadow-2xl"><div className="flex items-start justify-between border-b border-slate-200 p-5 sm:p-7"><div><p className="text-xs font-black uppercase tracking-[0.16em] text-[#FC2C38]">Sales CRM</p><h2 className="mt-1 text-2xl font-black text-slate-950">{editingLead ? "Edit lead" : "New lead"}</h2></div><button type="button" onClick={() => setIsFormOpen(false)} className="rounded-full border border-slate-200 p-2 text-slate-500 hover:bg-slate-50"><X className="h-5 w-5" /></button></div><form onSubmit={submitLead} className="p-5 sm:p-7"><div className="grid gap-4 sm:grid-cols-2"><Field label="Company / project"><input value={form.companyName} onChange={(event) => updateForm("companyName", event.target.value)} className={inputClass} placeholder="Leslie Construction" /></Field><Field label="Contact name"><input value={form.contactName} onChange={(event) => updateForm("contactName", event.target.value)} className={inputClass} placeholder="Shane Smith" /></Field><Field label="Phone"><input value={form.phone} onChange={(event) => updateForm("phone", formatPhone(event.target.value))} className={inputClass} type="tel" inputMode="tel" placeholder="(208) 284-6163" /></Field><Field label="Email"><input value={form.email} onChange={(event) => updateForm("email", event.target.value)} className={inputClass} type="email" /></Field><Field label="Lead type"><select value={form.leadType} onChange={(event) => updateForm("leadType", event.target.value)} className={inputClass}>{TYPE_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field><Field label="Lead size"><select value={form.leadSize} onChange={(event) => updateForm("leadSize", event.target.value)} className={inputClass}>{LEAD_SIZE_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field><Field label="Source"><select value={form.source} onChange={(event) => updateForm("source", event.target.value)} className={inputClass}>{["Walk-in / phone", "Referral", "Website", "Existing customer", "Jobsite", "Other"].map((value) => <option key={value}>{value}</option>)}</select></Field><Field label="Pipeline status"><select value={form.status} onChange={(event) => updateForm("status", event.target.value)} className={inputClass}>{STATUS_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field><Field label="Taken by"><select value={form.takenByName} onChange={(event) => setForm((currentForm) => ({ ...currentForm, takenByName: event.target.value, ...(editingLead ? {} : { ownerName: event.target.value }) }))} className={inputClass}><option value="">Select salesperson...</option>{people.map((person) => <option key={person} value={person}>{person}</option>)}</select></Field><Field label="Current owner"><div className="flex min-h-[42px] items-center rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-black text-slate-900">{form.ownerName || "Unassigned"}</div></Field><Field label="Next follow-up"><input value={form.nextFollowUp} onChange={(event) => updateForm("nextFollowUp", event.target.value)} className={inputClass} type="date" /></Field><Field label="Notes" className="sm:col-span-2"><textarea value={form.notes} onChange={(event) => updateForm("notes", event.target.value)} className={`${inputClass} min-h-24 resize-y`} placeholder="Scope, plans received, takeoff details, promised call back..." /></Field></div>{error ? <p className="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm font-bold text-red-700">{error}</p> : null}<p className="mt-4 text-xs font-semibold text-slate-500">Save the lead first, then use “Send lead to” on the card to add handoff details for the next salesperson.</p><div className="mt-6 flex flex-wrap justify-end gap-3"><button type="button" onClick={() => setIsFormOpen(false)} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-black text-slate-700">Cancel</button><button type="submit" disabled={isSaving} className="rounded-xl bg-slate-950 px-5 py-3 text-sm font-black text-white disabled:opacity-50">{isSaving ? "Saving..." : editingLead ? "Save changes" : "Create lead"}</button></div></form></div></div> : null}
+
+      {handoffLead ? <div className="fixed inset-0 z-[60] overflow-y-auto bg-slate-950/60 px-4 py-6"><div className="mx-auto max-w-xl rounded-3xl bg-white shadow-2xl"><div className="flex items-start justify-between border-b border-slate-200 p-5 sm:p-7"><div><p className="text-xs font-black uppercase tracking-[0.16em] text-blue-700">Lead handoff</p><h2 className="mt-1 text-2xl font-black text-slate-950">Send to {handoffForm.nextOwner}</h2><p className="mt-1 text-sm font-semibold text-slate-500">{handoffLead.companyName || handoffLead.contactName || "Unnamed lead"}</p></div><button type="button" onClick={() => setHandoffLead(null)} className="rounded-full border border-slate-200 p-2 text-slate-500 hover:bg-slate-50"><X className="h-5 w-5" /></button></div><form onSubmit={submitHandoff} className="p-5 sm:p-7"><div className="grid gap-4 sm:grid-cols-2"><Field label="Lead size"><select value={handoffForm.leadSize} onChange={(event) => updateHandoff("leadSize", event.target.value)} className={inputClass}>{LEAD_SIZE_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field><Field label="Next follow-up"><input value={handoffForm.followUp} onChange={(event) => updateHandoff("followUp", event.target.value)} className={inputClass} type="date" /></Field><Field label="Info for recipient" className="sm:col-span-2"><textarea value={handoffForm.info} onChange={(event) => updateHandoff("info", event.target.value)} className={`${inputClass} min-h-32 resize-y`} placeholder="What does the next salesperson need to know? Scope, customer timing, plans, budget, or promised next step..." /></Field></div>{handoffError ? <p className="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm font-bold text-red-700">{handoffError}</p> : null}<p className="mt-4 text-xs font-semibold text-slate-500">This handoff will update the owner and keep the size, follow-up, and notes in the lead history.</p><div className="mt-6 flex flex-wrap justify-end gap-3"><button type="button" onClick={() => setHandoffLead(null)} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-black text-slate-700">Cancel</button><button type="submit" disabled={isHandoffSaving} className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-5 py-3 text-sm font-black text-white disabled:opacity-50"><Send className="h-4 w-4" />{isHandoffSaving ? "Sending..." : `Send to ${handoffForm.nextOwner}`}</button></div></form></div></div> : null}
     </PageContainer>
   );
 }
