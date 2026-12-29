@@ -329,6 +329,8 @@ service cloud.firestore {
     function isSales() {
       return isApproved() && (
         isAdmin() ||
+        role() == "sales" ||
+        userProfile().workView == "sales" ||
         userProfile().workView == "main" ||
         hasAnyPermission([
           "sales",

@@ -3,7 +3,7 @@ export function getFirebaseErrorMessage(error) {
   const errorMessage = error?.message || "";
 
   if (errorCode === "permission-denied") {
-    return "Firebase denied access. Publish Firestore rules that allow this app to access check-ins, yard tasks, supplier runs, South route orders, deliveries, customers, sales orders, email list entries, sales reports, stocking handbook items, and vendor settings.";
+    return "Firebase denied access. Publish the latest Firestore rules, including the sales leads collection, and make sure your user is approved for Sales access.";
   }
 
   if (errorCode === "failed-precondition") {
