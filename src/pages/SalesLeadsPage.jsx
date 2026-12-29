@@ -1,0 +1,253 @@
+import { useMemo, useState } from "react";
+import {
+  ArrowRight,
+  CalendarDays,
+  CheckCircle2,
+  ClipboardList,
+  Filter,
+  Mail,
+  MessageSquareText,
+  Phone,
+  Plus,
+  Search,
+  UserRound,
+  UsersRound,
+  X,
+} from "lucide-react";
+import Breadcrumbs from "../components/Breadcrumbs";
+import PageContainer from "../components/PageContainer";
+import { createId } from "../utils/idHelpers";
+
+const STATUS_OPTIONS = [
+  ["new", "New"],
+  ["contacted", "Contacted"],
+  ["qualified", "Qualified"],
+  ["proposal", "Proposal / Takeoff"],
+  ["won", "Won"],
+  ["lost", "Lost"],
+];
+const TYPE_OPTIONS = [
+  ["print-takeoff", "Print / Takeoff"],
+  ["quote", "Quote"],
+  ["project", "Project"],
+  ["general", "General inquiry"],
+];
+
+const EMPTY_FORM = {
+  companyName: "",
+  contactName: "",
+  phone: "",
+  email: "",
+  leadType: "print-takeoff",
+  source: "Walk-in / phone",
+  status: "new",
+  ownerName: "",
+  nextFollowUp: "",
+  notes: "",
+};
+
+function labelFor(options, value) {
+  return options.find(([optionValue]) => optionValue === value)?.[1] || value;
+}
+
+function formatDate(value) {
+  if (!value) return "No follow-up set";
+  const date = new Date(`${value}T12:00:00`);
+  return Number.isNaN(date.getTime())
+    ? value
+    : new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(date);
+}
+
+function getPersonName(person) {
+  return String(person?.displayName || person?.name || person?.driverName || person?.email || "").trim();
+}
+
+function statusClasses(status) {
+  return {
+    new: "bg-blue-50 text-blue-800 ring-blue-200",
+    contacted: "bg-violet-50 text-violet-800 ring-violet-200",
+    qualified: "bg-amber-50 text-amber-800 ring-amber-200",
+    proposal: "bg-orange-50 text-orange-800 ring-orange-200",
+    won: "bg-emerald-50 text-emerald-800 ring-emerald-200",
+    lost: "bg-slate-100 text-slate-600 ring-slate-200",
+  }[status] || "bg-slate-100 text-slate-700 ring-slate-200";
+}
+
+function Field({ label, children, className = "" }) {
+  return (
+    <label className={`block ${className}`}>
+      <span className="mb-1.5 block text-[10px] font-black uppercase tracking-[0.14em] text-slate-500">{label}</span>
+      {children}
+    </label>
+  );
+}
+
+const inputClass = "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-900 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-50";
+
+export default function SalesLeadsPage({
+  leads = [],
+  users = [],
+  currentUser = null,
+  onSaveLead,
+  onPageChange,
+}) {
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("open");
+  const [ownerFilter, setOwnerFilter] = useState("all");
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [editingLead, setEditingLead] = useState(null);
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const people = useMemo(() => {
+    const names = [currentUser, ...users]
+      .map(getPersonName)
+      .filter(Boolean);
+    return [...new Set(names)].sort((a, b) => a.localeCompare(b));
+  }, [currentUser, users]);
+
+  const safeLeads = useMemo(
+    () => (Array.isArray(leads) ? leads : []),
+    [leads],
+  );
+  const filteredLeads = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return safeLeads.filter((lead) => {
+      const matchesSearch = !query || [
+        lead.companyName,
+        lead.contactName,
+        lead.phone,
+        lead.email,
+        lead.ownerName,
+        lead.notes,
+      ].some((value) => String(value || "").toLowerCase().includes(query));
+      const matchesStatus = statusFilter === "all" ||
+        (statusFilter === "open" ? !["won", "lost"].includes(lead.status) : lead.status === statusFilter);
+      const matchesOwner = ownerFilter === "all" || (lead.ownerName || "Unassigned") === ownerFilter;
+      return matchesSearch && matchesStatus && matchesOwner;
+    });
+  }, [safeLeads, search, statusFilter, ownerFilter]);
+
+  const openCount = safeLeads.filter((lead) => !["won", "lost"].includes(lead.status)).length;
+  const takeoffCount = safeLeads.filter((lead) => lead.leadType === "print-takeoff" && !["won", "lost"].includes(lead.status)).length;
+  const followUpCount = safeLeads.filter((lead) => lead.nextFollowUp && lead.nextFollowUp <= new Date().toISOString().slice(0, 10) && !["won", "lost"].includes(lead.status)).length;
+  const wonCount = safeLeads.filter((lead) => lead.status === "won").length;
+
+  function openNewLead() {
+    setEditingLead(null);
+    setForm({ ...EMPTY_FORM, ownerName: getPersonName(currentUser) });
+    setError("");
+    setIsFormOpen(true);
+  }
+
+  function openEditLead(lead) {
+    setEditingLead(lead);
+    setForm({ ...EMPTY_FORM, ...lead });
+    setError("");
+    setIsFormOpen(true);
+  }
+
+  function updateForm(field, value) {
+    setForm((currentForm) => ({ ...currentForm, [field]: value }));
+  }
+
+  async function submitLead(event) {
+    event.preventDefault();
+    if (!form.companyName.trim() && !form.contactName.trim()) {
+      setError("Add a company or contact name before saving the lead.");
+      return;
+    }
+    setIsSaving(true);
+    setError("");
+    const now = new Date().toISOString();
+    const actorName = getPersonName(currentUser) || "Sales team";
+    const lead = {
+      ...(editingLead || {}),
+      ...form,
+      id: editingLead?.id || createId(),
+      companyName: form.companyName.trim(),
+      contactName: form.contactName.trim(),
+      createdByName: editingLead?.createdByName || actorName,
+      createdById: editingLead?.createdById || currentUser?.id || currentUser?.uid || "",
+      assignmentHistory: Array.isArray(editingLead?.assignmentHistory) ? editingLead.assignmentHistory : [],
+      createdAt: editingLead?.createdAt || now,
+    };
+    try {
+      await onSaveLead(lead);
+      setIsFormOpen(false);
+    } catch (saveError) {
+      setError(saveError?.message || "The lead could not be saved.");
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  async function transferLead(lead, nextOwner) {
+    if (!nextOwner || nextOwner === lead.ownerName) return;
+    const actorName = getPersonName(currentUser) || "Sales team";
+    const history = Array.isArray(lead.assignmentHistory) ? lead.assignmentHistory : [];
+    await onSaveLead({
+      ...lead,
+      ownerName: nextOwner,
+      assignmentHistory: [
+        ...history,
+        { from: lead.ownerName || "Unassigned", to: nextOwner, by: actorName, at: new Date().toISOString() },
+      ],
+    });
+  }
+
+  return (
+    <PageContainer>
+      <Breadcrumbs items={[{ label: "Sales", onClick: () => onPageChange?.("sales") }, { label: "Leads" }]} />
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <p className="text-xs font-black uppercase tracking-[0.2em] text-[#FC2C38]">Sales CRM</p>
+          <h1 className="mt-2 text-3xl font-black tracking-tight text-slate-950 sm:text-4xl">Leads</h1>
+          <p className="mt-2 max-w-2xl text-base font-semibold leading-6 text-slate-500">Capture every opportunity, assign the next owner, and keep print/takeoff work moving from first contact to quote.</p>
+        </div>
+        <button type="button" onClick={openNewLead} className="inline-flex items-center gap-2 rounded-xl bg-[#FC2C38] px-4 py-3 text-sm font-black text-white shadow-lg shadow-red-200 transition hover:bg-red-700"><Plus className="h-5 w-5" /> New lead</button>
+      </div>
+
+      <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {[
+          [UsersRound, "Open leads", openCount, "Active pipeline", "dispatch"],
+          [ClipboardList, "Print / takeoff", takeoffCount, "Needs estimating", "warning"],
+          [CalendarDays, "Follow-up due", followUpCount, "Today or overdue", "schedule"],
+          [CheckCircle2, "Won", wonCount, "Closed successfully", "success"],
+        ].map(([Icon, label, value, note, tone]) => (
+          <div key={label} className={`rounded-2xl border p-4 ${tone === "dispatch" ? "border-blue-200 bg-blue-50/60" : tone === "warning" ? "border-amber-200 bg-amber-50/70" : tone === "schedule" ? "border-violet-200 bg-violet-50/60" : "border-emerald-200 bg-emerald-50/60"}`}>
+            <Icon className="h-5 w-5 text-slate-700" /><p className="mt-3 text-[10px] font-black uppercase tracking-[0.14em] text-slate-500">{label}</p><p className="mt-1 text-3xl font-black text-slate-950">{value}</p><p className="text-xs font-bold text-slate-500">{note}</p>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
+        <div className="grid gap-3 lg:grid-cols-[1fr_180px_180px]">
+          <label className="relative block"><Search className="absolute left-3 top-3 h-5 w-5 text-slate-400" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search company, contact, phone, owner..." className={`${inputClass} pl-10`} /></label>
+          <label className="relative block"><Filter className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" /><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className={`${inputClass} pl-9`}><option value="open">Open leads</option><option value="all">All statuses</option>{STATUS_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+          <select value={ownerFilter} onChange={(event) => setOwnerFilter(event.target.value)} className={inputClass}><option value="all">All owners</option>{people.map((person) => <option key={person} value={person}>{person}</option>)}</select>
+        </div>
+      </div>
+
+      <div className="mt-4 space-y-3">
+        {filteredLeads.length === 0 ? <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center"><UsersRound className="mx-auto h-10 w-10 text-slate-300" /><h2 className="mt-3 text-xl font-black text-slate-900">No leads match this view</h2><p className="mt-1 text-sm font-semibold text-slate-500">Create a lead when a customer calls, walks in, or asks for a print/takeoff.</p></div> : filteredLeads.map((lead) => {
+          const latestTransfer = Array.isArray(lead.assignmentHistory) ? lead.assignmentHistory.at(-1) : null;
+          return <article key={lead.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <button type="button" onClick={() => openEditLead(lead)} className="min-w-0 text-left"><div className="flex flex-wrap items-center gap-2"><h2 className="truncate text-xl font-black text-slate-950">{lead.companyName || lead.contactName || "Unnamed lead"}</h2><span className={`rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.1em] ring-1 ${statusClasses(lead.status)}`}>{labelFor(STATUS_OPTIONS, lead.status)}</span><span className="rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.1em] text-slate-600">{labelFor(TYPE_OPTIONS, lead.leadType)}</span></div><p className="mt-1 text-sm font-semibold text-slate-500">{lead.contactName || "No contact named"}{lead.source ? ` · ${lead.source}` : ""}</p></button>
+              <button type="button" onClick={() => openEditLead(lead)} className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-black text-slate-700 hover:border-blue-300 hover:bg-blue-50">Open lead <ArrowRight className="ml-1 inline h-4 w-4" /></button>
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.2fr]">
+              <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] font-black uppercase tracking-[0.12em] text-slate-400">Owner</p><div className="mt-1 flex items-center gap-2"><UserRound className="h-4 w-4 text-blue-700" /><select value={lead.ownerName || ""} onChange={(event) => transferLead(lead, event.target.value)} className="min-w-0 flex-1 bg-transparent text-sm font-black text-slate-900 outline-none"><option value="">Unassigned</option>{people.map((person) => <option key={person} value={person}>{person}</option>)}</select></div>{latestTransfer ? <p className="mt-2 text-[11px] font-semibold text-slate-500">Given to {latestTransfer.to} by {latestTransfer.by}</p> : <p className="mt-2 text-[11px] font-semibold text-slate-500">Taken by {lead.createdByName || "Sales team"}</p>}</div>
+              <div className="rounded-xl bg-slate-50 p-3"><p className="text-[10px] font-black uppercase tracking-[0.12em] text-slate-400">Next follow-up</p><p className="mt-1 flex items-center gap-2 text-sm font-black text-slate-900"><CalendarDays className="h-4 w-4 text-violet-700" />{formatDate(lead.nextFollowUp)}</p><p className="mt-2 text-[11px] font-semibold text-slate-500">{lead.notes || "No notes yet"}</p></div>
+              <div className="flex flex-wrap items-center gap-3 px-1 text-sm font-semibold text-slate-600"><a href={lead.phone ? `tel:${lead.phone}` : undefined} className="inline-flex items-center gap-1.5 hover:text-blue-700"><Phone className="h-4 w-4" />{lead.phone || "No phone"}</a>{lead.email ? <a href={`mailto:${lead.email}`} className="inline-flex items-center gap-1.5 hover:text-blue-700"><Mail className="h-4 w-4" />Email</a> : null}<span className="inline-flex items-center gap-1.5"><MessageSquareText className="h-4 w-4" />{Array.isArray(lead.assignmentHistory) ? lead.assignmentHistory.length : 0} transfers</span></div>
+            </div>
+          </article>;
+        })}
+      </div>
+
+      {isFormOpen ? <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/50 px-4 py-6"><div className="mx-auto max-w-3xl rounded-3xl bg-white shadow-2xl"><div className="flex items-start justify-between border-b border-slate-200 p-5 sm:p-7"><div><p className="text-xs font-black uppercase tracking-[0.16em] text-[#FC2C38]">Sales CRM</p><h2 className="mt-1 text-2xl font-black text-slate-950">{editingLead ? "Edit lead" : "New lead"}</h2></div><button type="button" onClick={() => setIsFormOpen(false)} className="rounded-full border border-slate-200 p-2 text-slate-500 hover:bg-slate-50"><X className="h-5 w-5" /></button></div><form onSubmit={submitLead} className="p-5 sm:p-7"><div className="grid gap-4 sm:grid-cols-2"><Field label="Company / project"><input value={form.companyName} onChange={(event) => updateForm("companyName", event.target.value)} className={inputClass} placeholder="Leslie Construction" /></Field><Field label="Contact name"><input value={form.contactName} onChange={(event) => updateForm("contactName", event.target.value)} className={inputClass} placeholder="Shane Smith" /></Field><Field label="Phone"><input value={form.phone} onChange={(event) => updateForm("phone", event.target.value)} className={inputClass} type="tel" /></Field><Field label="Email"><input value={form.email} onChange={(event) => updateForm("email", event.target.value)} className={inputClass} type="email" /></Field><Field label="Lead type"><select value={form.leadType} onChange={(event) => updateForm("leadType", event.target.value)} className={inputClass}>{TYPE_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field><Field label="Source"><select value={form.source} onChange={(event) => updateForm("source", event.target.value)} className={inputClass}>{["Walk-in / phone", "Referral", "Website", "Existing customer", "Jobsite", "Other"].map((value) => <option key={value}>{value}</option>)}</select></Field><Field label="Pipeline status"><select value={form.status} onChange={(event) => updateForm("status", event.target.value)} className={inputClass}>{STATUS_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field><Field label="Taken by / owner"><select value={form.ownerName} onChange={(event) => updateForm("ownerName", event.target.value)} className={inputClass}><option value="">Unassigned</option>{people.map((person) => <option key={person} value={person}>{person}</option>)}</select></Field><Field label="Next follow-up"><input value={form.nextFollowUp} onChange={(event) => updateForm("nextFollowUp", event.target.value)} className={inputClass} type="date" /></Field><Field label="Notes" className="sm:col-span-2"><textarea value={form.notes} onChange={(event) => updateForm("notes", event.target.value)} className={`${inputClass} min-h-24 resize-y`} placeholder="Scope, plans received, takeoff details, promised call back..." /></Field></div>{error ? <p className="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm font-bold text-red-700">{error}</p> : null}<div className="mt-6 flex flex-wrap justify-end gap-3"><button type="button" onClick={() => setIsFormOpen(false)} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-black text-slate-700">Cancel</button><button type="submit" disabled={isSaving} className="rounded-xl bg-slate-950 px-5 py-3 text-sm font-black text-white disabled:opacity-50">{isSaving ? "Saving..." : editingLead ? "Save changes" : "Create lead"}</button></div></form></div></div> : null}
+    </PageContainer>
+  );
+}

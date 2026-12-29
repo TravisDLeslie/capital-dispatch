@@ -114,6 +114,10 @@ import {
   saveSalesOrder,
   subscribeToSalesOrders,
 } from "./utils/salesOrderStorage";
+import {
+  saveSalesLead,
+  subscribeToSalesLeads,
+} from "./utils/salesLeadStorage";
 import { createId } from "./utils/idHelpers";
 import {
   deletePodPickup,
@@ -290,6 +294,9 @@ const PodPickupsPage = lazy(() => import("./pages/PodPickupsPage"));
 const SearchPage = lazy(() => import("./pages/SearchPage"));
 const SalesConverterPage = lazy(() => import("./pages/SalesConverterPage"));
 const SalesOrdersPage = lazy(() => import("./pages/SalesOrdersPage"));
+const SalesLeadsPage = lazy(
+  () => import("./pages/SalesLeadsPage") as Promise<{ default: ComponentType<any> }>,
+);
 const SalesReportPage = lazy(() => import("./pages/SalesReportPage"));
 const StockingHandbookPage = lazy(() => import("./pages/StockingHandbookPage"));
 const TrexPriceBookPage = lazy(() => import("./pages/TrexPriceBookPage"));
@@ -908,6 +915,7 @@ const LEGACY_ROLE_PAGE_IDS: Record<string, string[]> = {
     "order-flow",
     "order-builds",
     "sales-orders",
+    "sales-leads",
     "customers-add",
     "customers-view",
     "sales-tools",
@@ -1117,6 +1125,26 @@ type SalesOrder = {
   poNumbers?: string[];
   status?: string;
   notes?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  [key: string]: unknown;
+};
+
+type SalesLead = {
+  id: string;
+  companyName?: string;
+  contactName?: string;
+  phone?: string;
+  email?: string;
+  leadType?: string;
+  source?: string;
+  status?: string;
+  ownerName?: string;
+  nextFollowUp?: string;
+  notes?: string;
+  createdByName?: string;
+  createdById?: string;
+  assignmentHistory?: Array<Record<string, unknown>>;
   createdAt?: string;
   updatedAt?: string;
   [key: string]: unknown;
@@ -1450,10 +1478,12 @@ function getAllowedPageIdsForRole(role: string) {
       "deliveries-route-planner",
       "deliveries-history",
       "sales",
+      "sales-leads",
       "quote-requests",
       "order-flow",
       "order-builds",
       "sales-orders",
+      "sales-leads",
       "customers-add",
       "customers-view",
       "sales-tools",
@@ -1526,6 +1556,7 @@ function getAllowedPageIdsForRole(role: string) {
       "order-flow",
       "order-builds",
       "sales-orders",
+      "sales-leads",
       "customers-add",
       "customers-view",
       "sales-tools",
@@ -1615,6 +1646,7 @@ function getAllowedPageIds(
       pageIds.some((pageId) =>
         [
           "sales-orders",
+          "sales-leads",
           "quote-requests",
           "customers-add",
           "customers-view",
@@ -1655,6 +1687,7 @@ function getAllowedPageIds(
         "deliveries-calendar",
         "deliveries-queued-upcoming",
         "sales",
+        "sales-leads",
         "sales-tools",
         "sales-converter",
       );
@@ -2270,6 +2303,7 @@ export default function App() {
     CustomerStatement[]
   >([]);
   const [salesOrders, setSalesOrders] = useState<SalesOrder[]>([]);
+  const [salesLeads, setSalesLeads] = useState<SalesLead[]>([]);
   const [podPickups, setPodPickups] = useState<Array<Record<string, unknown>>>(
     [],
   );
@@ -2684,6 +2718,7 @@ export default function App() {
   const canReadEmailList = effectiveAllowedPageIds.includes("email-list");
   const canReadSalesReport = effectiveAllowedPageIds.includes("sales-report");
   const canReadSalesOrders = effectiveAllowedPageIds.includes("sales-orders");
+  const canReadSalesLeads = effectiveAllowedPageIds.includes("sales-leads");
   const canReadSupplierChat = effectiveAllowedPageIds.includes("supplier-chat");
   const canReadSalesOrderData = canReadSalesOrders || canReadDeliveries;
   const canReadCustomerPaymentLinks =
@@ -3175,6 +3210,7 @@ export default function App() {
       !isSuperAdmin &&
       !canReadAdmin &&
       !canShareDeliveryRoutes &&
+      !canReadSalesLeads &&
       !(canReadSupplierChat && userRole !== "supplier")
     ) {
       setUsers([]);
@@ -3193,6 +3229,7 @@ export default function App() {
     );
   }, [
     canReadAdmin,
+    canReadSalesLeads,
     canReadSupplierChat,
     canShareDeliveryRoutes,
     isSuperAdmin,
@@ -3599,6 +3636,7 @@ export default function App() {
       setCustomerPaymentLinks([]);
       setCustomerStatements([]);
       setSalesOrders([]);
+      setSalesLeads([]);
       setPodPickups([]);
       setOrderBuilds([]);
       setStockingHandbookItems([]);
@@ -3622,6 +3660,7 @@ export default function App() {
     let unsubscribeFromCustomerPaymentLinks = () => {};
     let unsubscribeFromCustomerStatements = () => {};
     let unsubscribeFromSalesOrders = () => {};
+    let unsubscribeFromSalesLeads = () => {};
     let unsubscribeFromPodPickups = () => {};
     let unsubscribeFromOrderBuilds = () => {};
     let unsubscribeFromStockingHandbookItems = () => {};
@@ -3870,6 +3909,28 @@ export default function App() {
         );
       } else {
         setSalesOrders([]);
+      }
+
+      if (canReadSalesLeads) {
+        unsubscribeFromSalesLeads = subscribeToSalesLeads(
+          (savedSalesLeads: SalesLead[]) => {
+            if (isMounted) {
+              setSalesLeads(savedSalesLeads);
+              setSyncError("");
+              setIsLoading(false);
+            }
+          },
+          (error: Error) => {
+            console.error("Unable to sync sales leads:", error);
+
+            if (isMounted) {
+              reportBackgroundSyncError(error);
+              setIsLoading(false);
+            }
+          },
+        );
+      } else {
+        setSalesLeads([]);
       }
 
       if (canReadSouth || canReadOrderLifecycle) {
@@ -4249,6 +4310,7 @@ export default function App() {
       unsubscribeFromCustomerPaymentLinks();
       unsubscribeFromCustomerStatements();
       unsubscribeFromSalesOrders();
+      unsubscribeFromSalesLeads();
       unsubscribeFromPodPickups();
       unsubscribeFromOrderBuilds();
       unsubscribeFromStockingHandbookItems();
@@ -4261,6 +4323,7 @@ export default function App() {
     canReadCustomerPaymentLinks,
     canReadSales,
     canReadSalesOrders,
+    canReadSalesLeads,
     canReadSalesOrderData,
     canReadSalesReport,
     canReadOrderBuilds,
@@ -4322,6 +4385,12 @@ export default function App() {
   async function handleSaveSalesOrder(salesOrder: SalesOrder) {
     const updatedSalesOrders = await saveSalesOrder(salesOrder);
     setSalesOrders(updatedSalesOrders);
+    setSyncError("");
+  }
+
+  async function handleSaveSalesLead(salesLead: SalesLead) {
+    const updatedSalesLeads = await saveSalesLead(salesLead);
+    setSalesLeads(updatedSalesLeads);
     setSyncError("");
   }
 
@@ -9091,6 +9160,14 @@ export default function App() {
               note: "Saved accounts",
             },
             {
+              icon: ClipboardCheck,
+              label: "Open leads",
+              value: salesLeads.filter(
+                (lead) => !["won", "lost"].includes(String(lead.status || "")),
+              ).length,
+              note: "Active opportunities",
+            },
+            {
               icon: Calculator,
               label: "Converter",
               value:
@@ -9120,6 +9197,18 @@ export default function App() {
                   metricLabel: "Orders",
                   tone: "marketing",
                   onClick: () => setCurrentPage("sales-orders"),
+                }
+              : null,
+            effectiveAllowedPageIds.includes("sales-leads")
+              ? {
+                  icon: ClipboardCheck,
+                  label: "Leads",
+                  title: "Lead CRM",
+                  description: "Track opportunities, ownership, transfers, and print/takeoff work.",
+                  metric: salesLeads.length,
+                  metricLabel: "Leads",
+                  tone: "dispatch",
+                  onClick: () => setCurrentPage("sales-leads"),
                 }
               : null,
             effectiveAllowedPageIds.includes("sales-tools") ||
@@ -10588,6 +10677,17 @@ export default function App() {
             onAddCustomer={handleAddCustomer}
             onUpdateCustomer={handleUpdateCustomer}
             onPageChange={setCurrentPage}
+          />
+        ) : null;
+
+      case "sales-leads":
+        return canReadSalesLeads ? (
+          <SalesLeadsPage
+            leads={salesLeads}
+            users={users}
+            currentUser={currentUserCreator}
+            onSaveLead={handleSaveSalesLead}
+            onPageChange={navigateToPage}
           />
         ) : null;
 
