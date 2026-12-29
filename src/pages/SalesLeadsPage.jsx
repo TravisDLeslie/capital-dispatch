@@ -41,6 +41,7 @@ const EMPTY_FORM = {
   leadType: "print-takeoff",
   source: "Walk-in / phone",
   status: "new",
+  takenByName: "",
   ownerName: "",
   nextFollowUp: "",
   notes: "",
@@ -144,14 +145,20 @@ export default function SalesLeadsPage({
 
   function openNewLead() {
     setEditingLead(null);
-    setForm({ ...EMPTY_FORM, ownerName: getPersonName(currentUser) });
+    const actorName = getPersonName(currentUser);
+    setForm({ ...EMPTY_FORM, takenByName: actorName, ownerName: actorName });
     setError("");
     setIsFormOpen(true);
   }
 
   function openEditLead(lead) {
     setEditingLead(lead);
-    setForm({ ...EMPTY_FORM, ...lead, phone: formatPhone(lead.phone) });
+    setForm({
+      ...EMPTY_FORM,
+      ...lead,
+      takenByName: lead.createdByName || getPersonName(currentUser),
+      phone: formatPhone(lead.phone),
+    });
     setError("");
     setIsFormOpen(true);
   }
@@ -170,6 +177,8 @@ export default function SalesLeadsPage({
     setError("");
     const now = new Date().toISOString();
     const actorName = getPersonName(currentUser) || "Sales team";
+    const takenByName = form.takenByName || actorName;
+    const takenByUser = users.find((person) => getPersonName(person) === takenByName);
     const lead = {
       ...(editingLead || {}),
       ...form,
@@ -177,8 +186,8 @@ export default function SalesLeadsPage({
       companyName: form.companyName.trim(),
       contactName: form.contactName.trim(),
       phone: formatPhone(form.phone),
-      createdByName: editingLead?.createdByName || actorName,
-      createdById: editingLead?.createdById || currentUser?.id || currentUser?.uid || "",
+      createdByName: takenByName,
+      createdById: editingLead?.createdById || takenByUser?.id || takenByUser?.uid || (takenByName === actorName ? currentUser?.id || currentUser?.uid || "" : ""),
       assignmentHistory: Array.isArray(editingLead?.assignmentHistory) ? editingLead.assignmentHistory : [],
       createdAt: editingLead?.createdAt || now,
     };
@@ -256,7 +265,7 @@ export default function SalesLeadsPage({
         })}
       </div>
 
-      {isFormOpen ? <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/50 px-4 py-6"><div className="mx-auto max-w-3xl rounded-3xl bg-white shadow-2xl"><div className="flex items-start justify-between border-b border-slate-200 p-5 sm:p-7"><div><p className="text-xs font-black uppercase tracking-[0.16em] text-[#FC2C38]">Sales CRM</p><h2 className="mt-1 text-2xl font-black text-slate-950">{editingLead ? "Edit lead" : "New lead"}</h2></div><button type="button" onClick={() => setIsFormOpen(false)} className="rounded-full border border-slate-200 p-2 text-slate-500 hover:bg-slate-50"><X className="h-5 w-5" /></button></div><form onSubmit={submitLead} className="p-5 sm:p-7"><div className="grid gap-4 sm:grid-cols-2"><Field label="Company / project"><input value={form.companyName} onChange={(event) => updateForm("companyName", event.target.value)} className={inputClass} placeholder="Leslie Construction" /></Field><Field label="Contact name"><input value={form.contactName} onChange={(event) => updateForm("contactName", event.target.value)} className={inputClass} placeholder="Shane Smith" /></Field><Field label="Phone"><input value={form.phone} onChange={(event) => updateForm("phone", formatPhone(event.target.value))} className={inputClass} type="tel" inputMode="tel" placeholder="(208) 284-6163" /></Field><Field label="Email"><input value={form.email} onChange={(event) => updateForm("email", event.target.value)} className={inputClass} type="email" /></Field><Field label="Lead type"><select value={form.leadType} onChange={(event) => updateForm("leadType", event.target.value)} className={inputClass}>{TYPE_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field><Field label="Source"><select value={form.source} onChange={(event) => updateForm("source", event.target.value)} className={inputClass}>{["Walk-in / phone", "Referral", "Website", "Existing customer", "Jobsite", "Other"].map((value) => <option key={value}>{value}</option>)}</select></Field><Field label="Pipeline status"><select value={form.status} onChange={(event) => updateForm("status", event.target.value)} className={inputClass}>{STATUS_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field><Field label="Taken by"><div className="flex min-h-[42px] items-center rounded-xl border border-blue-100 bg-blue-50 px-3 text-sm font-black text-blue-900">{editingLead?.createdByName || getPersonName(currentUser) || "Sales team"}</div></Field><Field label="Current owner"><div className="flex min-h-[42px] items-center rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-black text-slate-900">{form.ownerName || "Unassigned"}</div></Field><Field label="Next follow-up"><input value={form.nextFollowUp} onChange={(event) => updateForm("nextFollowUp", event.target.value)} className={inputClass} type="date" /></Field><Field label="Notes" className="sm:col-span-2"><textarea value={form.notes} onChange={(event) => updateForm("notes", event.target.value)} className={`${inputClass} min-h-24 resize-y`} placeholder="Scope, plans received, takeoff details, promised call back..." /></Field></div>{error ? <p className="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm font-bold text-red-700">{error}</p> : null}<p className="mt-4 text-xs font-semibold text-slate-500">Save the lead first, then use “Send to” on the lead card when you want to hand it to another salesperson.</p><div className="mt-6 flex flex-wrap justify-end gap-3"><button type="button" onClick={() => setIsFormOpen(false)} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-black text-slate-700">Cancel</button><button type="submit" disabled={isSaving} className="rounded-xl bg-slate-950 px-5 py-3 text-sm font-black text-white disabled:opacity-50">{isSaving ? "Saving..." : editingLead ? "Save changes" : "Create lead"}</button></div></form></div></div> : null}
+      {isFormOpen ? <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/50 px-4 py-6"><div className="mx-auto max-w-3xl rounded-3xl bg-white shadow-2xl"><div className="flex items-start justify-between border-b border-slate-200 p-5 sm:p-7"><div><p className="text-xs font-black uppercase tracking-[0.16em] text-[#FC2C38]">Sales CRM</p><h2 className="mt-1 text-2xl font-black text-slate-950">{editingLead ? "Edit lead" : "New lead"}</h2></div><button type="button" onClick={() => setIsFormOpen(false)} className="rounded-full border border-slate-200 p-2 text-slate-500 hover:bg-slate-50"><X className="h-5 w-5" /></button></div><form onSubmit={submitLead} className="p-5 sm:p-7"><div className="grid gap-4 sm:grid-cols-2"><Field label="Company / project"><input value={form.companyName} onChange={(event) => updateForm("companyName", event.target.value)} className={inputClass} placeholder="Leslie Construction" /></Field><Field label="Contact name"><input value={form.contactName} onChange={(event) => updateForm("contactName", event.target.value)} className={inputClass} placeholder="Shane Smith" /></Field><Field label="Phone"><input value={form.phone} onChange={(event) => updateForm("phone", formatPhone(event.target.value))} className={inputClass} type="tel" inputMode="tel" placeholder="(208) 284-6163" /></Field><Field label="Email"><input value={form.email} onChange={(event) => updateForm("email", event.target.value)} className={inputClass} type="email" /></Field><Field label="Lead type"><select value={form.leadType} onChange={(event) => updateForm("leadType", event.target.value)} className={inputClass}>{TYPE_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field><Field label="Source"><select value={form.source} onChange={(event) => updateForm("source", event.target.value)} className={inputClass}>{["Walk-in / phone", "Referral", "Website", "Existing customer", "Jobsite", "Other"].map((value) => <option key={value}>{value}</option>)}</select></Field><Field label="Pipeline status"><select value={form.status} onChange={(event) => updateForm("status", event.target.value)} className={inputClass}>{STATUS_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field><Field label="Taken by"><select value={form.takenByName} onChange={(event) => setForm((currentForm) => ({ ...currentForm, takenByName: event.target.value, ...(editingLead ? {} : { ownerName: event.target.value }) }))} className={inputClass}><option value="">Select salesperson...</option>{people.map((person) => <option key={person} value={person}>{person}</option>)}</select></Field><Field label="Current owner"><div className="flex min-h-[42px] items-center rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-black text-slate-900">{form.ownerName || "Unassigned"}</div></Field><Field label="Next follow-up"><input value={form.nextFollowUp} onChange={(event) => updateForm("nextFollowUp", event.target.value)} className={inputClass} type="date" /></Field><Field label="Notes" className="sm:col-span-2"><textarea value={form.notes} onChange={(event) => updateForm("notes", event.target.value)} className={`${inputClass} min-h-24 resize-y`} placeholder="Scope, plans received, takeoff details, promised call back..." /></Field></div>{error ? <p className="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm font-bold text-red-700">{error}</p> : null}<p className="mt-4 text-xs font-semibold text-slate-500">Save the lead first, then use “Send to” on the lead card when you want to hand it to another salesperson.</p><div className="mt-6 flex flex-wrap justify-end gap-3"><button type="button" onClick={() => setIsFormOpen(false)} className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-black text-slate-700">Cancel</button><button type="submit" disabled={isSaving} className="rounded-xl bg-slate-950 px-5 py-3 text-sm font-black text-white disabled:opacity-50">{isSaving ? "Saving..." : editingLead ? "Save changes" : "Create lead"}</button></div></form></div></div> : null}
     </PageContainer>
   );
 }
