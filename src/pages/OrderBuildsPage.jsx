@@ -300,6 +300,31 @@ function formatArchivedDate(value) {
   }).format(date);
 }
 
+function formatCreatedDateTime(value) {
+  if (!value) {
+    return "";
+  }
+
+  const date =
+    typeof value?.toDate === "function"
+      ? value.toDate()
+      : value?.seconds !== undefined
+        ? new Date(Number(value.seconds) * 1000)
+        : new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(date);
+}
+
 function isCompleteRecord(record) {
   const status = String(record?.status || "").toLowerCase();
 
@@ -845,6 +870,9 @@ export default function OrderBuildsPage({
               String(build.orderId || "").trim(),
             );
             const orderCreator = getOrderCreator(build, processedOrder);
+            const createdAtLabel = formatCreatedDateTime(
+              build.createdAt || processedOrder?.createdAt,
+            );
             const summaryUrl = String(
               processedOrder?.orderSummary?.url || "",
             ).trim();
@@ -863,6 +891,12 @@ export default function OrderBuildsPage({
                     aria-expanded={isExpanded}
                   >
                     <div className="min-w-0 flex-1">
+                      {createdAtLabel ? (
+                        <p className="mb-1 inline-flex items-center gap-1 text-[10px] font-black tracking-[0.04em] text-slate-400">
+                          <CalendarDays className="h-3 w-3" aria-hidden="true" />
+                          Created {createdAtLabel}
+                        </p>
+                      ) : null}
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                         <p className="text-sm font-black uppercase tracking-[0.12em] text-[#FC2C38]">
                           Order {build.orderNumber || "No order #"}

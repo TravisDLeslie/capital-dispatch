@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   Boxes,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
@@ -1658,6 +1659,7 @@ export default function InventoryPage({
   const [isBulkItemDropdownOpen, setIsBulkItemDropdownOpen] = useState(false);
   const [bulkKeywords, setBulkKeywords] = useState("");
   const [isSavingBulkKeywords, setIsSavingBulkKeywords] = useState(false);
+  const [isBulkTagPanelOpen, setIsBulkTagPanelOpen] = useState(false);
   const [page, setPage] = useState(1);
   const baseInventoryItems = useMemo(() => {
     const itemMap = new Map(
@@ -1897,6 +1899,7 @@ export default function InventoryPage({
 
   function toggleSelectedItem(item) {
     const itemKey = normalize(item.itemNumber);
+    setIsBulkTagPanelOpen(true);
     setSelectedItemKeys((currentKeys) => {
       const nextKeys = new Set(currentKeys);
       if (nextKeys.has(itemKey)) {
@@ -1909,6 +1912,7 @@ export default function InventoryPage({
   }
 
   function toggleSelectVisibleItems() {
+    setIsBulkTagPanelOpen(true);
     setSelectedItemKeys((currentKeys) => {
       const nextKeys = new Set(currentKeys);
       const shouldSelect = selectedVisibleCount !== visibleItemKeys.length;
@@ -1939,6 +1943,7 @@ export default function InventoryPage({
     setSelectedItemKeys((currentKeys) =>
       new Set([...currentKeys, ...matchedKeys]),
     );
+    setIsBulkTagPanelOpen(true);
     setBulkItemNumbers("");
     setActionMessage(
       matchedItems.length
@@ -2381,7 +2386,32 @@ export default function InventoryPage({
         </div>
 
         {canManage ? (
-          <div className="mt-3 rounded-2xl border border-blue-100 bg-blue-50/70 p-3">
+          <div className="mt-3">
+            <button
+              type="button"
+              onClick={() => setIsBulkTagPanelOpen((current) => !current)}
+              aria-expanded={isBulkTagPanelOpen}
+              className={`inline-flex h-10 items-center gap-2 rounded-xl border px-3 text-sm font-black transition ${
+                isBulkTagPanelOpen || selectedItemKeys.size
+                  ? "border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100"
+                  : "border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:bg-blue-50 hover:text-blue-800"
+              }`}
+            >
+              <span>Add tags</span>
+              {selectedItemKeys.size ? (
+                <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs text-blue-800">
+                  {selectedItemKeys.size} selected
+                </span>
+              ) : null}
+              <ChevronDown
+                className={`h-4 w-4 transition-transform ${
+                  isBulkTagPanelOpen ? "rotate-180" : ""
+                }`}
+                aria-hidden="true"
+              />
+            </button>
+            {isBulkTagPanelOpen ? (
+          <div className="mt-2 rounded-2xl border border-blue-100 bg-blue-50/70 p-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <button
                 type="button"
@@ -2503,6 +2533,8 @@ export default function InventoryPage({
                   {isSavingBulkKeywords ? "Saving…" : "Apply keywords / tags"}
                 </button>
               </div>
+            ) : null}
+          </div>
             ) : null}
           </div>
         ) : null}
