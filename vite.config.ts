@@ -82,6 +82,7 @@ async function proxyProductionJsonRoute(
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
+  const appBuildVersion = new Date().toISOString()
 
   if (!process.env.VITE_GOOGLE_MAPS_API_KEY && env.VITE_GOOGLE_MAPS_API_KEY) {
     process.env.VITE_GOOGLE_MAPS_API_KEY = env.VITE_GOOGLE_MAPS_API_KEY
@@ -96,9 +97,22 @@ export default defineConfig(({ mode }) => {
   }
 
   return {
+    define: {
+      'import.meta.env.VITE_APP_VERSION': JSON.stringify(appBuildVersion),
+    },
     plugins: [
       react(),
       tailwindcss(),
+      {
+        name: 'capital-app-version',
+        generateBundle() {
+          this.emitFile({
+            type: 'asset',
+            fileName: 'app-version.json',
+            source: JSON.stringify({ version: appBuildVersion }),
+          })
+        },
+      },
       {
         name: 'capital-local-maps-api',
         configureServer(server) {

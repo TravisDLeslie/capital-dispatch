@@ -20,12 +20,34 @@ function toIsoString(value) {
   return Number.isFinite(parsed.getTime()) ? parsed.toISOString() : "";
 }
 
+function normalizeValuationItem(item) {
+  const itemNumber = cleanText(item?.itemNumber);
+  const value = Number(item?.value ?? item?.inventoryValue);
+  const onHand = Number(item?.onHand);
+
+  if (!itemNumber || !Number.isFinite(value) || !Number.isFinite(onHand)) {
+    return null;
+  }
+
+  return {
+    itemNumber,
+    description: cleanText(item?.description),
+    productName: cleanText(item?.productName),
+    onHand,
+    unit: cleanText(item?.unit),
+    value,
+  };
+}
+
 function normalizeValuation(item) {
   const date = cleanText(item?.date);
   const totalValue = Number(item?.totalValue);
   const itemCount = Number(item?.itemCount);
   const pricedItemCount = Number(item?.pricedItemCount);
   const unpricedItemCount = Number(item?.unpricedItemCount);
+  const items = Array.isArray(item?.items)
+    ? item.items.map(normalizeValuationItem).filter(Boolean)
+    : [];
 
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(totalValue)) {
     return null;
@@ -41,6 +63,7 @@ function normalizeValuation(item) {
     capturedById: cleanText(item?.capturedById),
     capturedByName: cleanText(item?.capturedByName),
     capturedByEmail: cleanText(item?.capturedByEmail),
+    items,
   };
 }
 
@@ -92,6 +115,7 @@ export async function saveInventoryValuation({
   itemCount,
   pricedItemCount,
   unpricedItemCount,
+  items = /** @type {Array<Record<string, any>>} */ ([]),
   currentUser,
 }) {
   const cleanDate = cleanText(date);
@@ -102,6 +126,9 @@ export async function saveInventoryValuation({
     "Team member";
   const capturedByEmail = cleanText(currentUser?.email);
   const parsedTotalValue = Number(totalValue);
+  const cleanItems = Array.isArray(items)
+    ? items.map(normalizeValuationItem).filter(Boolean)
+    : [];
 
   if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
     throw new Error("Inventory valuation date is invalid.");
@@ -122,6 +149,7 @@ export async function saveInventoryValuation({
     capturedById,
     capturedByName,
     capturedByEmail,
+    items: cleanItems,
   };
 
   if (db) {

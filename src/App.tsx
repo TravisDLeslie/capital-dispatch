@@ -357,6 +357,8 @@ const PROTECTED_OFFICE_PAGE_IDS = new Set([
   "accounting",
   "accounting-expenses",
   "accounting-customers",
+  "accounting-inventory-value",
+  "accounting-inventory-value-items",
   "customer-payment-links",
 ]);
 const DELIVERY_SCHEDULE_PASSWORD_PAGE_IDS = new Set([
@@ -947,6 +949,8 @@ const LEGACY_ROLE_PAGE_IDS: Record<string, string[]> = {
     "accounting",
     "accounting-expenses",
     "accounting-customers",
+    "accounting-inventory-value",
+    "accounting-inventory-value-items",
     "customer-payment-links",
   ],
 };
@@ -1516,6 +1520,8 @@ function getAllowedPageIdsForRole(role: string) {
       "accounting",
       "accounting-expenses",
       "accounting-customers",
+      "accounting-inventory-value",
+      "accounting-inventory-value-items",
       "customer-payment-links",
       "fleet",
       "admin",
@@ -1589,6 +1595,8 @@ function getAllowedPageIdsForRole(role: string) {
       "accounting",
       "accounting-expenses",
       "accounting-customers",
+      "accounting-inventory-value",
+      "accounting-inventory-value-items",
       "customer-payment-links",
       "admin",
       "employee-records",
@@ -1784,6 +1792,20 @@ function getAllowedPageIds(
       !pageIds.includes("accounting-expenses")
     ) {
       pageIds.push("accounting-expenses");
+    }
+
+    if (
+      pageIds.includes("accounting") &&
+      !pageIds.includes("accounting-inventory-value")
+    ) {
+      pageIds.push("accounting-inventory-value");
+    }
+
+    if (
+      pageIds.includes("accounting") &&
+      !pageIds.includes("accounting-inventory-value-items")
+    ) {
+      pageIds.push("accounting-inventory-value-items");
     }
 
     return addWorkViewPageIds(pageIds);
@@ -2221,6 +2243,69 @@ function PullToRefresh() {
   );
 }
 
+const APP_BUILD_VERSION = import.meta.env.VITE_APP_VERSION || 'dev'
+
+function AppUpdateNotice({ currentPage }: { currentPage: string }) {
+  const [latestVersion, setLatestVersion] = useState('')
+
+  useEffect(() => {
+    let isActive = true
+
+    async function checkForUpdate() {
+      try {
+        const response = await fetch(`/app-version.json?check=${Date.now()}`, {
+          cache: 'no-store',
+        })
+        if (!response.ok) return
+
+        const payload = (await response.json()) as { version?: string }
+        if (
+          isActive &&
+          payload.version &&
+          payload.version !== APP_BUILD_VERSION
+        ) {
+          setLatestVersion(payload.version)
+        }
+      } catch {
+        // Update checks are best-effort and should never interrupt app use.
+      }
+    }
+
+    checkForUpdate()
+    const interval = window.setInterval(checkForUpdate, 5 * 60 * 1000)
+
+    return () => {
+      isActive = false
+      window.clearInterval(interval)
+    }
+  }, [])
+
+  if (!latestVersion) return null
+
+  return (
+    <div
+      className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3 text-blue-950 shadow-sm"
+      role="status"
+      aria-live="polite"
+    >
+      <div className="min-w-0">
+        <p className="text-sm font-black">The app has been updated</p>
+        <p className="mt-0.5 text-xs font-semibold text-blue-800">
+          Refresh to load the latest version and fixes.
+        </p>
+      </div>
+      <button
+        type="button"
+        onClick={() => refreshAndRestorePage(currentPage)}
+        className="inline-flex min-h-9 items-center gap-2 rounded-xl bg-blue-700 px-3 py-2 text-xs font-black text-white shadow-sm transition hover:bg-blue-800"
+      >
+        <RefreshCw className="h-4 w-4" aria-hidden="true" />
+        Refresh app
+      </button>
+    </div>
+  )
+}
+
 export default function App() {
   const [isCustomerPortalActive, setIsCustomerPortalActive] = useState(() => {
     try {
@@ -2357,6 +2442,7 @@ export default function App() {
   const [inventoryValuations, setInventoryValuations] = useState<
     Record<string, Record<string, unknown>>
   >({});
+  const [inventoryValueDate, setInventoryValueDate] = useState("");
   const [inventoryItemDetails, setInventoryItemDetails] = useState<
     Record<string, Record<string, unknown>>
   >({});
@@ -2734,6 +2820,7 @@ export default function App() {
       "accounting",
       "accounting-expenses",
       "accounting-customers",
+      "accounting-inventory-value",
       "customer-payment-links",
     ].includes(pageId),
   );
@@ -2766,6 +2853,13 @@ export default function App() {
     canReadAccounting && effectiveAllowedPageIds.includes("accounting-expenses");
   const canReadAccountingCustomers =
     canReadAccounting && effectiveAllowedPageIds.includes("accounting-customers");
+  const canReadAccountingInventoryValue =
+    canReadAccounting &&
+    effectiveAllowedPageIds.some((pageId) =>
+      ["accounting-inventory-value", "accounting-inventory-value-items"].includes(
+        pageId,
+      ),
+    );
   const canReadCustomers =
     canReadSales || canReadReceiving || canReadEmailList || canReadAccounting;
   const canManageCustomerStatements =
@@ -5593,6 +5687,7 @@ export default function App() {
       itemCount: number;
       pricedItemCount: number;
       unpricedItemCount: number;
+      items?: Array<Record<string, unknown>>;
     },
   ) {
     const savedValuation = await saveInventoryValuation({
@@ -9576,6 +9671,17 @@ export default function App() {
             },
           ]}
           actions={[
+            canReadAccountingInventoryValue
+              ? {
+                  icon: Database,
+                  label: "Inventory value",
+                  title: "Inventory Valuation",
+                  description:
+                    "Review total on-hand inventory value and compare saved daily snapshots.",
+                  tone: "dispatch",
+                  onClick: () => setCurrentPage("accounting-inventory-value"),
+                }
+              : null,
             canReadAccountingExpenses
               ? {
                   icon: ReceiptText,
@@ -10810,6 +10916,42 @@ export default function App() {
           />
         );
 
+      case "accounting-inventory-value":
+        return canReadAccountingInventoryValue ? (
+          <InventoryPage
+            valueOnly
+            removedItemNumbers={inventorySettings.removedItemNumbers}
+            customItems={inventorySettings.customItems || []}
+            deliveries={deliveries}
+            inventoryCounts={inventoryCounts}
+            inventoryItemDetails={inventoryItemDetails}
+            inventoryValuations={inventoryValuations}
+            selectedValuationDate={inventoryValueDate}
+            onSelectedValuationDateChange={setInventoryValueDate}
+            currentUser={currentUserCreator}
+            onSaveInventoryValuation={handleSaveInventoryValuation}
+            onPageChange={setCurrentPage}
+          />
+        ) : null;
+
+      case "accounting-inventory-value-items":
+        return canReadAccountingInventoryValue ? (
+          <InventoryPage
+            valueItemsOnly
+            removedItemNumbers={inventorySettings.removedItemNumbers}
+            customItems={inventorySettings.customItems || []}
+            deliveries={deliveries}
+            inventoryCounts={inventoryCounts}
+            inventoryItemDetails={inventoryItemDetails}
+            inventoryValuations={inventoryValuations}
+            selectedValuationDate={inventoryValueDate}
+            onSelectedValuationDateChange={setInventoryValueDate}
+            currentUser={currentUserCreator}
+            onSaveInventoryValuation={handleSaveInventoryValuation}
+            onPageChange={setCurrentPage}
+          />
+        ) : null;
+
       case "accounting-expenses":
         return canReadAccountingExpenses ? (
           <AccountingPage
@@ -11222,6 +11364,8 @@ export default function App() {
                   {syncError}
                 </div>
               ) : null}
+
+              <AppUpdateNotice currentPage={currentPage} />
 
               {isLoading ? (
                 <RecordsLoadingStatus

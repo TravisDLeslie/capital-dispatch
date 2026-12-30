@@ -750,7 +750,8 @@ service cloud.firestore {
           "capturedAt",
           "capturedById",
           "capturedByName",
-          "capturedByEmail"
+          "capturedByEmail",
+          "items"
         ]) &&
         request.resource.data.date == valuationDate &&
         request.resource.data.date is string &&
@@ -764,6 +765,8 @@ service cloud.firestore {
         request.resource.data.unpricedItemCount >= 0 &&
         request.resource.data.capturedById == request.auth.uid &&
         request.resource.data.capturedByEmail == request.auth.token.email &&
+        request.resource.data.items is list &&
+        request.resource.data.items.size() <= 10000 &&
         request.resource.data.capturedAt == request.time;
       allow delete: if isAdmin();
     }

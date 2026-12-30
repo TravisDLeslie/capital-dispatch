@@ -1984,6 +1984,156 @@ function AddInventoryItemModal({
   );
 }
 
+function InventoryValueSummary({
+  selectedValuation,
+  selectedValuationDate,
+  todayDateKey,
+  valuationDateOptions,
+  onChangeDate,
+  isTopValueOpen = false,
+  onToggleTopItems,
+}) {
+  return (
+    <section
+      className="mt-4 rounded-2xl border border-slate-200 bg-slate-50/80 px-4 py-3 shadow-sm"
+      title="Daily totals are saved from on-hand counts and last purchase prices."
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-indigo-100 bg-white text-indigo-600">
+            <DollarSign className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <p className="text-[10px] font-black uppercase tracking-[0.14em] text-slate-500">
+                Inventory value
+              </p>
+                {typeof onToggleTopItems === "function" ? (
+                  <button
+                    type="button"
+                    onClick={onToggleTopItems}
+                    aria-expanded={isTopValueOpen}
+                    className="inline-flex items-center gap-1 rounded-lg px-1 text-lg font-black text-slate-950 transition hover:bg-indigo-50 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+                    title="Show the top 20 inventory items by current value"
+                  >
+                    {selectedValuation
+                      ? formatCurrency(selectedValuation.totalValue)
+                      : "—"}
+                    <ChevronDown
+                      className={`h-4 w-4 text-indigo-500 transition-transform ${
+                        isTopValueOpen ? "rotate-180" : ""
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </button>
+                ) : (
+                  <p className="text-lg font-black text-slate-950">
+                    {selectedValuation
+                      ? formatCurrency(selectedValuation.totalValue)
+                      : "—"}
+                  </p>
+                )}
+            </div>
+            <p className="text-xs font-semibold text-slate-500">
+              {selectedValuation
+                ? `${numberFormatter.format(selectedValuation.pricedItemCount)} priced · ${numberFormatter.format(selectedValuation.unpricedItemCount)} awaiting price`
+                : "No saved valuation for this date yet."}
+            </p>
+          </div>
+        </div>
+        <label className="flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.12em] text-slate-500">
+          <span className="hidden sm:inline">View date</span>
+          <select
+            value={selectedValuationDate}
+            onChange={(event) => onChangeDate(event.target.value)}
+            className="h-9 min-w-40 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-black normal-case tracking-normal text-slate-950 outline-none focus:border-indigo-300 focus:ring-4 focus:ring-indigo-100"
+          >
+            {valuationDateOptions.map((dateKey) => (
+              <option key={dateKey} value={dateKey}>
+                {dateKey === todayDateKey
+                  ? `Today · ${formatValuationDate(dateKey)}`
+                  : formatValuationDate(dateKey)}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+    </section>
+  );
+}
+
+function InventoryValueHistory({
+  valuationDateOptions,
+  todayDateKey,
+  currentInventoryValuation,
+  inventoryValuations,
+  selectedValuationDate,
+  onSelectDate,
+}) {
+  const history = valuationDateOptions
+    .map((dateKey) => ({
+      dateKey,
+      valuation:
+        dateKey === todayDateKey
+          ? currentInventoryValuation
+          : inventoryValuations?.[dateKey],
+    }))
+    .filter(({ valuation }) => valuation);
+
+  return (
+    <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 className="text-lg font-black text-slate-950">Daily value history</h2>
+          <p className="mt-1 text-sm font-semibold text-slate-500">
+            Each day’s on-hand value is saved as a snapshot for accounting.
+          </p>
+        </div>
+        <span className="text-xs font-black uppercase tracking-[0.12em] text-slate-400">
+          {history.length} {history.length === 1 ? "day" : "days"}
+        </span>
+      </div>
+
+      <div className="mt-4 divide-y divide-slate-100 rounded-xl border border-slate-100">
+        {history.map(({ dateKey, valuation }) => {
+          const isSelected = dateKey === selectedValuationDate;
+          const isToday = dateKey === todayDateKey;
+          return (
+            <button
+              key={dateKey}
+              type="button"
+              onClick={() => onSelectDate(dateKey)}
+              className={`flex w-full flex-wrap items-center justify-between gap-3 px-3 py-3 text-left transition first:rounded-t-xl last:rounded-b-xl sm:px-4 ${
+                isSelected
+                  ? "bg-indigo-50/70"
+                  : "bg-white hover:bg-slate-50"
+              }`}
+            >
+              <div className="min-w-0">
+                <p className="font-black text-slate-950">
+                  {isToday ? "Today" : formatValuationDate(dateKey)}
+                  {isToday ? (
+                    <span className="ml-2 text-xs font-bold text-slate-400">
+                      {formatValuationDate(dateKey)}
+                    </span>
+                  ) : null}
+                </p>
+                <p className="mt-1 text-xs font-semibold text-slate-500">
+                  {numberFormatter.format(valuation.pricedItemCount)} priced · {numberFormatter.format(valuation.unpricedItemCount)} awaiting price
+                  {isToday ? " · Live today" : valuation.capturedByName ? ` · ${valuation.capturedByName}` : ""}
+                </p>
+              </div>
+              <p className="text-lg font-black text-indigo-700">
+                {formatCurrency(valuation.totalValue)}
+              </p>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 /**
  * @param {{
  *   removedItemNumbers?: string[];
@@ -1992,13 +2142,17 @@ function AddInventoryItemModal({
  *   inventoryCounts?: Record<string, Record<string, any>>;
  *   inventoryItemDetails?: Record<string, Record<string, any>>;
  *   inventoryValuations?: Record<string, Record<string, any>>;
+ *   selectedValuationDate?: string;
+ *   onSelectedValuationDateChange?: (date: string) => void;
+ *   valueOnly?: boolean;
+ *   valueItemsOnly?: boolean;
  *   currentUser?: Record<string, any> | null;
  *   canManage?: boolean;
  *   canUpdateInventory?: boolean;
  *   onSaveRemovedItemNumbers?: (itemNumbers: string[]) => Promise<unknown>;
  *   onSaveCustomItems?: (items: Array<Record<string, any>>) => Promise<unknown>;
  *   onSaveInventoryCount?: (count: { itemNumber: string; description: string; onHand: number }) => Promise<unknown>;
- *   onSaveInventoryValuation?: (valuation: { date: string; totalValue: number; itemCount: number; pricedItemCount: number; unpricedItemCount: number }) => Promise<unknown>;
+ *   onSaveInventoryValuation?: (valuation: { date: string; totalValue: number; itemCount: number; pricedItemCount: number; unpricedItemCount: number; items?: Array<Record<string, any>> }) => Promise<unknown>;
  *   onLoadInventoryCountHistory?: (itemNumber: string) => Promise<Array<Record<string, any>>>;
  *   onSaveInventoryItemDetails?: (details: { itemNumber: string; locationDescription: string; locationNote: string; existingPhotos: Array<Record<string, any>>; photoFiles: File[] }) => Promise<unknown>;
  *   onPageChange?: (pageId: string) => void;
@@ -2011,6 +2165,10 @@ export default function InventoryPage({
   inventoryCounts = {},
   inventoryItemDetails = {},
   inventoryValuations = {},
+  selectedValuationDate: selectedValuationDateProp = "",
+  onSelectedValuationDateChange,
+  valueOnly = false,
+  valueItemsOnly = false,
   currentUser = null,
   canManage = false,
   canUpdateInventory = false,
@@ -2039,7 +2197,15 @@ export default function InventoryPage({
   const [isSavingBulkKeywords, setIsSavingBulkKeywords] = useState(false);
   const [isBulkTagPanelOpen, setIsBulkTagPanelOpen] = useState(false);
   const todayDateKey = getLocalDateKey();
-  const [selectedValuationDate, setSelectedValuationDate] = useState(todayDateKey);
+  const [localSelectedValuationDate, setLocalSelectedValuationDate] =
+    useState(todayDateKey);
+  const selectedValuationDate = selectedValuationDateProp || localSelectedValuationDate;
+  const setSelectedValuationDate = (date) => {
+    setLocalSelectedValuationDate(date);
+    onSelectedValuationDateChange?.(date);
+  };
+  const [isTopValueOpen, setIsTopValueOpen] = useState(false);
+  const [inventoryValueItemQuery, setInventoryValueItemQuery] = useState("");
   const savedValuationSignatureRef = useRef("");
   const [page, setPage] = useState(1);
   const baseInventoryItems = useMemo(() => {
@@ -2165,6 +2331,67 @@ export default function InventoryPage({
       unpricedItemCount: countableItems.length - pricedItems.length,
     };
   }, [allInventoryItems]);
+  const valueRankedItems = useMemo(
+    () =>
+      allInventoryItems
+        .filter((item) => !item.nonStocked)
+        .map((item) => ({ ...item, inventoryValue: getInventoryValue(item) }))
+        .filter(
+          (item) => Number.isFinite(item.inventoryValue),
+        )
+        .sort(
+          (firstItem, secondItem) =>
+            secondItem.inventoryValue - firstItem.inventoryValue,
+        ),
+    [allInventoryItems],
+  );
+  const inventoryValueSnapshotItems = useMemo(
+    () =>
+      valueRankedItems.map((item) => ({
+        itemNumber: String(item.itemNumber || "").trim(),
+        description: String(item.description || "").trim(),
+        productName: String(item.productName || "").trim(),
+        onHand: Number(item.onHand) || 0,
+        unit: normalizeInventoryUnit(item.unit),
+        value: Number(item.inventoryValue) || 0,
+      })),
+    [valueRankedItems],
+  );
+  const selectedValueItems = useMemo(() => {
+    if (selectedValuationDate === todayDateKey) return valueRankedItems;
+
+    return (inventoryValuations?.[selectedValuationDate]?.items || [])
+      .map((item) => ({
+        ...item,
+        onHand: Number(item.onHand) || 0,
+        unit: normalizeInventoryUnit(item.unit),
+        inventoryValue: Number(item.value ?? item.inventoryValue),
+      }))
+      .filter((item) => Number.isFinite(item.inventoryValue))
+      .sort(
+        (firstItem, secondItem) =>
+          secondItem.inventoryValue - firstItem.inventoryValue,
+      );
+  }, [inventoryValuations, selectedValuationDate, todayDateKey, valueRankedItems]);
+  const topValueItems = useMemo(
+    () => selectedValueItems.filter((item) => item.inventoryValue > 0).slice(0, 20),
+    [selectedValueItems],
+  );
+  const filteredValueItems = useMemo(() => {
+    const normalizedQuery = normalize(inventoryValueItemQuery);
+    if (!normalizedQuery) return selectedValueItems;
+
+    return selectedValueItems.filter((item) =>
+      [
+        item.itemNumber,
+        item.description,
+        item.productName,
+        ...(Array.isArray(item.tags) ? item.tags : [item.tags]),
+      ]
+        .map(normalize)
+        .some((value) => value.includes(normalizedQuery)),
+    );
+  }, [inventoryValueItemQuery, selectedValueItems]);
   const valuationDateOptions = useMemo(() => {
     const dates = new Set([todayDateKey, ...Object.keys(inventoryValuations || {})]);
     return Array.from(dates).sort((firstDate, secondDate) =>
@@ -2190,6 +2417,9 @@ export default function InventoryPage({
       currentInventoryValuation.itemCount,
       currentInventoryValuation.pricedItemCount,
       currentInventoryValuation.unpricedItemCount,
+      inventoryValueSnapshotItems
+        .map((item) => `${item.itemNumber}:${item.onHand}:${item.value}`)
+        .join(","),
     ].join("|");
     if (savedValuationSignatureRef.current === signature) return undefined;
     savedValuationSignatureRef.current = signature;
@@ -2197,6 +2427,7 @@ export default function InventoryPage({
     onSaveInventoryValuation({
       date: todayDateKey,
       ...currentInventoryValuation,
+      items: inventoryValueSnapshotItems,
       currentUser,
     }).catch(() => {
       if (savedValuationSignatureRef.current === signature) {
@@ -2208,6 +2439,7 @@ export default function InventoryPage({
     allInventoryItems.length,
     currentInventoryValuation,
     currentUser,
+    inventoryValueSnapshotItems,
     onSaveInventoryValuation,
     todayDateKey,
   ]);
@@ -2725,6 +2957,266 @@ export default function InventoryPage({
     );
   }
 
+  if (valueItemsOnly) {
+    return (
+      <PageContainer>
+        <Breadcrumbs
+          items={[
+            { label: "Accounting", onClick: () => onPageChange?.("accounting") },
+            {
+              label: "Inventory value",
+              onClick: () => onPageChange?.("accounting-inventory-value"),
+            },
+            { label: "All items" },
+          ]}
+        />
+
+        <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="text-xs font-black uppercase tracking-[0.18em] text-[#FC2C38]">
+                Accounting · Inventory value
+              </p>
+              <h1 className="mt-2 text-3xl font-black tracking-tight text-slate-950 sm:text-4xl">
+                All item values
+              </h1>
+              <p className="mt-2 max-w-2xl text-sm font-semibold leading-6 text-slate-500 sm:text-base">
+                {selectedValuationDate === todayDateKey
+                  ? "Current on-hand values"
+                  : `Saved values for ${formatValuationDate(selectedValuationDate)}`} sorted from highest to lowest. Search by item number, description, product name, or tag.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.12em] text-slate-500">
+                <span className="hidden sm:inline">View date</span>
+                <select
+                  value={selectedValuationDate}
+                  onChange={(event) => setSelectedValuationDate(event.target.value)}
+                  className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs font-black normal-case tracking-normal text-slate-950 outline-none focus:border-indigo-300 focus:ring-4 focus:ring-indigo-100"
+                >
+                  {valuationDateOptions.map((dateKey) => (
+                    <option key={dateKey} value={dateKey}>
+                      {dateKey === todayDateKey
+                        ? `Today · ${formatValuationDate(dateKey)}`
+                        : formatValuationDate(dateKey)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                onClick={() => onPageChange?.("accounting-inventory-value")}
+                className="h-10 rounded-xl border border-slate-200 px-4 text-sm font-black text-slate-700 transition hover:bg-slate-50"
+              >
+                Back to summary
+              </button>
+            </div>
+          </div>
+
+          <label className="relative mt-5 block">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400"
+              aria-hidden="true"
+            />
+            <input
+              value={inventoryValueItemQuery}
+              onChange={(event) => setInventoryValueItemQuery(event.target.value)}
+              placeholder="Search item number, description, or tag…"
+              className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-3 text-sm font-semibold text-slate-950 outline-none transition placeholder:text-slate-400 focus:border-indigo-300 focus:bg-white focus:ring-4 focus:ring-indigo-100"
+            />
+          </label>
+        </section>
+
+        <section className="mt-5 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3 sm:px-5">
+            <p className="text-sm font-black text-slate-950">
+              {numberFormatter.format(filteredValueItems.length)} items
+            </p>
+            <p className="text-xs font-semibold text-slate-500">
+              {formatCurrency(
+                filteredValueItems.reduce(
+                  (total, item) => total + item.inventoryValue,
+                  0,
+                ),
+              )} total shown
+            </p>
+          </div>
+          <div className="hidden grid-cols-[auto_minmax(0,1fr)_auto_auto] gap-4 border-b border-slate-100 px-4 py-2 text-[10px] font-black uppercase tracking-[0.12em] text-slate-400 sm:grid sm:px-5">
+            <span>#</span>
+            <span>Item</span>
+            <span>On hand</span>
+            <span className="text-right">Current value</span>
+          </div>
+          {filteredValueItems.map((item, index) => (
+            <div
+              key={`${item.itemNumber}-${index}`}
+              className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-b border-slate-100 px-4 py-3 last:border-b-0 sm:grid-cols-[auto_minmax(0,1fr)_auto_auto] sm:gap-4 sm:px-5"
+            >
+              <span className="w-5 text-xs font-black text-slate-400">
+                {index + 1}
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-black text-slate-950">
+                  {item.itemNumber} · {item.description || "No description"}
+                </p>
+                {item.productName ? (
+                  <p className="mt-0.5 truncate text-xs font-semibold text-slate-500">
+                    {item.productName}
+                  </p>
+                ) : null}
+                <p className="mt-0.5 text-xs font-semibold text-slate-500 sm:hidden">
+                  {formatQuantity(item.onHand, item.unit)}
+                </p>
+              </div>
+              <span className="hidden whitespace-nowrap text-xs font-black text-slate-600 sm:inline">
+                {formatQuantity(item.onHand, item.unit)}
+              </span>
+              <span className="whitespace-nowrap text-sm font-black text-indigo-700">
+                {formatCurrency(item.inventoryValue)}
+              </span>
+            </div>
+          ))}
+          {!filteredValueItems.length ? (
+            <p className="px-5 py-8 text-center text-sm font-semibold text-slate-500">
+              {selectedValuationDate !== todayDateKey &&
+              !selectedValueItems.length
+                ? "No item-level breakdown was saved for this date. New daily snapshots will include it."
+                : "No priced inventory items match that search."}
+            </p>
+          ) : null}
+        </section>
+      </PageContainer>
+    );
+  }
+
+  if (valueOnly) {
+    return (
+      <PageContainer>
+        <Breadcrumbs
+          items={[
+            { label: "Accounting", onClick: () => onPageChange?.("accounting") },
+            { label: "Inventory value" },
+          ]}
+        />
+
+        <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+          <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
+            <div>
+              <p className="text-xs font-black uppercase tracking-[0.18em] text-[#FC2C38]">
+                Accounting · Inventory
+              </p>
+              <h1 className="mt-2 text-3xl font-black tracking-tight text-slate-950 sm:text-4xl">
+                Inventory value
+              </h1>
+              <p className="mt-2 max-w-2xl text-sm font-semibold leading-6 text-slate-500 sm:text-base">
+                Review the dollar value of on-hand inventory by day. Items without a
+                compatible purchase price are listed separately and excluded from the
+                total.
+              </p>
+            </div>
+            <div className="shrink-0 rounded-2xl border border-indigo-100 bg-indigo-50/60 px-5 py-4 md:min-w-56 md:text-right">
+              <p className="text-[10px] font-black uppercase tracking-[0.16em] text-indigo-500">
+                Today&apos;s total
+              </p>
+              <p className="mt-1 text-3xl font-black tracking-tight text-indigo-950 sm:text-4xl">
+                {formatCurrency(currentInventoryValuation.totalValue)}
+              </p>
+              <p className="mt-1 text-xs font-semibold text-indigo-700/70">
+                {numberFormatter.format(currentInventoryValuation.pricedItemCount)} priced items
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <InventoryValueSummary
+          selectedValuation={selectedValuation}
+          selectedValuationDate={selectedValuationDate}
+          todayDateKey={todayDateKey}
+          valuationDateOptions={valuationDateOptions}
+          onChangeDate={setSelectedValuationDate}
+          isTopValueOpen={isTopValueOpen}
+          onToggleTopItems={() => setIsTopValueOpen((isOpen) => !isOpen)}
+        />
+        {isTopValueOpen ? (
+          <section className="mt-3 rounded-2xl border border-indigo-100 bg-indigo-50/40 p-4 shadow-sm sm:p-5">
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <h2 className="text-base font-black text-slate-950">
+                  Top 20 items by {selectedValuationDate === todayDateKey
+                    ? "today's value"
+                    : formatValuationDate(selectedValuationDate)}
+                </h2>
+                <p className="mt-1 text-xs font-semibold text-slate-500">
+                  Sorted from the highest dollar value on hand for the selected day.
+                </p>
+              </div>
+              <div className="flex items-center gap-3">
+                <span className="text-xs font-black uppercase tracking-[0.12em] text-indigo-500">
+                  {topValueItems.length} shown
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onPageChange?.("accounting-inventory-value-items")}
+                  className="rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-xs font-black text-indigo-700 transition hover:bg-indigo-50"
+                >
+                  View all
+                </button>
+              </div>
+            </div>
+            <div className="mt-4 overflow-hidden rounded-xl border border-indigo-100 bg-white">
+              <div className="hidden grid-cols-[auto_minmax(0,1fr)_auto_auto] gap-3 border-b border-slate-100 px-3 py-2 text-[10px] font-black uppercase tracking-[0.12em] text-slate-400 sm:grid sm:px-4">
+                <span>#</span>
+                <span>Item</span>
+                <span>On hand</span>
+                <span className="text-right">Value</span>
+              </div>
+              {topValueItems.map((item, index) => (
+                <div
+                  key={`${item.itemNumber}-${index}`}
+                  className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-b border-slate-100 px-3 py-3 last:border-b-0 sm:grid-cols-[auto_minmax(0,1fr)_auto_auto] sm:px-4"
+                >
+                  <span className="w-5 text-xs font-black text-slate-400">
+                    {index + 1}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-black text-slate-950">
+                      {item.itemNumber} · {item.description || "No description"}
+                    </p>
+                    <p className="mt-0.5 text-xs font-semibold text-slate-500 sm:hidden">
+                      {formatQuantity(item.onHand, item.unit)}
+                    </p>
+                  </div>
+                  <span className="hidden whitespace-nowrap text-xs font-black text-slate-600 sm:inline">
+                    {formatQuantity(item.onHand, item.unit)}
+                  </span>
+                  <span className="whitespace-nowrap text-sm font-black text-indigo-700">
+                    {formatCurrency(item.inventoryValue)}
+                  </span>
+                </div>
+              ))}
+              {!topValueItems.length ? (
+                <p className="px-4 py-5 text-sm font-semibold text-slate-500">
+                  {selectedValuationDate !== todayDateKey &&
+                  !selectedValueItems.length
+                    ? "No item-level breakdown was saved for this date. New daily snapshots will include it."
+                    : "No priced inventory items are available yet."}
+                </p>
+              ) : null}
+            </div>
+          </section>
+        ) : null}
+        <InventoryValueHistory
+          valuationDateOptions={valuationDateOptions}
+          todayDateKey={todayDateKey}
+          currentInventoryValuation={currentInventoryValuation}
+          inventoryValuations={inventoryValuations}
+          selectedValuationDate={selectedValuationDate}
+          onSelectDate={setSelectedValuationDate}
+        />
+      </PageContainer>
+    );
+  }
+
   return (
     <PageContainer>
       <Breadcrumbs
@@ -2769,52 +3261,6 @@ export default function InventoryPage({
               </div>
             ))}
           </div>
-        </div>
-      </section>
-
-      <section
-        className="mt-4 rounded-2xl border border-slate-200 bg-slate-50/80 px-4 py-3 shadow-sm"
-        title="Daily totals are saved from on-hand counts and last purchase prices."
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-indigo-100 bg-white text-indigo-600">
-              <DollarSign className="h-4 w-4" aria-hidden="true" />
-            </span>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                <p className="text-[10px] font-black uppercase tracking-[0.14em] text-slate-500">
-                  Inventory value
-                </p>
-                <p className="text-lg font-black text-slate-950">
-                  {selectedValuation
-                    ? formatCurrency(selectedValuation.totalValue)
-                    : "—"}
-                </p>
-              </div>
-              <p className="text-xs font-semibold text-slate-500">
-                {selectedValuation
-                  ? `${numberFormatter.format(selectedValuation.pricedItemCount)} priced · ${numberFormatter.format(selectedValuation.unpricedItemCount)} awaiting price`
-                  : "No saved valuation for this date yet."}
-              </p>
-            </div>
-          </div>
-          <label className="flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.12em] text-slate-500">
-            <span className="hidden sm:inline">View date</span>
-            <select
-              value={selectedValuationDate}
-              onChange={(event) => setSelectedValuationDate(event.target.value)}
-              className="h-9 min-w-40 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-black normal-case tracking-normal text-slate-950 outline-none focus:border-indigo-300 focus:ring-4 focus:ring-indigo-100"
-            >
-              {valuationDateOptions.map((dateKey) => (
-                <option key={dateKey} value={dateKey}>
-                  {dateKey === todayDateKey
-                    ? `Today · ${formatValuationDate(dateKey)}`
-                    : formatValuationDate(dateKey)}
-                </option>
-              ))}
-            </select>
-          </label>
         </div>
       </section>
 

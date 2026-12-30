@@ -298,6 +298,8 @@ function getCurrentPageLabel(currentPage) {
     currentPage === "accounting" ||
     currentPage === "accounting-expenses" ||
     currentPage === "accounting-customers" ||
+    currentPage === "accounting-inventory-value" ||
+    currentPage === "accounting-inventory-value-items" ||
     currentPage === "customer-payment-links"
   ) {
     return "Accounting";
@@ -426,6 +428,8 @@ function getCurrentPageGroup(currentPage) {
     currentPage === "accounting" ||
     currentPage === "accounting-expenses" ||
     currentPage === "accounting-customers" ||
+    currentPage === "accounting-inventory-value" ||
+    currentPage === "accounting-inventory-value-items" ||
     currentPage === "customer-payment-links"
   ) {
     return "Accounting";
@@ -799,6 +803,13 @@ export default function AppHeader({
       !allowedPageIds || allowedPageIds.includes(pageId);
 
     return [
+      pageAllowed("accounting-inventory-value")
+        ? {
+            id: "accounting-inventory-value",
+            label: "Inventory value",
+            pageId: "accounting-inventory-value",
+          }
+        : null,
       pageAllowed("accounting-expenses")
         ? {
             id: "accounting-expenses",
@@ -1030,6 +1041,8 @@ export default function AppHeader({
                 "accounting",
                 "accounting-expenses",
                 "accounting-customers",
+                "accounting-inventory-value",
+                "accounting-inventory-value-items",
                 "customer-payment-links",
               ].includes(pageId),
             )) ||
