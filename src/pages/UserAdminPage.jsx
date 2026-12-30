@@ -600,6 +600,10 @@ function getWorkView(user) {
     return user.workView;
   }
 
+  if (String(user.email || "").trim().toLowerCase() === "travis@capitallumber.co") {
+    return "main";
+  }
+
   if (
     ["driver", "sales", "receiving", "south", "delivery", "accounting"].includes(
       user.role,

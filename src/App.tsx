@@ -187,6 +187,14 @@ import {
   saveInventorySettings,
   subscribeToInventorySettings,
 } from "./utils/inventorySettingsStorage";
+import {
+  saveInventoryCount,
+  subscribeToInventoryCounts,
+} from "./utils/inventoryCountStorage";
+import {
+  saveInventoryItemDetails,
+  subscribeToInventoryItemDetails,
+} from "./utils/inventoryItemDetailsStorage";
 import { capitalLumberAddress } from "./data/options";
 import { formatCustomerName } from "./utils/textFormatters";
 import {
@@ -1429,6 +1437,10 @@ function getWorkView(userProfile: UserProfile | null, role: string) {
     return profileWorkView;
   }
 
+  if (isSuperAdminEmail(userProfile?.email)) {
+    return "main";
+  }
+
   if (
     ["driver", "sales", "receiving", "south", "delivery", "accounting", "supplier"].includes(
       role,
@@ -2335,6 +2347,12 @@ export default function App() {
     useState<VendorSettings>(defaultVendorSettings);
   const [inventorySettings, setInventorySettings] =
     useState<InventorySettings>(defaultInventorySettings);
+  const [inventoryCounts, setInventoryCounts] = useState<
+    Record<string, Record<string, unknown>>
+  >({});
+  const [inventoryItemDetails, setInventoryItemDetails] = useState<
+    Record<string, Record<string, unknown>>
+  >({});
   const isReconcilingSouthCheckInsRef = useRef(false);
   const isMigratingVendorReturnsRef = useRef(false);
   const [editingDeliveryId, setEditingDeliveryId] =
@@ -3120,6 +3138,7 @@ export default function App() {
           photoURL: currentUser.photoURL || "",
           role: "superAdmin",
           status: "approved",
+          workView: "main",
         });
       } else {
         setSyncError(
@@ -3195,6 +3214,7 @@ export default function App() {
               photoURL: currentUser.photoURL || "",
               role: "superAdmin",
               status: "approved",
+              workView: "main",
             });
             setSyncError("");
           } else {
@@ -3331,6 +3351,42 @@ export default function App() {
       },
       (error: Error) => {
         console.error("Unable to sync inventory settings:", error);
+        reportBackgroundSyncError(error);
+      },
+    );
+  }, [canReadDocuments, isApproved]);
+
+  useEffect(() => {
+    if (!isApproved || !canReadDocuments) {
+      setInventoryCounts({});
+      return () => {};
+    }
+
+    return subscribeToInventoryCounts(
+      (savedInventoryCounts: Record<string, Record<string, unknown>>) => {
+        setInventoryCounts(savedInventoryCounts);
+        setSyncError("");
+      },
+      (error: Error) => {
+        console.error("Unable to sync inventory counts:", error);
+        reportBackgroundSyncError(error);
+      },
+    );
+  }, [canReadDocuments, isApproved]);
+
+  useEffect(() => {
+    if (!isApproved || !canReadDocuments) {
+      setInventoryItemDetails({});
+      return () => {};
+    }
+
+    return subscribeToInventoryItemDetails(
+      (savedInventoryItemDetails: Record<string, Record<string, unknown>>) => {
+        setInventoryItemDetails(savedInventoryItemDetails);
+        setSyncError("");
+      },
+      (error: Error) => {
+        console.error("Unable to sync inventory location guides:", error);
         reportBackgroundSyncError(error);
       },
     );
@@ -5479,6 +5535,48 @@ export default function App() {
 
     setInventorySettings(savedInventorySettings);
     setSyncError("");
+  }
+
+  async function handleSaveInventoryCount(
+    inventoryCount: {
+      itemNumber: string;
+      description: string;
+      onHand: number;
+    },
+  ) {
+    const savedCount = await saveInventoryCount({
+      ...inventoryCount,
+      currentUser: currentUserCreator,
+    });
+
+    setInventoryCounts((currentCounts) => ({
+      ...currentCounts,
+      [String(savedCount.itemKey)]: savedCount,
+    }));
+    setSyncError("");
+    return savedCount;
+  }
+
+  async function handleSaveInventoryItemDetails(
+    inventoryItemDetailsUpdate: {
+      itemNumber: string;
+      locationDescription: string;
+      locationNote: string;
+      existingPhotos: Array<Record<string, unknown>>;
+      photoFiles: File[];
+    },
+  ) {
+    const savedDetails = await saveInventoryItemDetails({
+      ...inventoryItemDetailsUpdate,
+      currentUser: currentUserCreator,
+    });
+
+    setInventoryItemDetails((currentDetails) => ({
+      ...currentDetails,
+      [String(savedDetails.itemKey)]: savedDetails,
+    }));
+    setSyncError("");
+    return savedDetails;
   }
 
   async function handleEnsureMonthlyPaymentLinks(month: string) {
@@ -10889,9 +10987,14 @@ export default function App() {
           <InventoryPage
             removedItemNumbers={inventorySettings.removedItemNumbers}
             customItems={inventorySettings.customItems || []}
+            inventoryCounts={inventoryCounts}
+            inventoryItemDetails={inventoryItemDetails}
             canManage={["superAdmin", "admin"].includes(effectiveUserRole)}
+            canUpdateInventory={isApproved}
             onSaveRemovedItemNumbers={handleSaveRemovedInventoryItems}
             onSaveCustomItems={handleSaveCustomInventoryItems}
+            onSaveInventoryCount={handleSaveInventoryCount}
+            onSaveInventoryItemDetails={handleSaveInventoryItemDetails}
             onPageChange={setCurrentPage}
           />
         ) : null;

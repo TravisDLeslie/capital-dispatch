@@ -3,8 +3,10 @@ import {
   Boxes,
   ChevronLeft,
   ChevronRight,
+  ClipboardCheck,
   Database,
   Image as ImageIcon,
+  MapPin,
   LoaderCircle,
   PackageCheck,
   Pencil,
@@ -19,6 +21,7 @@ import {
 
 import Breadcrumbs from "../components/Breadcrumbs";
 import PageContainer from "../components/PageContainer";
+import SearchableSelect from "../components/SearchableSelect";
 import { inventoryCatalogItems } from "../data/inventoryCatalog";
 import { uploadInventoryImage } from "../utils/inventoryImageStorage";
 
@@ -38,6 +41,9 @@ const groupFormatter = new Intl.Collator("en-US", {
   sensitivity: "base",
 });
 
+const DEFAULT_INVENTORY_LOCATION_NOTE =
+  "Check all locations for stock — stocked location, street, Building C, and inner yard.";
+
 function parseSearchAliases(value) {
   const entries = Array.isArray(value)
     ? value
@@ -56,6 +62,75 @@ function parseSearchAliases(value) {
 
 function formatNumber(value) {
   return Number.isFinite(value) ? numberFormatter.format(value) : "—";
+}
+
+function formatInventoryUpdate(value) {
+  const date = new Date(value || 0);
+  if (!Number.isFinite(date.getTime())) return "";
+
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(date);
+}
+
+function InventoryLocationGuide({ item }) {
+  const guide = item.inventoryGuide;
+  const photos = Array.isArray(guide?.locationPhotos)
+    ? guide.locationPhotos.filter((photo) => photo?.url).slice(0, 2)
+    : [];
+  const hasGuide = Boolean(
+    guide?.locationDescription || guide?.locationNote || photos.length,
+  );
+
+  if (!hasGuide) return null;
+
+  return (
+    <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-950">
+      <div className="flex items-center justify-between gap-3">
+        <p className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.12em] text-amber-700">
+          <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+          Internal location guide
+        </p>
+      </div>
+      {guide?.locationDescription ? (
+        <p className="mt-2 whitespace-pre-wrap text-xs font-bold leading-5 text-amber-950">
+          {guide.locationDescription}
+        </p>
+      ) : null}
+      {guide?.locationNote ? (
+        <p className="mt-2 whitespace-pre-wrap border-t border-amber-200 pt-2 text-xs font-semibold leading-5 text-amber-900">
+          <span className="font-black uppercase tracking-[0.08em] text-[10px] text-amber-700">
+            Notes: {" "}
+          </span>
+          {guide.locationNote}
+        </p>
+      ) : null}
+      {photos.length ? (
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          {photos.map((photo, index) => (
+            <a
+              key={`${photo.path || photo.url}-${index}`}
+              href={photo.url}
+              target="_blank"
+              rel="noreferrer"
+              className="block overflow-hidden rounded-lg border border-amber-200 bg-white"
+            >
+              <img
+                src={photo.url}
+                alt={`${item.itemNumber} location guide ${index + 1}`}
+                className="h-24 w-full object-cover"
+                loading="lazy"
+              />
+            </a>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 function compareItemNumbers(leftItem, rightItem) {
@@ -173,6 +248,9 @@ function InventoryRow({
             ) : null}
           </div>
         ) : null}
+        <InventoryLocationGuide
+          item={item}
+        />
       </td>
       <td className="px-4 py-4">
         <span
@@ -183,6 +261,14 @@ function InventoryRow({
         >
           {item.nonStocked ? "Non-stocked" : formatNumber(item.onHand)}
         </span>
+        {item.inventoryCount?.countedAt ? (
+          <p className="mt-2 max-w-40 text-[10px] font-bold leading-4 text-slate-500">
+            Counted {formatInventoryUpdate(item.inventoryCount.countedAt)}
+            {item.inventoryCount.countedByName
+              ? ` · ${item.inventoryCount.countedByName}`
+              : ""}
+          </p>
+        ) : null}
       </td>
       {canManage ? (
         <td className="px-4 py-4 text-right">
@@ -271,14 +357,17 @@ function InventoryCard({
                   {tag}
                 </span>
               ))}
-              {item.tags.length > 4 ? (
+          {item.tags.length > 4 ? (
                 <span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-black text-slate-500">
                   +{item.tags.length - 4}
                 </span>
-              ) : null}
-            </div>
           ) : null}
-        </div>
+          </div>
+        ) : null}
+        <InventoryLocationGuide
+          item={item}
+        />
+      </div>
       </div>
       <div className="mt-4 text-sm">
         <div
@@ -293,6 +382,14 @@ function InventoryCard({
           <p className="mt-1 font-black">
             {item.nonStocked ? "Non-stocked" : formatNumber(item.onHand)}
           </p>
+          {item.inventoryCount?.countedAt ? (
+            <p className="mt-2 text-[10px] font-bold leading-4 opacity-75">
+              Counted {formatInventoryUpdate(item.inventoryCount.countedAt)}
+              {item.inventoryCount.countedByName
+                ? ` · ${item.inventoryCount.countedByName}`
+                : ""}
+            </p>
+          ) : null}
         </div>
       </div>
       {canManage ? (
@@ -327,6 +424,453 @@ function InventoryCard({
   );
 }
 
+function UpdateInventoryModal({
+  items,
+  inventoryCounts,
+  inventoryItemDetails,
+  onClose,
+  onSave,
+}) {
+  const countableItems = useMemo(
+    () =>
+      items
+        .filter((item) => !item.nonStocked)
+        .sort((firstItem, secondItem) =>
+          compareItemNumbers(firstItem.itemNumber, secondItem.itemNumber),
+        ),
+    [items],
+  );
+  const [selectedOption, setSelectedOption] = useState("");
+  const [count, setCount] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const itemOptions = useMemo(
+    () =>
+      countableItems.map(
+        (item) => `${item.itemNumber} · ${item.description || "Unnamed item"}`,
+      ),
+    [countableItems],
+  );
+  const selectedItem = countableItems.find(
+    (item) =>
+      `${item.itemNumber} · ${item.description || "Unnamed item"}` ===
+      selectedOption,
+  );
+  const selectedCount = selectedItem
+    ? inventoryCounts?.[normalize(selectedItem.itemNumber)]
+    : null;
+  const selectedGuide = selectedItem
+    ? inventoryItemDetails?.[normalize(selectedItem.itemNumber)]
+    : null;
+  const currentOnHand = selectedCount?.onHand ?? selectedItem?.onHand;
+
+  function selectItem(nextOption) {
+    setSelectedOption(nextOption);
+    setErrorMessage("");
+    const nextItem = countableItems.find(
+      (item) =>
+        `${item.itemNumber} · ${item.description || "Unnamed item"}` ===
+        nextOption,
+    );
+    const nextCount = nextItem
+      ? inventoryCounts?.[normalize(nextItem.itemNumber)]?.onHand ??
+        nextItem.onHand
+      : "";
+    setCount(Number.isFinite(Number(nextCount)) ? String(nextCount) : "");
+  }
+
+  async function submitCount(event) {
+    event.preventDefault();
+    setErrorMessage("");
+
+    if (!selectedItem) {
+      setErrorMessage("Select an inventory item first.");
+      return;
+    }
+
+    const parsedCount = Number(count);
+    if (!Number.isFinite(parsedCount) || parsedCount < 0) {
+      setErrorMessage("Enter the current on-hand count.");
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      await onSave({
+        itemNumber: selectedItem.itemNumber,
+        description: selectedItem.description,
+        onHand: parsedCount,
+      });
+      onClose();
+    } catch (error) {
+      setErrorMessage(error?.message || "Unable to save this inventory count.");
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/65 p-0 backdrop-blur-sm sm:p-6">
+      <form
+        onSubmit={submitCount}
+        className="h-[100dvh] max-h-[100dvh] w-full overflow-y-auto rounded-none border border-slate-200 bg-white shadow-2xl sm:h-auto sm:max-h-[94vh] sm:max-w-2xl sm:rounded-3xl"
+      >
+        <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white px-4 py-4 sm:px-7">
+          <div>
+            <p className="text-[11px] font-black uppercase tracking-[0.18em] text-blue-600">
+              Inventory · Live count
+            </p>
+            <h2 className="mt-1 text-2xl font-black text-slate-950">
+              Update inventory
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 text-slate-500 transition hover:bg-slate-100 hover:text-slate-950"
+            aria-label="Close update inventory"
+          >
+            <X className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </header>
+
+        <div className="space-y-5 p-4 sm:p-7">
+          <div className="rounded-2xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm font-semibold leading-6 text-blue-900">
+            Select the item, enter what is physically on the ground, and save.
+            The app records the exact time and employee automatically.
+          </div>
+
+          <label className="block text-xs font-black uppercase tracking-[0.12em] text-slate-600">
+            Item
+            <SearchableSelect
+              id="inventory-count-item"
+              value={selectedOption}
+              options={itemOptions}
+              onChange={selectItem}
+              placeholder="Search item number or description…"
+              allowCustomValue
+              accent="blue"
+              className="mt-1.5"
+              inputBackgroundClassName="bg-white"
+            />
+          </label>
+
+          {selectedItem ? (
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+              <p className="text-xs font-black uppercase tracking-[0.12em] text-slate-500">
+                {selectedItem.itemNumber}
+              </p>
+              <p className="mt-1 font-black text-slate-950">
+                {selectedItem.description || "No description provided"}
+              </p>
+              <p className="mt-2 text-sm font-semibold text-slate-500">
+                Current recorded on hand: {formatNumber(Number(currentOnHand))}
+              </p>
+              {selectedCount?.countedAt ? (
+                <p className="mt-1 text-xs font-semibold text-slate-500">
+                  Last counted {formatInventoryUpdate(selectedCount.countedAt)}
+                  {selectedCount.countedByName
+                    ? ` by ${selectedCount.countedByName}`
+                    : ""}
+                </p>
+              ) : null}
+              <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-950">
+                <p className="text-[10px] font-black uppercase tracking-[0.12em] text-amber-700">
+                  Internal location guide
+                </p>
+                <p className="mt-1 whitespace-pre-wrap text-sm font-bold leading-5">
+                  {selectedGuide?.locationDescription ||
+                    DEFAULT_INVENTORY_LOCATION_NOTE}
+                </p>
+                {selectedGuide?.locationNote ? (
+                  <p className="mt-2 whitespace-pre-wrap border-t border-amber-200 pt-2 text-xs font-semibold leading-5 text-amber-900">
+                    <span className="font-black uppercase tracking-[0.08em] text-[10px] text-amber-700">
+                      Notes: {" "}
+                    </span>
+                    {selectedGuide.locationNote}
+                  </p>
+                ) : null}
+                {Array.isArray(selectedGuide?.locationPhotos) &&
+                selectedGuide.locationPhotos.length ? (
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    {selectedGuide.locationPhotos.slice(0, 2).map((photo, index) => (
+                      <a
+                        key={`${photo.path || photo.url}-${index}`}
+                        href={photo.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="overflow-hidden rounded-lg border border-amber-200 bg-white"
+                      >
+                        <img
+                          src={photo.url}
+                          alt={`${selectedItem.itemNumber} location ${index + 1}`}
+                          className="h-28 w-full object-cover"
+                        />
+                      </a>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="mt-2 text-xs font-semibold text-amber-800">
+                    No item-specific location photos have been added yet.
+                  </p>
+                )}
+              </div>
+            </div>
+          ) : null}
+
+          <label className="block text-xs font-black uppercase tracking-[0.12em] text-slate-600">
+            Count on the ground
+            <input
+              type="number"
+              min="0"
+              step="any"
+              inputMode="decimal"
+              value={count}
+              onChange={(event) => setCount(event.target.value)}
+              placeholder="0"
+              disabled={!selectedItem}
+              className="mt-1.5 h-14 w-full rounded-xl border border-slate-300 px-4 text-2xl font-black normal-case tracking-normal text-slate-950 outline-none disabled:bg-slate-100 disabled:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+            />
+          </label>
+
+          {errorMessage ? (
+            <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-700">
+              {errorMessage}
+            </div>
+          ) : null}
+        </div>
+
+        <footer className="sticky bottom-0 z-10 flex flex-col-reverse gap-2 border-t border-slate-200 bg-white px-4 py-4 sm:flex-row sm:justify-end sm:gap-3 sm:px-7">
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-12 w-full rounded-xl border border-slate-300 px-5 text-sm font-black text-slate-700 transition hover:bg-slate-50 sm:h-11 sm:w-auto"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={isSaving || !selectedItem}
+            className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 text-sm font-black text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300 sm:h-11 sm:w-auto"
+          >
+            {isSaving ? (
+              <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
+            )}
+            Save count
+          </button>
+        </footer>
+      </form>
+    </div>
+  );
+}
+
+function InventoryLocationGuideModal({
+  item,
+  existingGuide,
+  onClose,
+  onSave,
+}) {
+  const [locationNote, setLocationNote] = useState(
+    String(existingGuide?.locationNote || ""),
+  );
+  const [existingPhotos, setExistingPhotos] = useState(
+    Array.isArray(existingGuide?.locationPhotos)
+      ? existingGuide.locationPhotos.filter((photo) => photo?.url).slice(0, 2)
+      : [],
+  );
+  const [photoFiles, setPhotoFiles] = useState([]);
+  const [photoPreviews, setPhotoPreviews] = useState([]);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+
+  function selectPhotos(event) {
+    const files = Array.from(event.target.files || [])
+      .filter((file) => file.type?.startsWith("image/"))
+      .slice(0, 2);
+    setPhotoFiles(files);
+    setPhotoPreviews(files.map((file) => URL.createObjectURL(file)));
+    setErrorMessage("");
+  }
+
+  function removeExistingPhoto(index) {
+    setExistingPhotos((currentPhotos) =>
+      currentPhotos.filter((_, photoIndex) => photoIndex !== index),
+    );
+  }
+
+  async function submitGuide(event) {
+    event.preventDefault();
+    setErrorMessage("");
+
+    if (existingPhotos.length + photoFiles.length > 2) {
+      setErrorMessage("Keep the location guide to two photos or fewer.");
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      await onSave({
+        itemNumber: item.itemNumber,
+        locationNote,
+        existingPhotos,
+        photoFiles,
+      });
+      onClose();
+    } catch (error) {
+      setErrorMessage(error?.message || "Unable to save this location guide.");
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-[85] flex items-center justify-center bg-slate-950/65 p-3 backdrop-blur-sm sm:p-6">
+      <form
+        onSubmit={submitGuide}
+        className="max-h-[94vh] w-full max-w-3xl overflow-y-auto rounded-3xl border border-slate-200 bg-white shadow-2xl"
+      >
+        <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white px-5 py-4 sm:px-7">
+          <div>
+            <p className="text-[11px] font-black uppercase tracking-[0.18em] text-amber-600">
+              Internal inventory guide
+            </p>
+            <h2 className="mt-1 text-2xl font-black text-slate-950">
+              Where to find {item.itemNumber}
+            </h2>
+            <p className="mt-1 text-sm font-semibold text-slate-500">
+              {item.description || "No description provided"}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 text-slate-500 transition hover:bg-slate-100 hover:text-slate-950"
+            aria-label="Close location guide"
+          >
+            <X className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </header>
+
+        <div className="space-y-5 p-5 sm:p-7">
+          <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold leading-6 text-amber-950">
+            This guide is visible only to approved Capital Lumber employees in
+            the internal inventory view.
+          </div>
+
+          <label className="block text-xs font-black uppercase tracking-[0.12em] text-slate-600">
+            Location description
+            <textarea
+              value={locationNote}
+              onChange={(event) => setLocationNote(event.target.value)}
+              rows={4}
+              maxLength={1000}
+              placeholder={'Example: Very back of the yard, East Unit. Has 2x4 sign for bunk.'}
+              className="mt-1.5 w-full resize-y rounded-xl border border-slate-300 px-4 py-3 text-base font-semibold normal-case tracking-normal text-slate-950 outline-none focus:border-amber-500 focus:ring-4 focus:ring-amber-100"
+            />
+            <span className="mt-1 block text-[11px] font-semibold normal-case tracking-normal text-slate-500">
+              Add the bay, rack, bundle marker, board stamp, or any other clue
+              that helps someone find the item quickly.
+            </span>
+          </label>
+
+          <div>
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-xs font-black uppercase tracking-[0.12em] text-slate-600">
+                Location photos <span className="text-slate-400">(up to 2)</span>
+              </p>
+              <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 text-xs font-black text-amber-800 transition hover:bg-amber-100">
+                <Upload className="h-4 w-4" aria-hidden="true" />
+                Choose photos
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={selectPhotos}
+                  className="sr-only"
+                />
+              </label>
+            </div>
+
+            {existingPhotos.length || photoPreviews.length ? (
+              <div className="mt-3 grid grid-cols-2 gap-3">
+                {existingPhotos.map((photo, index) => (
+                  <div
+                    key={`${photo.path || photo.url}-${index}`}
+                    className="relative overflow-hidden rounded-2xl border border-slate-200 bg-slate-50"
+                  >
+                    <img
+                      src={photo.url}
+                      alt={`${item.itemNumber} existing location guide ${index + 1}`}
+                      className="h-40 w-full object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removeExistingPhoto(index)}
+                      className="absolute right-2 top-2 inline-flex h-8 items-center gap-1 rounded-lg bg-slate-950/80 px-2 text-[10px] font-black text-white"
+                    >
+                      <X className="h-3 w-3" aria-hidden="true" />
+                      Remove
+                    </button>
+                  </div>
+                ))}
+                {photoPreviews.map((preview, index) => (
+                  <div
+                    key={`${preview}-${index}`}
+                    className="overflow-hidden rounded-2xl border border-blue-200 bg-blue-50"
+                  >
+                    <img
+                      src={preview}
+                      alt={`${item.itemNumber} new location guide ${index + 1}`}
+                      className="h-40 w-full object-cover"
+                    />
+                    <p className="px-3 py-2 text-[10px] font-black uppercase tracking-[0.1em] text-blue-700">
+                      New photo
+                    </p>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="mt-3 rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-4 py-8 text-center text-sm font-bold text-slate-500">
+                Add one or two photos showing the bay, rack, or bundle location.
+              </div>
+            )}
+          </div>
+
+          {errorMessage ? (
+            <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-700">
+              {errorMessage}
+            </div>
+          ) : null}
+        </div>
+
+        <footer className="flex justify-end gap-3 border-t border-slate-200 px-5 py-4 sm:px-7">
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-11 rounded-xl border border-slate-300 px-5 text-sm font-black text-slate-700 transition hover:bg-slate-50"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={isSaving}
+            className="inline-flex h-11 items-center gap-2 rounded-xl bg-amber-600 px-5 text-sm font-black text-white shadow-sm transition hover:bg-amber-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+          >
+            {isSaving ? (
+              <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Save className="h-4 w-4" aria-hidden="true" />
+            )}
+            Save location guide
+          </button>
+        </footer>
+      </form>
+    </div>
+  );
+}
+
 const EMPTY_INVENTORY_ITEM = {
   itemNumber: "",
   description: "",
@@ -344,9 +888,11 @@ const EMPTY_INVENTORY_ITEM = {
 function AddInventoryItemModal({
   groups,
   existingItem = null,
+  existingGuide = null,
   onClose,
   onCreate,
   onUpdate,
+  onSaveLocationGuide,
 }) {
   const isEditing = Boolean(existingItem);
   const [form, setForm] = useState(() =>
@@ -373,6 +919,22 @@ function AddInventoryItemModal({
   );
   const [imageFile, setImageFile] = useState(null);
   const [imagePreview, setImagePreview] = useState("");
+  const [locationDescription, setLocationDescription] = useState(() =>
+    existingGuide?.locationDescription ||
+    existingGuide?.locationNote ||
+    DEFAULT_INVENTORY_LOCATION_NOTE,
+  );
+  const [locationNote, setLocationNote] = useState(() =>
+    existingGuide?.locationDescription ? existingGuide.locationNote || "" : "",
+  );
+  const [existingLocationPhotos, setExistingLocationPhotos] = useState(() =>
+    Array.isArray(existingGuide?.locationPhotos)
+      ? existingGuide.locationPhotos.filter((photo) => photo?.url).slice(0, 2)
+      : [],
+  );
+  const [locationPhotoFiles, setLocationPhotoFiles] = useState([]);
+  const [locationPhotoPreviews, setLocationPhotoPreviews] = useState([]);
+  const [hasGuideChanges, setHasGuideChanges] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
@@ -394,6 +956,24 @@ function AddInventoryItemModal({
     reader.onload = () => setImagePreview(String(reader.result || ""));
     reader.onerror = () => setErrorMessage("Unable to preview that image.");
     reader.readAsDataURL(nextFile);
+  }
+
+  function selectLocationPhotos(event) {
+    const remainingSlots = Math.max(0, 2 - existingLocationPhotos.length);
+    const files = Array.from(event.target.files || [])
+      .filter((file) => file.type?.startsWith("image/"))
+      .slice(0, remainingSlots);
+    setLocationPhotoFiles(files);
+    setLocationPhotoPreviews(files.map((file) => URL.createObjectURL(file)));
+    setHasGuideChanges(true);
+    setErrorMessage("");
+  }
+
+  function removeExistingLocationPhoto(index) {
+    setExistingLocationPhotos((currentPhotos) =>
+      currentPhotos.filter((_, photoIndex) => photoIndex !== index),
+    );
+    setHasGuideChanges(true);
   }
 
   async function submitItem(event) {
@@ -418,6 +998,15 @@ function AddInventoryItemModal({
         onHand: form.nonStocked || form.onHand === "" ? null : Number(form.onHand),
         imageFile,
       });
+      if (isEditing && hasGuideChanges && onSaveLocationGuide) {
+        await onSaveLocationGuide({
+          itemNumber: form.itemNumber.trim(),
+          locationDescription,
+          locationNote,
+          existingPhotos: existingLocationPhotos,
+          photoFiles: locationPhotoFiles,
+        });
+      }
       onClose();
     } catch (error) {
       setErrorMessage(
@@ -432,12 +1021,12 @@ function AddInventoryItemModal({
   const previewUrl = imagePreview || form.imageUrl.trim();
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/65 p-3 backdrop-blur-sm sm:p-6">
+    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/65 p-0 backdrop-blur-sm sm:p-6">
       <form
         onSubmit={submitItem}
-        className="max-h-[94vh] w-full max-w-5xl overflow-y-auto rounded-3xl border border-slate-200 bg-white shadow-2xl"
+        className="h-[100dvh] max-h-[100dvh] w-full overflow-y-auto rounded-none border border-slate-200 bg-white shadow-2xl sm:h-auto sm:max-h-[94vh] sm:max-w-5xl sm:rounded-3xl"
       >
-        <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white px-5 py-4 sm:px-7">
+        <header className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white px-4 py-4 sm:px-7">
           <div>
             <p className="text-[11px] font-black uppercase tracking-[0.18em] text-red-500">
               Inventory · {isEditing ? "Edit item" : "New item"}
@@ -456,7 +1045,7 @@ function AddInventoryItemModal({
           </button>
         </header>
 
-        <div className="grid gap-6 p-5 sm:p-7 lg:grid-cols-[1fr_280px]">
+        <div className="grid gap-5 p-4 sm:gap-6 sm:p-7 lg:grid-cols-[1fr_280px]">
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="text-xs font-black uppercase tracking-[0.12em] text-slate-600">
               Item number <span className="text-red-500">*</span>
@@ -624,25 +1213,142 @@ function AddInventoryItemModal({
           </aside>
         </div>
 
+        {isEditing ? (
+          <section className="mx-4 mb-5 rounded-2xl border border-amber-200 bg-amber-50/60 p-4 sm:mx-7 sm:mb-7 sm:p-5">
+            <div>
+              <p className="text-[11px] font-black uppercase tracking-[0.16em] text-amber-700">
+                Internal location guide
+              </p>
+              <h3 className="mt-1 text-lg font-black text-slate-950">
+                Help the team find this item
+              </h3>
+              <p className="mt-1 text-sm font-semibold leading-6 text-amber-950">
+                This description, notes, and up to two photos are visible only to approved
+                Capital Lumber employees in the inventory view.
+              </p>
+            </div>
+
+            <label className="mt-4 block text-xs font-black uppercase tracking-[0.12em] text-slate-600">
+              Location description
+              <textarea
+                value={locationDescription}
+                onChange={(event) => {
+                  setLocationDescription(event.target.value);
+                  setHasGuideChanges(true);
+                }}
+                rows={3}
+                maxLength={1000}
+                placeholder={'Example: Very back of the yard, East Unit. Has 2x4 sign for bunk.'}
+                className="mt-1.5 w-full resize-y rounded-xl border border-amber-200 bg-white px-4 py-3 text-base font-semibold normal-case tracking-normal text-slate-950 outline-none focus:border-amber-500 focus:ring-4 focus:ring-amber-100"
+              />
+              <span className="mt-1.5 block text-[11px] font-semibold normal-case tracking-normal text-slate-500">
+                Include the stocked location, street, building, inner yard, bay,
+                rack, or board stamp clue.
+              </span>
+            </label>
+
+            <label className="mt-4 block text-xs font-black uppercase tracking-[0.12em] text-slate-600">
+              Notes
+              <textarea
+                value={locationNote}
+                onChange={(event) => {
+                  setLocationNote(event.target.value);
+                  setHasGuideChanges(true);
+                }}
+                rows={3}
+                maxLength={1000}
+                placeholder={'Example: Check board stamp for #1\'s.'}
+                className="mt-1.5 w-full resize-y rounded-xl border border-slate-300 bg-white px-4 py-3 text-base font-semibold normal-case tracking-normal text-slate-950 outline-none focus:border-amber-500 focus:ring-4 focus:ring-amber-100"
+              />
+              <span className="mt-1.5 block text-[11px] font-semibold normal-case tracking-normal text-slate-500">
+                Add any extra stocking or identification detail the team should know.
+              </span>
+            </label>
+
+            <div className="mt-4">
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-xs font-black uppercase tracking-[0.12em] text-slate-600">
+                  Location photos <span className="text-slate-400">(up to 2)</span>
+                </p>
+                <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-amber-300 bg-white px-3 text-xs font-black text-amber-800 transition hover:bg-amber-100">
+                  <Upload className="h-4 w-4" aria-hidden="true" />
+                  Choose photos
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={selectLocationPhotos}
+                    className="sr-only"
+                  />
+                </label>
+              </div>
+
+              {existingLocationPhotos.length || locationPhotoPreviews.length ? (
+                <div className="mt-3 grid grid-cols-2 gap-3">
+                  {existingLocationPhotos.map((photo, index) => (
+                    <div
+                      key={`${photo.path || photo.url}-${index}`}
+                      className="relative overflow-hidden rounded-2xl border border-amber-200 bg-white"
+                    >
+                      <img
+                        src={photo.url}
+                        alt={`${existingItem.itemNumber} existing location ${index + 1}`}
+                        className="h-32 w-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => removeExistingLocationPhoto(index)}
+                        className="absolute right-2 top-2 inline-flex h-8 items-center gap-1 rounded-lg bg-slate-950/80 px-2 text-[10px] font-black text-white"
+                      >
+                        <X className="h-3 w-3" aria-hidden="true" />
+                        Remove
+                      </button>
+                    </div>
+                  ))}
+                  {locationPhotoPreviews.map((preview, index) => (
+                    <div
+                      key={`${preview}-${index}`}
+                      className="overflow-hidden rounded-2xl border border-blue-200 bg-blue-50"
+                    >
+                      <img
+                        src={preview}
+                        alt={`${existingItem.itemNumber} new location ${index + 1}`}
+                        className="h-32 w-full object-cover"
+                      />
+                      <p className="px-3 py-2 text-[10px] font-black uppercase tracking-[0.1em] text-blue-700">
+                        New photo
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="mt-3 rounded-2xl border border-dashed border-amber-300 bg-white px-4 py-6 text-center text-sm font-bold text-slate-500">
+                  Add one or two photos showing the stocked location.
+                </div>
+              )}
+            </div>
+          </section>
+        ) : null}
+
         {errorMessage ? (
-          <p className="mx-5 mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-700 sm:mx-7">
+          <p className="mx-4 mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-700 sm:mx-7">
             {errorMessage}
           </p>
         ) : null}
 
-        <footer className="sticky bottom-0 flex justify-end gap-3 border-t border-slate-200 bg-white px-5 py-4 sm:px-7">
+        <footer className="sticky bottom-0 z-10 flex flex-col-reverse gap-2 border-t border-slate-200 bg-white px-4 py-4 sm:flex-row sm:justify-end sm:gap-3 sm:px-7">
           <button
             type="button"
             onClick={onClose}
             disabled={isSaving}
-            className="h-11 rounded-xl border border-slate-300 px-5 text-sm font-black text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+            className="h-12 w-full rounded-xl border border-slate-300 px-5 text-sm font-black text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 sm:h-11 sm:w-auto"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={isSaving}
-            className="inline-flex h-11 items-center gap-2 rounded-xl bg-red-500 px-5 text-sm font-black text-white shadow-sm transition hover:bg-red-600 disabled:cursor-wait disabled:opacity-60"
+            className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-red-500 px-5 text-sm font-black text-white shadow-sm transition hover:bg-red-600 disabled:cursor-wait disabled:opacity-60 sm:h-11 sm:w-auto"
           >
             {isSaving ? (
               <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -665,18 +1371,28 @@ function AddInventoryItemModal({
  * @param {{
  *   removedItemNumbers?: string[];
  *   customItems?: Array<Record<string, any>>;
+ *   inventoryCounts?: Record<string, Record<string, any>>;
+ *   inventoryItemDetails?: Record<string, Record<string, any>>;
  *   canManage?: boolean;
+ *   canUpdateInventory?: boolean;
  *   onSaveRemovedItemNumbers?: (itemNumbers: string[]) => Promise<unknown>;
  *   onSaveCustomItems?: (items: Array<Record<string, any>>) => Promise<unknown>;
+ *   onSaveInventoryCount?: (count: { itemNumber: string; description: string; onHand: number }) => Promise<unknown>;
+ *   onSaveInventoryItemDetails?: (details: { itemNumber: string; locationDescription: string; locationNote: string; existingPhotos: Array<Record<string, any>>; photoFiles: File[] }) => Promise<unknown>;
  *   onPageChange?: (pageId: string) => void;
  * }} props
  */
 export default function InventoryPage({
   removedItemNumbers = [],
   customItems = [],
+  inventoryCounts = {},
+  inventoryItemDetails = {},
   canManage = false,
+  canUpdateInventory = false,
   onSaveRemovedItemNumbers,
   onSaveCustomItems,
+  onSaveInventoryCount,
+  onSaveInventoryItemDetails,
   onPageChange,
 }) {
   const [query, setQuery] = useState("");
@@ -688,6 +1404,7 @@ export default function InventoryPage({
   const [isSavingRemoval, setIsSavingRemoval] = useState(false);
   const [isAddingItem, setIsAddingItem] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
+  const [isUpdatingInventory, setIsUpdatingInventory] = useState(false);
   const [page, setPage] = useState(1);
   const allInventoryItems = useMemo(() => {
     const itemMap = new Map(
@@ -723,8 +1440,21 @@ export default function InventoryPage({
       });
     });
 
-    return Array.from(itemMap.values());
-  }, [customItems]);
+    return Array.from(itemMap.values()).map((item) => {
+      const count = inventoryCounts?.[normalize(item.itemNumber)];
+      const inventoryGuide = inventoryItemDetails?.[normalize(item.itemNumber)];
+      return count
+        ? {
+            ...item,
+            onHand: Number(count.onHand),
+            inventoryCount: count,
+            inventoryGuide,
+          }
+        : inventoryGuide
+          ? { ...item, inventoryGuide }
+          : item;
+    });
+  }, [customItems, inventoryCounts, inventoryItemDetails]);
   const removedItemNumberSet = useMemo(
     () => new Set(removedItemNumbers.map((itemNumber) => String(itemNumber))),
     [removedItemNumbers],
@@ -1136,6 +1866,16 @@ export default function InventoryPage({
                 Add inventory item
               </button>
             ) : null}
+            {canUpdateInventory ? (
+              <button
+                type="button"
+                onClick={() => setIsUpdatingInventory(true)}
+                className="inline-flex h-11 items-center gap-2 rounded-xl bg-blue-600 px-4 text-sm font-black text-white shadow-sm transition hover:bg-blue-700"
+              >
+                <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
+                Update inventory
+              </button>
+            ) : null}
           </div>
         </div>
 
@@ -1334,11 +2074,24 @@ export default function InventoryPage({
         <AddInventoryItemModal
           groups={groups}
           existingItem={editingItem}
+          existingGuide={editingItem.inventoryGuide}
           onClose={() => setEditingItem(null)}
           onCreate={createInventoryItem}
           onUpdate={updateInventoryItem}
+          onSaveLocationGuide={onSaveInventoryItemDetails}
         />
       ) : null}
+
+      {isUpdatingInventory ? (
+        <UpdateInventoryModal
+          items={activeInventoryItems}
+          inventoryCounts={inventoryCounts}
+          inventoryItemDetails={inventoryItemDetails}
+          onClose={() => setIsUpdatingInventory(false)}
+          onSave={onSaveInventoryCount}
+        />
+      ) : null}
+
     </PageContainer>
   );
 }

@@ -631,6 +631,101 @@ service cloud.firestore {
         hasRecentSupplierChatVerification();
     }
 
+    // Current on-hand counts are readable by approved employees. Each write
+    // also creates an immutable history record so the app can show who counted
+    // an item and exactly when it was updated.
+    match /inventoryCounts/{itemKey} {
+      allow read: if isApproved();
+      allow create, update: if isApproved() &&
+        request.resource.data.keys().hasOnly([
+          "itemKey",
+          "itemNumber",
+          "description",
+          "onHand",
+          "countedById",
+          "countedByName",
+          "countedByEmail",
+          "countedAt",
+          "updatedAt"
+        ]) &&
+        request.resource.data.itemKey == itemKey &&
+        request.resource.data.itemNumber is string &&
+        request.resource.data.itemNumber.size() > 0 &&
+        request.resource.data.itemNumber.size() <= 120 &&
+        request.resource.data.description is string &&
+        request.resource.data.description.size() <= 500 &&
+        request.resource.data.onHand is number &&
+        request.resource.data.onHand >= 0 &&
+        request.resource.data.onHand <= 1000000000 &&
+        request.resource.data.countedById == request.auth.uid &&
+        request.resource.data.countedByEmail == request.auth.token.email &&
+        request.resource.data.countedAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin();
+
+      match /history/{historyId} {
+        allow read: if isApproved();
+        allow create: if isApproved() &&
+          request.resource.data.keys().hasOnly([
+            "itemKey",
+            "itemNumber",
+            "description",
+            "onHand",
+            "countedById",
+            "countedByName",
+            "countedByEmail",
+            "countedAt",
+            "createdAt"
+          ]) &&
+          request.resource.data.itemKey == itemKey &&
+          request.resource.data.itemNumber is string &&
+          request.resource.data.itemNumber.size() > 0 &&
+          request.resource.data.itemNumber.size() <= 120 &&
+          request.resource.data.description is string &&
+          request.resource.data.description.size() <= 500 &&
+          request.resource.data.onHand is number &&
+          request.resource.data.onHand >= 0 &&
+          request.resource.data.onHand <= 1000000000 &&
+          request.resource.data.countedById == request.auth.uid &&
+          request.resource.data.countedByEmail == request.auth.token.email &&
+          request.resource.data.countedAt == request.time &&
+          request.resource.data.createdAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+
+    // Employee-only location guidance for inventory items. Customer and order
+    // records never read this collection.
+    match /inventoryItemDetails/{itemKey} {
+      allow read: if isApproved();
+      allow create, update: if isAdmin() &&
+        request.resource.data.keys().hasOnly([
+          "itemKey",
+          "itemNumber",
+          "locationDescription",
+          "locationNote",
+          "locationPhotos",
+          "updatedById",
+          "updatedByName",
+          "updatedByEmail",
+          "updatedAt"
+        ]) &&
+        request.resource.data.itemKey == itemKey &&
+        request.resource.data.itemNumber is string &&
+        request.resource.data.itemNumber.size() > 0 &&
+        request.resource.data.itemNumber.size() <= 120 &&
+        request.resource.data.locationDescription is string &&
+        request.resource.data.locationDescription.size() <= 1000 &&
+        request.resource.data.locationNote is string &&
+        request.resource.data.locationNote.size() <= 1000 &&
+        request.resource.data.locationPhotos is list &&
+        request.resource.data.locationPhotos.size() <= 2 &&
+        request.resource.data.updatedById == request.auth.uid &&
+        request.resource.data.updatedByEmail == request.auth.token.email &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
     match /appSettings/{settingId} {
       allow read: if
         (settingId == "twilioMessaging" && isAdmin()) ||

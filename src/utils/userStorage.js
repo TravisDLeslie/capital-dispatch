@@ -43,6 +43,11 @@ export async function ensureUserProfile(user, superAdminEmails = []) {
 
   if (userSnapshot.exists()) {
     const savedProfile = userSnapshot.data();
+    const defaultViewUpdate =
+      isSuperAdmin &&
+      (!savedProfile.workView || savedProfile.workView === "operations")
+        ? { workView: "main" }
+        : {};
     const superAdminUpdates = isSuperAdmin
       ? {
           role: "superAdmin",
@@ -61,6 +66,7 @@ export async function ensureUserProfile(user, superAdminEmails = []) {
       photoURL: user.photoURL || "",
       lastLoginAt: now,
       updatedAt: now,
+      ...defaultViewUpdate,
       ...superAdminUpdates,
     });
 
@@ -72,6 +78,7 @@ export async function ensureUserProfile(user, superAdminEmails = []) {
       photoURL: user.photoURL || "",
       lastLoginAt: now,
       updatedAt: now,
+      ...defaultViewUpdate,
       ...superAdminUpdates,
     };
   }
@@ -90,6 +97,7 @@ export async function ensureUserProfile(user, superAdminEmails = []) {
     lastLoginAt: now,
     approvedAt: isSuperAdmin ? now : null,
     approvedBy: isSuperAdmin ? "system" : "",
+    ...(isSuperAdmin ? { workView: "main" } : {}),
   };
 
   await setDoc(userRef, profile);

@@ -9,6 +9,7 @@ import {
   CloudRain,
   Download,
   Images,
+  Mail,
   MapPin,
   Package,
   Phone,
@@ -27,6 +28,10 @@ import PageContainer from "../components/PageContainer";
 import cashAccounts from "../data/cashAccounts.json";
 import chargeAccounts from "../data/chargeAccounts.json";
 import { getDeliveryScopeSummary } from "../utils/deliveryScope";
+import {
+  getDeliveryPhotoEmailHistory,
+  sendDeliveryPhotoEmail,
+} from "../utils/deliveryPhotoEmail";
 import { isDeliveryComplete } from "../utils/deliveryStatus";
 import { downloadDeliveryPhoto } from "../utils/photoDownload";
 import {
@@ -37,6 +42,24 @@ import {
 import { formatCustomerName } from "../utils/textFormatters";
 
 const MAX_DELIVERY_PROOF_PHOTOS = 10;
+const DELIVERY_PHOTO_MESSAGE_TEMPLATES = [
+  {
+    id: "proof",
+    label: "Delivery proof",
+    message: "Here are the photos from today’s delivery. Please let us know if you have any questions.",
+  },
+  {
+    id: "completed",
+    label: "Delivery complete",
+    message: "Your delivery has been completed. Photos are included for your records.",
+  },
+  {
+    id: "thank-you",
+    label: "Thank you",
+    message: "Thank you for working with Capital Lumber. Here are the photos from today’s delivery.",
+  },
+];
+const DELIVERY_PHOTO_DUPLICATE_WINDOW_MS = 3 * 60 * 1000;
 
 function normalizeText(value) {
   return String(value || "")
@@ -56,6 +79,75 @@ function getContractorName(delivery) {
   return String(
     delivery?.businessName || delivery?.customerName || "",
   ).trim();
+}
+
+function formatEmailPhotoHistoryTime(value) {
+  const date = new Date(Number(value));
+
+  if (Number.isNaN(date.getTime())) {
+    return "Recently";
+  }
+
+  const elapsedMs = Math.max(0, Date.now() - date.getTime());
+
+  if (elapsedMs < 60 * 1000) {
+    return "Just now";
+  }
+
+  if (elapsedMs < 60 * 60 * 1000) {
+    return `${Math.floor(elapsedMs / (60 * 1000))}m ago`;
+  }
+
+  return date.toLocaleString([], {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+function getDeliveryClientEmailOptions(delivery, customers = []) {
+  const emails = [
+    delivery?.contactEmail,
+    delivery?.customerEmail,
+    delivery?.email,
+    delivery?.contact?.email,
+  ];
+  const contractorName = normalizeAccountName(getContractorName(delivery));
+  const deliveryAccountNumber = normalizeText(getAccountNumber(delivery));
+  const customer = (customers || []).find(
+    (candidate) => {
+      const candidateName = normalizeAccountName(
+        candidate?.companyName || candidate?.name,
+      );
+      const candidateAccountNumber = normalizeText(candidate?.accountNumber);
+
+      return (
+        (contractorName && candidateName === contractorName) ||
+        (deliveryAccountNumber && candidateAccountNumber === deliveryAccountNumber)
+      );
+    },
+  );
+
+  if (customer) {
+    emails.push(customer.email);
+    (customer.contacts || []).forEach((contact) => {
+      emails.push(contact?.email);
+    });
+  }
+
+  const seen = new Set();
+  return emails.reduce((options, value) => {
+    const email = String(value || "").trim();
+    const key = email.toLowerCase();
+
+    if (email && /^\S+@\S+\.\S+$/.test(email) && !seen.has(key)) {
+      seen.add(key);
+      options.push(email);
+    }
+
+    return options;
+  }, []);
 }
 
 function getAccountNumber(delivery) {
@@ -726,6 +818,18 @@ export default function DeliveryHistoryPage({
   const [viewingPhoto, setViewingPhoto] = useState(null);
   const [updatingPhotoKey, setUpdatingPhotoKey] = useState("");
   const [photoError, setPhotoError] = useState("");
+  const [emailPhotosDeliveryIds, setEmailPhotosDeliveryIds] = useState([]);
+  const [emailPhotosOptions, setEmailPhotosOptions] = useState([]);
+  const [emailPhotosAddress, setEmailPhotosAddress] = useState("");
+  const [emailPhotosMessage, setEmailPhotosMessage] = useState("");
+  const [emailPhotosTemplateId, setEmailPhotosTemplateId] = useState("proof");
+  const [emailPhotosHistory, setEmailPhotosHistory] = useState([]);
+  const [emailPhotosHistoryError, setEmailPhotosHistoryError] = useState("");
+  const [isLoadingEmailPhotosHistory, setIsLoadingEmailPhotosHistory] = useState(false);
+  const [emailPhotosSuccess, setEmailPhotosSuccess] = useState("");
+  const [emailPhotosClock, setEmailPhotosClock] = useState(() => Date.now());
+  const [emailPhotosError, setEmailPhotosError] = useState("");
+  const [isEmailingPhotos, setIsEmailingPhotos] = useState(false);
   const [editingDeliveryDate, setEditingDeliveryDate] = useState(null);
   const [updatingDeliveredAt, setUpdatingDeliveredAt] = useState(false);
   const [deliveryToRestore, setDeliveryToRestore] = useState(null);
@@ -738,6 +842,15 @@ export default function DeliveryHistoryPage({
     const today = new Date();
     return new Date(today.getFullYear(), today.getMonth(), 1);
   });
+
+  useEffect(() => {
+    if (!emailPhotosDeliveryIds.length) {
+      return undefined;
+    }
+
+    const timer = window.setInterval(() => setEmailPhotosClock(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [emailPhotosDeliveryIds.length]);
 
   const completedDeliveries = useMemo(
     () =>
@@ -1034,6 +1147,110 @@ export default function DeliveryHistoryPage({
     : viewingPhoto?.dataUrl
       ? 1
       : 0;
+
+  function openEmailPhotos(delivery, historyGroupDeliveries = [delivery]) {
+    const deliveryIds = historyGroupDeliveries
+      .map((groupDelivery) => groupDelivery.id)
+      .filter(Boolean);
+    const emailOptions = historyGroupDeliveries.reduce(
+      (options, groupDelivery) => [
+        ...options,
+        ...getDeliveryClientEmailOptions(groupDelivery, customers),
+      ],
+      [],
+    ).filter((email, index, options) =>
+      options.findIndex((candidate) => candidate.toLowerCase() === email.toLowerCase()) === index,
+    );
+
+    setEmailPhotosDeliveryIds(deliveryIds);
+    setEmailPhotosOptions(emailOptions);
+    setEmailPhotosAddress(emailOptions[0] || "");
+    setEmailPhotosTemplateId("proof");
+    setEmailPhotosMessage(DELIVERY_PHOTO_MESSAGE_TEMPLATES[0].message);
+    setEmailPhotosHistory([]);
+    setEmailPhotosHistoryError("");
+    setEmailPhotosSuccess("");
+    setEmailPhotosError("");
+    setIsLoadingEmailPhotosHistory(true);
+
+    getDeliveryPhotoEmailHistory(deliveryIds)
+      .then((history) => setEmailPhotosHistory(history))
+      .catch((error) =>
+        setEmailPhotosHistoryError(
+          error?.message || "Send history could not be loaded.",
+        ),
+      )
+      .finally(() => setIsLoadingEmailPhotosHistory(false));
+  }
+
+  const emailPhotosRecentSend = useMemo(() => {
+    const normalizedAddress = normalizeText(emailPhotosAddress);
+    const selectedIds = [...emailPhotosDeliveryIds].sort().join("|");
+
+    if (!normalizedAddress || !selectedIds) {
+      return null;
+    }
+
+    return (
+      emailPhotosHistory.find((historyEntry) => {
+        const historyIds = Array.isArray(historyEntry.deliveryIds)
+          ? [...historyEntry.deliveryIds].sort().join("|")
+          : "";
+        const sentAtMs = Number(historyEntry.sentAtMs) || 0;
+
+        return (
+          normalizeText(historyEntry.toEmail) === normalizedAddress &&
+          historyIds === selectedIds &&
+          emailPhotosClock - sentAtMs < DELIVERY_PHOTO_DUPLICATE_WINDOW_MS
+        );
+      }) || null
+    );
+  }, [emailPhotosAddress, emailPhotosClock, emailPhotosDeliveryIds, emailPhotosHistory]);
+
+  async function submitEmailPhotos(event) {
+    event.preventDefault();
+    const address = emailPhotosAddress.trim();
+
+    if (!address || !/^\S+@\S+\.\S+$/.test(address)) {
+      setEmailPhotosError("Enter a valid email address.");
+      return;
+    }
+    if (!emailPhotosDeliveryIds.length) {
+      setEmailPhotosError("Choose a delivery before sending photos.");
+      return;
+    }
+
+    setIsEmailingPhotos(true);
+    setEmailPhotosError("");
+
+    try {
+      const result = await sendDeliveryPhotoEmail({
+        deliveryIds: emailPhotosDeliveryIds,
+        toEmail: address,
+        message: emailPhotosMessage,
+      });
+      const sentAtMs = result?.sentAtMs || Date.now();
+      setEmailPhotosHistory((currentHistory) => [
+        {
+          id: `local-${sentAtMs}`,
+          toEmail: address,
+          deliveryIds: emailPhotosDeliveryIds,
+          deliveryCount: emailPhotosDeliveryIds.length,
+          photoCount: result?.photoCount || 0,
+          sentAtMs,
+          requestedByName: "You",
+        },
+        ...currentHistory,
+      ]);
+      setEmailPhotosSuccess(
+        `Sent ${result?.photoCount || 0} photo link${result?.photoCount === 1 ? "" : "s"} to ${address}.`,
+      );
+    } catch (error) {
+      setEmailPhotosError(error?.message || "The delivery photo email could not be sent.");
+    } finally {
+      setIsEmailingPhotos(false);
+    }
+  }
 
   function toggleDelivery(deliveryId) {
     setOpenDeliveryKeys((currentOpenDeliveryKeys) => ({
@@ -1827,33 +2044,43 @@ export default function DeliveryHistoryPage({
                 {deliveryPhotos.length > 0 ||
                 hardwarePhotos.length > 0 ||
                 tarpPhotos.length > 0 ? (
-                  <div className="mt-4 grid gap-3 border-t border-slate-100 pt-4 xl:grid-cols-3">
-                    <CompactPhotoGroup
-                      photos={deliveryPhotos}
-                      title="Delivery photos"
-                      deliveryId={delivery.id}
-                      photoField="deliveryPhoto"
-                      photosField="deliveryPhotos"
-                      onView={setViewingPhoto}
-                    />
-                    <CompactPhotoGroup
-                      photos={hardwarePhotos}
-                      title="Hardware photos"
-                      isHardware
-                      deliveryId={delivery.id}
-                      photoField="hardwarePhoto"
-                      photosField="hardwarePhotos"
-                      onView={setViewingPhoto}
-                    />
-                    <CompactPhotoGroup
-                      photos={tarpPhotos}
-                      title="Tarp photos"
-                      isTarp
-                      deliveryId={delivery.id}
-                      photoField="tarpPhoto"
-                      photosField="tarpPhotos"
-                      onView={setViewingPhoto}
-                    />
+                  <div className="mt-4 border-t border-slate-100 pt-4">
+                    <div className="grid gap-3 xl:grid-cols-3">
+                      <CompactPhotoGroup
+                        photos={deliveryPhotos}
+                        title="Delivery photos"
+                        deliveryId={delivery.id}
+                        photoField="deliveryPhoto"
+                        photosField="deliveryPhotos"
+                        onView={setViewingPhoto}
+                      />
+                      <CompactPhotoGroup
+                        photos={hardwarePhotos}
+                        title="Hardware photos"
+                        isHardware
+                        deliveryId={delivery.id}
+                        photoField="hardwarePhoto"
+                        photosField="hardwarePhotos"
+                        onView={setViewingPhoto}
+                      />
+                      <CompactPhotoGroup
+                        photos={tarpPhotos}
+                        title="Tarp photos"
+                        isTarp
+                        deliveryId={delivery.id}
+                        photoField="tarpPhoto"
+                        photosField="tarpPhotos"
+                        onView={setViewingPhoto}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openEmailPhotos(delivery, historyGroupDeliveries)}
+                      className="mt-3 inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-black text-blue-800 transition hover:border-blue-300 hover:bg-blue-100"
+                    >
+                      <Mail className="h-4 w-4" aria-hidden="true" />
+                      Send photo to client
+                    </button>
                   </div>
                 ) : null}
 
@@ -2260,6 +2487,202 @@ export default function DeliveryHistoryPage({
               ) : null}
             </div>
           </div>
+        </div>
+      ) : null}
+
+      {emailPhotosDeliveryIds.length > 0 ? (
+        <div
+          className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/60 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="email-delivery-photos-title"
+        >
+          <form
+            onSubmit={submitEmailPhotos}
+            className="w-full max-w-lg rounded-3xl bg-white p-6 shadow-2xl sm:p-7"
+          >
+            <div className="flex items-start gap-4">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-100 text-blue-700">
+                <Mail className="h-6 w-6" aria-hidden="true" />
+              </span>
+              <div>
+                <p className="text-xs font-black uppercase tracking-[0.16em] text-blue-700">
+                  Send photo to client
+                </p>
+                <h2
+                  id="email-delivery-photos-title"
+                  className="mt-1 text-2xl font-black tracking-tight text-slate-950"
+                >
+                  Choose the client email
+                </h2>
+              </div>
+            </div>
+            <p className="mt-4 text-sm font-semibold leading-6 text-slate-600">
+              Select a saved email or add a different one. We&apos;ll send secure
+              links for the delivery, hardware, and tarp photos. The recipient
+              can open or download the images without logging into the app.
+            </p>
+            {emailPhotosSuccess ? (
+              <p className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-black text-emerald-700">
+                {emailPhotosSuccess}
+              </p>
+            ) : null}
+            {isLoadingEmailPhotosHistory ? (
+              <p className="mt-4 text-xs font-bold text-slate-500">
+                Loading recent sends…
+              </p>
+            ) : null}
+            {emailPhotosHistory.length > 0 ? (
+              <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-3">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-xs font-black uppercase tracking-[0.12em] text-slate-500">
+                    Recent sends
+                  </p>
+                  <span className="text-[11px] font-bold text-slate-400">
+                    {emailPhotosHistory.length} logged
+                  </span>
+                </div>
+                <div className="mt-2 space-y-2">
+                  {emailPhotosHistory.slice(0, 4).map((historyEntry) => (
+                    <div
+                      key={historyEntry.id}
+                      className="flex items-start justify-between gap-3 rounded-xl bg-white px-3 py-2 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-black text-slate-800">
+                          {historyEntry.toEmail || "Unknown email"}
+                        </p>
+                        <p className="mt-0.5 font-semibold text-slate-500">
+                          {historyEntry.photoCount || 0} photo link{historyEntry.photoCount === 1 ? "" : "s"}
+                          {historyEntry.requestedByName
+                            ? " · by " + historyEntry.requestedByName
+                            : ""}
+                        </p>
+                      </div>
+                      <span className="shrink-0 font-bold text-slate-400">
+                        {formatEmailPhotoHistoryTime(historyEntry.sentAtMs)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            {emailPhotosHistoryError ? (
+              <p className="mt-3 text-xs font-bold text-amber-700">
+                Recent send history is unavailable right now.
+              </p>
+            ) : null}
+            {emailPhotosOptions.length > 0 ? (
+              <label className="mt-5 block">
+                <span className="mb-1.5 block text-xs font-black uppercase tracking-[0.12em] text-slate-500">
+                  Saved client emails
+                </span>
+                <select
+                  value={emailPhotosOptions.some(
+                    (email) => email.toLowerCase() === emailPhotosAddress.toLowerCase(),
+                  ) ? emailPhotosAddress : "__custom__"}
+                  onChange={(event) =>
+                    setEmailPhotosAddress(
+                      event.target.value === "__custom__" ? "" : event.target.value,
+                    )
+                  }
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm font-semibold text-slate-900 outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-50"
+                >
+                  {emailPhotosOptions.map((email) => (
+                    <option key={email} value={email}>
+                      {email}
+                    </option>
+                  ))}
+                  <option value="__custom__">Add a different email…</option>
+                </select>
+              </label>
+            ) : null}
+            <label className="mt-5 block">
+              <span className="mb-1.5 block text-xs font-black uppercase tracking-[0.12em] text-slate-500">
+                Message template
+              </span>
+              <select
+                value={emailPhotosTemplateId}
+                onChange={(event) => {
+                  const nextTemplateId = event.target.value;
+                  const nextTemplate = DELIVERY_PHOTO_MESSAGE_TEMPLATES.find(
+                    (template) => template.id === nextTemplateId,
+                  );
+                  setEmailPhotosTemplateId(nextTemplateId);
+                  setEmailPhotosMessage(nextTemplate?.message || "");
+                }}
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm font-semibold text-slate-900 outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-50"
+              >
+                {DELIVERY_PHOTO_MESSAGE_TEMPLATES.map((template) => (
+                  <option key={template.id} value={template.id}>
+                    {template.label}
+                  </option>
+                ))}
+                <option value="custom">Write my own</option>
+              </select>
+            </label>
+            <label className="mt-5 block">
+              <span className="mb-1.5 block text-xs font-black uppercase tracking-[0.12em] text-slate-500">
+                Client email address
+              </span>
+              <input
+                type="email"
+                value={emailPhotosAddress}
+                onChange={(event) => setEmailPhotosAddress(event.target.value)}
+                className="w-full rounded-xl border border-slate-200 px-3 py-3 text-sm font-semibold text-slate-900 outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-50"
+                placeholder="customer@example.com"
+                autoFocus
+              />
+            </label>
+            <label className="mt-4 block">
+              <span className="mb-1.5 block text-xs font-black uppercase tracking-[0.12em] text-slate-500">
+                Optional message
+              </span>
+              <textarea
+                value={emailPhotosMessage}
+                onChange={(event) => {
+                  setEmailPhotosTemplateId("custom");
+                  setEmailPhotosMessage(event.target.value);
+                }}
+                className="min-h-24 w-full resize-y rounded-xl border border-slate-200 px-3 py-3 text-sm font-semibold text-slate-900 outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-50"
+                placeholder="Here are the photos from today’s delivery."
+              />
+            </label>
+            {emailPhotosRecentSend ? (
+              <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-bold text-amber-800">
+                This delivery was already sent to {emailPhotosRecentSend.toEmail}{" "}
+                {formatEmailPhotoHistoryTime(emailPhotosRecentSend.sentAtMs)}. Try again in a few minutes.
+              </p>
+            ) : null}
+            {emailPhotosError ? (
+              <p className="mt-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm font-bold text-red-700">
+                {emailPhotosError}
+              </p>
+            ) : null}
+            <div className="mt-6 flex flex-wrap justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setEmailPhotosDeliveryIds([]);
+                  setEmailPhotosOptions([]);
+                  setEmailPhotosHistory([]);
+                  setEmailPhotosSuccess("");
+                }}
+                disabled={isEmailingPhotos}
+                className="rounded-xl border border-slate-200 px-4 py-3 text-sm font-black text-slate-700 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isEmailingPhotos || Boolean(emailPhotosRecentSend)}
+                className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-5 py-3 text-sm font-black text-white disabled:opacity-50"
+              >
+                <Mail className="h-4 w-4" aria-hidden="true" />
+                {isEmailingPhotos ? "Sending..." : "Send photo to client"}
+              </button>
+            </div>
+          </form>
         </div>
       ) : null}
 

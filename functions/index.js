@@ -3839,6 +3839,248 @@ exports.sendSupplierInvitation = onDocumentCreated(
   },
 );
 
+function getDeliveryPhotoEmailLinks(delivery) {
+  const photoValues = [
+    ["Delivery photo", delivery?.deliveryPhoto],
+    ...((Array.isArray(delivery?.deliveryPhotos) ? delivery.deliveryPhotos : []).map((photo) => ["Delivery photo", photo])),
+    ["Hardware photo", delivery?.hardwarePhoto],
+    ...((Array.isArray(delivery?.hardwarePhotos) ? delivery.hardwarePhotos : []).map((photo) => ["Hardware photo", photo])),
+    ["Tarp photo", delivery?.tarpPhoto],
+    ...((Array.isArray(delivery?.tarpPhotos) ? delivery.tarpPhotos : []).map((photo) => ["Tarp photo", photo])),
+  ];
+  const links = [];
+
+  photoValues.forEach(([label, photo]) => {
+    const value = typeof photo === "string" ? photo : photo?.url || photo?.dataUrl;
+    const url = normalizeTwilioMediaUrls([value])[0];
+
+    if (url && !links.some((link) => link.url === url)) {
+      links.push({ label, url });
+    }
+  });
+
+  return links;
+}
+
+exports.sendDeliveryPhotoEmail = onCall(
+  {
+    region: "us-central1",
+    secrets: [resendApiKey],
+    // The browser calls this Firebase callable directly. Cloud Run must accept
+    // the request so Firebase Auth can be verified inside the callable.
+    invoker: "public",
+  },
+  async (request) => {
+    const caller = await getTwilioCaller(request);
+    const toEmail = normalizedEmail(request.data?.toEmail);
+    const deliveryIds = Array.isArray(request.data?.deliveryIds)
+      ? [...new Set(request.data.deliveryIds.map((id) => String(id || "").trim()).filter(Boolean))]
+      : [];
+    const note = String(request.data?.message || "").trim().slice(0, 1000);
+
+    if (!toEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(toEmail)) {
+      throw new HttpsError("invalid-argument", "Enter a valid email address.");
+    }
+    if (!deliveryIds.length || deliveryIds.length > 25 || deliveryIds.some((id) => id.includes("/"))) {
+      throw new HttpsError("invalid-argument", "Choose one or more valid deliveries.");
+    }
+
+    const firestore = getFirestore();
+    const dedupeKey = createHash("sha256")
+      .update(`${toEmail}|${[...deliveryIds].sort().join("|")}`)
+      .digest("hex");
+    const dedupeReference = firestore.doc(`deliveryPhotoEmailDedupe/${dedupeKey}`);
+    const existingDedupeSnapshot = await dedupeReference.get();
+    const lastSentAtMs = Number(existingDedupeSnapshot.data()?.lastSentAtMs) || 0;
+    const duplicateWindowMs = 3 * 60 * 1000;
+    const elapsedSinceLastSend = Date.now() - lastSentAtMs;
+
+    if (lastSentAtMs && elapsedSinceLastSend < duplicateWindowMs) {
+      const waitMinutes = Math.max(
+        1,
+        Math.ceil((duplicateWindowMs - elapsedSinceLastSend) / 60000),
+      );
+      throw new HttpsError(
+        "already-exists",
+        `Photos were already sent to ${toEmail}. Try again in about ${waitMinutes} minute${waitMinutes === 1 ? "" : "s"}.`,
+      );
+    }
+
+    const snapshots = await Promise.all(
+      deliveryIds.map((deliveryId) => firestore.doc(`deliveries/${deliveryId}`).get()),
+    );
+    const deliveries = snapshots
+      .filter((snapshot) => snapshot.exists)
+      .map((snapshot) => ({ id: snapshot.id, ...snapshot.data() }));
+
+    if (!deliveries.length) {
+      throw new HttpsError("not-found", "Those delivery records could not be found.");
+    }
+
+    const photoLinks = deliveries.flatMap((delivery) =>
+      getDeliveryPhotoEmailLinks(delivery).map((link) => ({
+        ...link,
+        orderNumber: String(delivery.orderNumber || "").trim(),
+        customerName: String(delivery.customerName || delivery.businessName || "").trim(),
+      })),
+    ).filter((link, index, links) => links.findIndex((candidate) => candidate.url === link.url) === index);
+
+    if (!photoLinks.length) {
+      throw new HttpsError("failed-precondition", "These deliveries do not have shareable Storage photo links yet.");
+    }
+
+    const orderNumbers = deliveries.map((delivery) => String(delivery.orderNumber || "").trim()).filter(Boolean);
+    const subject = `Capital Lumber delivery photos${orderNumbers.length ? ` · ${orderNumbers.slice(0, 4).join(", ")}` : ""}`;
+    const deliverySummary = deliveries.map((delivery) => {
+      const orderNumber = escapeHtml(delivery.orderNumber || "Delivery");
+      const customerName = escapeHtml(delivery.customerName || "Customer");
+      return `<li><strong>Order ${orderNumber}</strong> · ${customerName}</li>`;
+    }).join("");
+    const photoList = photoLinks.map((link, index) => `<li><a href="${escapeHtml(link.url)}">${escapeHtml(link.label)} ${index + 1}</a>${link.orderNumber ? ` · Order ${escapeHtml(link.orderNumber)}` : ""}</li>`).join("");
+    const safeNote = note ? `<p style="margin:20px 0 0;white-space:pre-wrap;">${escapeHtml(note)}</p>` : "";
+    const html = `<!doctype html><html><body style="margin:0;background:#f8fafc;color:#0f172a;font-family:Arial,Helvetica,sans-serif;"><div style="max-width:680px;margin:0 auto;padding:28px 18px;"><div style="background:#fff;border:1px solid #e2e8f0;border-radius:18px;padding:28px;"><p style="margin:0 0 10px;color:#fc2c38;font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;">Capital Lumber delivery photos</p><h1 style="margin:0 0 18px;font-size:26px;">Delivery proof photos</h1><p style="font-size:15px;line-height:1.6;">Here are secure public links to the delivery photos. Open a link to view or download the image.</p><h2 style="font-size:16px;margin:24px 0 8px;">Deliveries</h2><ul style="padding-left:20px;line-height:1.7;">${deliverySummary}</ul><h2 style="font-size:16px;margin:24px 0 8px;">Photo links (${photoLinks.length})</h2><ul style="padding-left:20px;line-height:1.8;">${photoList}</ul>${safeNote}<p style="margin:24px 0 0;color:#64748b;font-size:12px;line-height:1.5;">These links point to Capital Lumber’s Firebase Storage photo files.</p></div></div></body></html>`;
+
+    let configuredResendApiKey = "";
+    try {
+      configuredResendApiKey = String(resendApiKey.value() || "").trim();
+    } catch (error) {
+      logger.error("Delivery photo email secret is unavailable", {
+        error: error?.message || String(error),
+      });
+      throw new HttpsError(
+        "failed-precondition",
+        "Photo email is not configured yet. Add the Resend API key to Firebase Functions.",
+      );
+    }
+
+    if (!configuredResendApiKey) {
+      throw new HttpsError(
+        "failed-precondition",
+        "Photo email is not configured yet. Add the Resend API key to Firebase Functions.",
+      );
+    }
+
+    try {
+      const resend = new Resend(configuredResendApiKey);
+      const { data, error } = await resend.emails.send(
+        {
+          from: supplierChatFromEmail.value(),
+          to: [toEmail],
+          subject,
+          html,
+        },
+        { idempotencyKey: `delivery-photo-email/${caller.userId}/${randomUUID()}` },
+      );
+
+      if (error) throw new Error(error.message || "Resend rejected the email.");
+
+      const sentAtMs = Date.now();
+      const logReference = firestore.collection("deliveryPhotoEmailLog").doc();
+      await Promise.all([
+        dedupeReference.set(
+          {
+            toEmail,
+            deliveryIds: [...deliveryIds].sort(),
+            lastSentAtMs: sentAtMs,
+            updatedAt: FieldValue.serverTimestamp(),
+          },
+          { merge: true },
+        ),
+        logReference.set({
+          toEmail,
+          deliveryIds: [...deliveryIds].sort(),
+          deliveryCount: deliveries.length,
+          photoCount: photoLinks.length,
+          sentAtMs,
+          requestedById: caller.userId,
+          requestedByEmail: caller.email,
+          requestedByName:
+            caller.profile?.displayName ||
+            caller.profile?.driverName ||
+            caller.email ||
+            "Team member",
+          createdAt: FieldValue.serverTimestamp(),
+        }),
+      ]);
+
+      return {
+        sent: true,
+        deliveryCount: deliveries.length,
+        photoCount: photoLinks.length,
+        providerId: data?.id || "",
+        sentAtMs,
+      };
+    } catch (error) {
+      logger.error("Unable to send delivery photo email", {
+        toEmail,
+        deliveryIds,
+        requestedBy: caller.userId,
+        error: error?.message || String(error),
+      });
+      const providerMessage = String(error?.message || "").trim();
+      throw new HttpsError(
+        "failed-precondition",
+        providerMessage
+          ? `The email provider rejected the message: ${providerMessage.slice(0, 240)}`
+          : "The email provider rejected the message.",
+      );
+    }
+  },
+);
+
+exports.getDeliveryPhotoEmailHistory = onCall(
+  {
+    region: "us-central1",
+    // Keep the callable reachable from the browser; getTwilioCaller still
+    // requires a valid Firebase user before returning any history.
+    invoker: "public",
+  },
+  async (request) => {
+    await getTwilioCaller(request);
+    const deliveryIds = Array.isArray(request.data?.deliveryIds)
+      ? [...new Set(request.data.deliveryIds.map((id) => String(id || "").trim()).filter(Boolean))]
+      : [];
+
+    if (!deliveryIds.length || deliveryIds.length > 25 || deliveryIds.some((id) => id.includes("/"))) {
+      throw new HttpsError("invalid-argument", "Choose one or more valid deliveries.");
+    }
+
+    const firestore = getFirestore();
+    const snapshots = await Promise.all(
+      deliveryIds.map((deliveryId) =>
+        firestore
+          .collection("deliveryPhotoEmailLog")
+          .where("deliveryIds", "array-contains", deliveryId)
+          .limit(50)
+          .get(),
+      ),
+    );
+    const historyById = new Map();
+
+    snapshots.forEach((snapshot) => {
+      snapshot.docs.forEach((document) => {
+        const data = document.data() || {};
+        historyById.set(document.id, {
+          id: document.id,
+          toEmail: String(data.toEmail || "").trim(),
+          deliveryIds: Array.isArray(data.deliveryIds) ? data.deliveryIds : [],
+          deliveryCount: Number(data.deliveryCount) || 0,
+          photoCount: Number(data.photoCount) || 0,
+          sentAtMs: Number(data.sentAtMs) || 0,
+          requestedByEmail: String(data.requestedByEmail || "").trim(),
+          requestedByName: String(data.requestedByName || "").trim(),
+        });
+      });
+    });
+
+    return {
+      history: [...historyById.values()]
+        .sort((first, second) => second.sentAtMs - first.sentAtMs)
+        .slice(0, 50),
+    };
+  },
+);
+
 exports.createOrderSummary = onCall(
   { region: "us-central1", memory: "512MiB" },
   async (request) => {
