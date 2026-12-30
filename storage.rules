@@ -32,6 +32,10 @@ service firebase.storage {
       );
     }
 
+    function canManageInventoryCatalog() {
+      return isAdmin() || hasAnyPermission(["inventory-manage"]);
+    }
+
     function hasAnyPermission(permissionIds) {
       return isApproved() &&
         userProfile().permissions is list &&
@@ -197,20 +201,20 @@ service firebase.storage {
 
     match /inventory/{itemNumber}/{fileName} {
       allow read: if isApproved();
-      allow create, update: if isAdmin() &&
+      allow create, update: if canManageInventoryCatalog() &&
         request.resource.size <= 8 * 1024 * 1024 &&
         request.resource.contentType.matches("image/.*");
-      allow delete: if isAdmin();
+      allow delete: if canManageInventoryCatalog();
     }
 
     // Location-guide photos use a nested path so they stay separate from the
     // catalog image for the same inventory item.
     match /inventory/{itemNumber}/location/{fileName} {
       allow read: if isApproved();
-      allow create, update: if isAdmin() &&
+      allow create, update: if canManageInventoryCatalog() &&
         request.resource.size <= 8 * 1024 * 1024 &&
         request.resource.contentType.matches("image/.*");
-      allow delete: if isAdmin();
+      allow delete: if canManageInventoryCatalog();
     }
 
     match /dispatchOrderCopies/{recordType}/{recordId}/{fileName} {

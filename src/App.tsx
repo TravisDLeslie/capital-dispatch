@@ -2644,6 +2644,9 @@ export default function App() {
   const canReadYardMap = effectiveAllowedPageIds.includes("yard-map");
   const canReadYardDocuments =
     effectiveAllowedPageIds.includes("yard-documents");
+  const canManageInventory =
+    ["superAdmin", "admin"].includes(effectiveUserRole) ||
+    effectiveAllowedPageIds.includes("inventory-manage");
   const canManageYardTasks = ["superAdmin", "admin"].includes(
     effectiveUserRole,
   );
@@ -10991,7 +10994,7 @@ export default function App() {
             deliveries={deliveries}
             inventoryCounts={inventoryCounts}
             inventoryItemDetails={inventoryItemDetails}
-            canManage={["superAdmin", "admin"].includes(effectiveUserRole)}
+            canManage={canManageInventory}
             canUpdateInventory={isApproved}
             onSaveRemovedItemNumbers={handleSaveRemovedInventoryItems}
             onSaveCustomItems={handleSaveCustomInventoryItems}

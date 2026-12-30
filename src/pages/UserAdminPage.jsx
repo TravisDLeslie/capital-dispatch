@@ -176,6 +176,7 @@ const permissionGroups = [
       { id: "documents", label: "Documents" },
       { id: "stocking-handbook", label: "Stocking Handbook" },
       { id: "inventory", label: "Inventory" },
+      { id: "inventory-manage", label: "Manage Inventory" },
       { id: "trex-price-book", label: "Trex Price Book" },
       { id: "timbertech-price-book", label: "TimberTech Price Book" },
       { id: "woodgrain-price-book", label: "Woodgrain Price Book" },

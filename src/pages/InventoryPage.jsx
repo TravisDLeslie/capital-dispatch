@@ -2203,7 +2203,7 @@ export default function InventoryPage({
               Search item numbers and descriptions, review current on-hand quantities, and see YTD usage from the November 1, 2026 inventory report.
             </p>
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="hidden grid-cols-2 gap-2 sm:grid sm:grid-cols-4">
             {[
               { icon: Boxes, value: inventoryStats.total, label: "Items" },
               { icon: PackageCheck, value: inventoryStats.inStock, label: "In stock" },
@@ -2228,7 +2228,7 @@ export default function InventoryPage({
       </section>
 
       <section className="mt-5 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="inline-flex rounded-2xl bg-slate-100 p-1">
             <button
               type="button"
@@ -2253,30 +2253,32 @@ export default function InventoryPage({
               Removed ({numberFormatter.format(removedInventoryItems.length)})
             </button>
           </div>
-          <div className="flex flex-wrap items-center justify-end gap-3">
+          <div className="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:flex-row sm:items-center sm:justify-end sm:gap-3">
             {actionMessage ? (
-              <p className="text-sm font-bold text-slate-600">{actionMessage}</p>
+              <p className="text-sm font-bold text-slate-600 sm:mr-1">{actionMessage}</p>
             ) : null}
-            {canManage ? (
-              <button
-                type="button"
-                onClick={() => setIsAddingItem(true)}
-                className="inline-flex h-11 items-center gap-2 rounded-xl bg-red-500 px-4 text-sm font-black text-white shadow-sm transition hover:bg-red-600"
-              >
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                Add inventory item
-              </button>
-            ) : null}
-            {canUpdateInventory ? (
-              <button
-                type="button"
-                onClick={() => setIsUpdatingInventory(true)}
-                className="inline-flex h-11 items-center gap-2 rounded-xl bg-blue-600 px-4 text-sm font-black text-white shadow-sm transition hover:bg-blue-700"
-              >
-                <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
-                Update inventory
-              </button>
-            ) : null}
+            <div className="flex w-full gap-2 sm:w-auto">
+              {canManage ? (
+                <button
+                  type="button"
+                  onClick={() => setIsAddingItem(true)}
+                  className="inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl bg-red-500 px-2 text-xs font-black text-white shadow-sm transition hover:bg-red-600 sm:flex-none sm:gap-2 sm:px-4 sm:text-sm"
+                >
+                  <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="truncate">Add inventory</span>
+                </button>
+              ) : null}
+              {canUpdateInventory ? (
+                <button
+                  type="button"
+                  onClick={() => setIsUpdatingInventory(true)}
+                  className="inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-2 text-xs font-black text-white shadow-sm transition hover:bg-blue-700 sm:flex-none sm:gap-2 sm:px-4 sm:text-sm"
+                >
+                  <ClipboardCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="truncate">Update inventory</span>
+                </button>
+              ) : null}
+            </div>
           </div>
         </div>
 

@@ -45,6 +45,10 @@ service cloud.firestore {
       );
     }
 
+    function canManageInventoryCatalog() {
+      return isAdmin() || hasAnyPermission(["inventory-manage"]);
+    }
+
     function isSuperAdmin() {
       return isApproved() && role() == "superAdmin";
     }
@@ -704,7 +708,7 @@ service cloud.firestore {
     // records never read this collection.
     match /inventoryItemDetails/{itemKey} {
       allow read: if isApproved();
-      allow create, update: if isAdmin() &&
+      allow create, update: if canManageInventoryCatalog() &&
         request.resource.data.keys().hasOnly([
           "itemKey",
           "itemNumber",
@@ -729,15 +733,20 @@ service cloud.firestore {
         request.resource.data.updatedById == request.auth.uid &&
         request.resource.data.updatedByEmail == request.auth.token.email &&
         request.resource.data.updatedAt == request.time;
-      allow delete: if isAdmin();
+      allow delete: if canManageInventoryCatalog();
     }
 
     match /appSettings/{settingId} {
       allow read: if
         (settingId == "twilioMessaging" && isAdmin()) ||
         (settingId != "twilioMessaging" && isApproved());
-      allow create, delete: if isAdmin();
+      allow create, delete: if isAdmin() ||
+        (settingId == "inventorySettings" && hasAnyPermission(["inventory-manage"]));
       allow update: if isAdmin() ||
+        (
+          settingId == "inventorySettings" &&
+          hasAnyPermission(["inventory-manage"])
+        ) ||
         (
           settingId == "deliverySchedule" &&
           canManageDeliveryCalendarDayLocks() &&
