@@ -5,10 +5,16 @@ const STORAGE_KEY = "dispatch-cl-inventory-settings";
 const SETTINGS_COLLECTION = "appSettings";
 const INVENTORY_SETTINGS_DOC = "inventorySettings";
 const INVENTORY_UNITS = new Set(["pcs", "each", "lbs", "ft"]);
+const PURCHASE_PRICE_UNITS = new Set(["each", "ft", "lbs", "MBFT", "MSF"]);
 
 function normalizeUnit(value) {
   const unit = String(value || "").trim().toLowerCase();
   return INVENTORY_UNITS.has(unit) ? unit : "pcs";
+}
+
+function normalizePurchasePriceUnit(value) {
+  const unit = String(value || "").trim();
+  return PURCHASE_PRICE_UNITS.has(unit) ? unit : "each";
 }
 
 export const defaultInventorySettings = {
@@ -39,6 +45,7 @@ function normalizeCustomInventoryItem(item) {
   if (!itemNumber) return null;
 
   const parsedOnHand = Number(item?.onHand);
+  const parsedLastPurchasePrice = Number(item?.lastPurchasePrice);
 
   return {
     id: String(item?.id || `custom-${itemNumber}`).trim(),
@@ -57,6 +64,17 @@ function normalizeCustomInventoryItem(item) {
         : Number.isFinite(parsedOnHand)
           ? parsedOnHand
           : null,
+    lastPurchasePrice:
+      item?.lastPurchasePrice === "" ||
+      item?.lastPurchasePrice === null ||
+      item?.lastPurchasePrice === undefined
+        ? null
+        : Number.isFinite(parsedLastPurchasePrice) && parsedLastPurchasePrice >= 0
+          ? parsedLastPurchasePrice
+          : null,
+    lastPurchasePriceUnit: normalizePurchasePriceUnit(
+      item?.lastPurchasePriceUnit,
+    ),
     nonStocked: Boolean(item?.nonStocked),
     imageUrl: String(item?.imageUrl || "").trim(),
     imagePath: String(item?.imagePath || "").trim(),

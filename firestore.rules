@@ -736,6 +736,38 @@ service cloud.firestore {
       allow delete: if canManageInventoryCatalog();
     }
 
+    // One daily snapshot keeps historical inventory dollar totals stable even
+    // after an item's purchase price or on-hand count changes.
+    match /inventoryValuations/{valuationDate} {
+      allow read: if isApproved();
+      allow create, update: if isApproved() &&
+        request.resource.data.keys().hasOnly([
+          "date",
+          "totalValue",
+          "itemCount",
+          "pricedItemCount",
+          "unpricedItemCount",
+          "capturedAt",
+          "capturedById",
+          "capturedByName",
+          "capturedByEmail"
+        ]) &&
+        request.resource.data.date == valuationDate &&
+        request.resource.data.date is string &&
+        request.resource.data.totalValue is number &&
+        request.resource.data.totalValue >= 0 &&
+        request.resource.data.itemCount is number &&
+        request.resource.data.itemCount >= 0 &&
+        request.resource.data.pricedItemCount is number &&
+        request.resource.data.pricedItemCount >= 0 &&
+        request.resource.data.unpricedItemCount is number &&
+        request.resource.data.unpricedItemCount >= 0 &&
+        request.resource.data.capturedById == request.auth.uid &&
+        request.resource.data.capturedByEmail == request.auth.token.email &&
+        request.resource.data.capturedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
     match /appSettings/{settingId} {
       allow read: if
         (settingId == "twilioMessaging" && isAdmin()) ||

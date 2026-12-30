@@ -192,6 +192,10 @@ import {
   subscribeToInventoryCounts,
 } from "./utils/inventoryCountStorage";
 import {
+  saveInventoryValuation,
+  subscribeToInventoryValuations,
+} from "./utils/inventoryValuationStorage";
+import {
   saveInventoryItemDetails,
   subscribeToInventoryItemDetails,
 } from "./utils/inventoryItemDetailsStorage";
@@ -2350,6 +2354,9 @@ export default function App() {
   const [inventoryCounts, setInventoryCounts] = useState<
     Record<string, Record<string, unknown>>
   >({});
+  const [inventoryValuations, setInventoryValuations] = useState<
+    Record<string, Record<string, unknown>>
+  >({});
   const [inventoryItemDetails, setInventoryItemDetails] = useState<
     Record<string, Record<string, unknown>>
   >({});
@@ -3372,6 +3379,24 @@ export default function App() {
       },
       (error: Error) => {
         console.error("Unable to sync inventory counts:", error);
+        reportBackgroundSyncError(error);
+      },
+    );
+  }, [canReadDocuments, isApproved]);
+
+  useEffect(() => {
+    if (!isApproved || !canReadDocuments) {
+      setInventoryValuations({});
+      return () => {};
+    }
+
+    return subscribeToInventoryValuations(
+      (savedInventoryValuations: Record<string, Record<string, unknown>>) => {
+        setInventoryValuations(savedInventoryValuations);
+        setSyncError("");
+      },
+      (error: Error) => {
+        console.error("Unable to sync inventory valuations:", error);
         reportBackgroundSyncError(error);
       },
     );
@@ -5559,6 +5584,28 @@ export default function App() {
     }));
     setSyncError("");
     return savedCount;
+  }
+
+  async function handleSaveInventoryValuation(
+    inventoryValuation: {
+      date: string;
+      totalValue: number;
+      itemCount: number;
+      pricedItemCount: number;
+      unpricedItemCount: number;
+    },
+  ) {
+    const savedValuation = await saveInventoryValuation({
+      ...inventoryValuation,
+      currentUser: currentUserCreator,
+    });
+
+    setInventoryValuations((currentValuations) => ({
+      ...currentValuations,
+      [String(savedValuation.date)]: savedValuation,
+    }));
+    setSyncError("");
+    return savedValuation;
   }
 
   async function handleSaveInventoryItemDetails(
@@ -10994,11 +11041,14 @@ export default function App() {
             deliveries={deliveries}
             inventoryCounts={inventoryCounts}
             inventoryItemDetails={inventoryItemDetails}
+            inventoryValuations={inventoryValuations}
+            currentUser={currentUserCreator}
             canManage={canManageInventory}
             canUpdateInventory={isApproved}
             onSaveRemovedItemNumbers={handleSaveRemovedInventoryItems}
             onSaveCustomItems={handleSaveCustomInventoryItems}
             onSaveInventoryCount={handleSaveInventoryCount}
+            onSaveInventoryValuation={handleSaveInventoryValuation}
             onSaveInventoryItemDetails={handleSaveInventoryItemDetails}
             onPageChange={setCurrentPage}
           />

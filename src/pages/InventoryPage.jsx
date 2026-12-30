@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Boxes,
   ChevronDown,
@@ -6,16 +6,15 @@ import {
   ChevronRight,
   ClipboardCheck,
   Database,
+  DollarSign,
   Info,
   Image as ImageIcon,
   LoaderCircle,
+  MoreHorizontal,
   PackageCheck,
-  Pencil,
   Plus,
-  RotateCcw,
   Save,
   Search,
-  Trash2,
   Upload,
   X,
 } from "lucide-react";
@@ -47,6 +46,13 @@ const groupFormatter = new Intl.Collator("en-US", {
 const DEFAULT_INVENTORY_LOCATION_NOTE =
   "Check all locations for stock — stocked location, street, Building C, and inner yard.";
 const INVENTORY_UNITS = ["pcs", "each", "lbs", "ft"];
+const PURCHASE_PRICE_UNITS = [
+  { value: "each", label: "per each" },
+  { value: "ft", label: "per ft" },
+  { value: "lbs", label: "per lb" },
+  { value: "MBFT", label: "per MBFT" },
+  { value: "MSF", label: "per MSF" },
+];
 
 function parseSearchAliases(value) {
   const entries = Array.isArray(value)
@@ -73,11 +79,169 @@ function normalizeInventoryUnit(value) {
   return INVENTORY_UNITS.includes(unit) ? unit : "pcs";
 }
 
+function normalizePurchasePriceUnit(value) {
+  const unit = String(value || "").trim();
+  return PURCHASE_PRICE_UNITS.some((option) => option.value === unit)
+    ? unit
+    : "each";
+}
+
 function formatQuantity(value, unit = "pcs") {
   const formattedNumber = formatNumber(value);
   return formattedNumber === "—"
     ? formattedNumber
-    : `${formattedNumber} ${normalizeInventoryUnit(unit)}`;
+    : `${formattedNumber}\u00a0${normalizeInventoryUnit(unit)}`;
+}
+
+function formatCurrency(value) {
+  return Number.isFinite(value)
+    ? new Intl.NumberFormat("en-US", {
+        style: "currency",
+        currency: "USD",
+        maximumFractionDigits: 2,
+      }).format(value)
+    : "—";
+}
+
+function parseDimension(value) {
+  const normalized = String(value || "").trim();
+  if (!normalized) return NaN;
+  if (/^\d+\/\d+$/.test(normalized)) {
+    const [numerator, denominator] = normalized.split("/").map(Number);
+    return denominator ? numerator / denominator : NaN;
+  }
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) ? parsed : NaN;
+}
+
+function isSheetGoods(item) {
+  return /plywood|ply|osb|sheet|panel|sheathing|mdo|mdf|particle|hardboard/i.test(
+    String(item?.description || ""),
+  );
+}
+
+function getDimensionParts(item) {
+  const description = String(item?.description || "");
+  const match = description.match(
+    /(\d+(?:\.\d+)?|\d+\/\d+)\s*[x×]\s*(\d+(?:\.\d+)?|\d+\/\d+)(?:\s*[-/]\s*(\d+(?:\.\d+)?|\d+\/\d+)\s*['′]?)?/i,
+  );
+  if (!match) return null;
+
+  const first = parseDimension(match[1]);
+  const second = parseDimension(match[2]);
+  const third = parseDimension(match[3]);
+  if (![first, second].every((value) => Number.isFinite(value) && value > 0)) {
+    return null;
+  }
+
+  return { first, second, third };
+}
+
+function getBoardFeetPerPiece(item) {
+  if (!isSheetGoods(item)) {
+    const dimensions = getDimensionParts(item);
+    if (dimensions?.third) {
+      return (dimensions.first * dimensions.second * dimensions.third) / 12;
+    }
+  }
+  return null;
+}
+
+function getSquareFeetPerPiece(item) {
+  if (!isSheetGoods(item)) return null;
+  const dimensions = getDimensionParts(item);
+  if (!dimensions) return null;
+  return dimensions.first * dimensions.second;
+}
+
+function getInventoryValue(item) {
+  const quantity = Number(item?.onHand);
+  const price = Number(item?.lastPurchasePrice);
+  if (
+    item?.nonStocked ||
+    !Number.isFinite(quantity) ||
+    quantity < 0 ||
+    !Number.isFinite(price) ||
+    price < 0
+  ) {
+    return null;
+  }
+
+  const inventoryUnit = normalizeInventoryUnit(item?.unit);
+  const priceUnit = normalizePurchasePriceUnit(item?.lastPurchasePriceUnit);
+  let pricedQuantity;
+
+  if (priceUnit === "each") {
+    if (!["pcs", "each"].includes(inventoryUnit)) return null;
+    pricedQuantity = quantity;
+  } else if (priceUnit === inventoryUnit) {
+    pricedQuantity = quantity;
+  } else if (priceUnit === "MBFT" && inventoryUnit === "ft") {
+    pricedQuantity = quantity / 1000;
+  } else if (priceUnit === "MBFT" && ["pcs", "each"].includes(inventoryUnit)) {
+    const boardFeetPerPiece = getBoardFeetPerPiece(item);
+    if (!boardFeetPerPiece) return null;
+    pricedQuantity = (quantity * boardFeetPerPiece) / 1000;
+  } else if (priceUnit === "MSF" && ["pcs", "each"].includes(inventoryUnit)) {
+    const squareFeetPerPiece = getSquareFeetPerPiece(item);
+    if (!squareFeetPerPiece) return null;
+    pricedQuantity = (quantity * squareFeetPerPiece) / 1000;
+  } else {
+    return null;
+  }
+
+  return pricedQuantity * price;
+}
+
+function getPerPiecePurchasePrice(item) {
+  const price = Number(item?.lastPurchasePrice);
+  if (
+    item?.nonStocked ||
+    !Number.isFinite(price) ||
+    price < 0 ||
+    !["pcs", "each"].includes(normalizeInventoryUnit(item?.unit))
+  ) {
+    return null;
+  }
+
+  const priceUnit = normalizePurchasePriceUnit(item?.lastPurchasePriceUnit);
+  if (priceUnit === "each") return price;
+
+  if (priceUnit === "MSF") {
+    const squareFeetPerPiece = getSquareFeetPerPiece(item);
+    return squareFeetPerPiece ? (squareFeetPerPiece * price) / 1000 : null;
+  }
+
+  if (priceUnit === "MBFT") {
+    const boardFeetPerPiece = getBoardFeetPerPiece(item);
+    return boardFeetPerPiece ? (boardFeetPerPiece * price) / 1000 : null;
+  }
+
+  return null;
+}
+
+function formatPurchasePrice(item) {
+  const price = Number(item?.lastPurchasePrice);
+  if (!Number.isFinite(price) || price < 0) return "—";
+  const priceUnit = normalizePurchasePriceUnit(item?.lastPurchasePriceUnit);
+  const priceUnitLabel =
+    PURCHASE_PRICE_UNITS.find((option) => option.value === priceUnit)?.label ||
+    "per each";
+  return `${formatCurrency(price)} ${priceUnitLabel}`;
+}
+
+function formatPurchasePriceCompact(item) {
+  const price = Number(item?.lastPurchasePrice);
+  if (!Number.isFinite(price) || price < 0) return "—";
+  return `${formatCurrency(price)} / ${normalizePurchasePriceUnit(
+    item?.lastPurchasePriceUnit,
+  )}`;
+}
+
+function formatPerPiecePurchasePrice(item) {
+  const perPiecePrice = getPerPiecePurchasePrice(item);
+  if (!Number.isFinite(perPiecePrice)) return "—";
+  return `${formatCurrency(perPiecePrice)} per ${isSheetGoods(item) ? "sheet" : "piece"}`;
 }
 
 function formatInventoryUpdate(value) {
@@ -91,6 +255,25 @@ function formatInventoryUpdate(value) {
     hour: "numeric",
     minute: "2-digit",
   }).format(date);
+}
+
+function getLocalDateKey(value = new Date()) {
+  const date = value instanceof Date ? value : new Date(value);
+  if (!Number.isFinite(date.getTime())) return "";
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function formatValuationDate(dateKey) {
+  const [year, month, day] = String(dateKey || "").split("-").map(Number);
+  if (!year || !month || !day) return dateKey || "Unknown date";
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(new Date(year, month - 1, day));
 }
 
 function isDeliveryComplete(delivery) {
@@ -190,6 +373,56 @@ function ProductImage({ item, compact = false }) {
   );
 }
 
+function InventoryActionMenu({
+  item,
+  isRemoved,
+  onEditItem,
+  onToggleRemoved,
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() => setIsOpen((current) => !current)}
+        aria-expanded={isOpen}
+        aria-label={`Actions for item ${item.itemNumber}`}
+        title="Item actions"
+        className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-300 text-slate-600 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+      >
+        <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
+      </button>
+      {isOpen ? (
+        <div className="absolute right-0 top-12 z-30 w-36 overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 text-left shadow-xl">
+          <button
+            type="button"
+            onClick={() => {
+              setIsOpen(false);
+              onEditItem(item);
+            }}
+            className="flex w-full items-center rounded-lg px-3 py-2 text-sm font-black text-slate-700 transition hover:bg-blue-50 hover:text-blue-700"
+          >
+            Edit item
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setIsOpen(false);
+              onToggleRemoved(item);
+            }}
+            className={`flex w-full items-center rounded-lg px-3 py-2 text-sm font-black transition hover:bg-red-50 ${
+              isRemoved ? "text-emerald-700 hover:text-emerald-800" : "text-red-600 hover:text-red-700"
+            }`}
+          >
+            {isRemoved ? "Restore item" : "Remove item"}
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function InventoryRow({
   item,
   rank,
@@ -274,7 +507,7 @@ function InventoryRow({
       </td>
       <td className="px-4 py-4">
         <span
-          className={`inline-flex min-w-20 justify-center rounded-full border px-3 py-1.5 text-sm font-black ${stockTone(
+          className={`inline-flex min-w-24 whitespace-nowrap justify-center rounded-full border px-3 py-1.5 text-sm font-black ${stockTone(
             item.onHand,
             item.nonStocked,
           )}`}
@@ -293,40 +526,41 @@ function InventoryRow({
       <td className="px-4 py-4">
         <span
           title="Quantity on scheduled or TBD customer deliveries. It drops off when the delivery is completed."
-          className="inline-flex min-w-20 items-center justify-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-sm font-black text-amber-800"
+          className="inline-flex min-w-24 whitespace-nowrap items-center justify-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-sm font-black text-amber-800"
         >
           {formatQuantity(item.pending, item.unit)}
           <Info className="h-3.5 w-3.5" aria-hidden="true" />
         </span>
       </td>
+      <td className="min-w-[170px] px-4 py-4">
+        <p className="text-[10px] font-black uppercase tracking-[0.12em] text-slate-400">
+          Last purchase
+        </p>
+        <p className="mt-1 whitespace-nowrap text-sm font-black text-slate-900">
+          {formatPurchasePriceCompact(item)}
+        </p>
+        {getPerPiecePurchasePrice(item) !== null ? (
+          <p className="mt-1 whitespace-nowrap text-xs font-black text-indigo-700">
+            {formatPerPiecePurchasePrice(item)}
+          </p>
+        ) : null}
+      </td>
+      <td className="min-w-[145px] px-4 py-4">
+        <span className="inline-flex min-w-24 whitespace-nowrap justify-center rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-sm font-black text-indigo-800">
+          {formatCurrency(getInventoryValue(item))}
+        </span>
+        <p className="mt-2 text-[10px] font-bold leading-4 text-slate-500">
+          Current value
+        </p>
+      </td>
       {canManage ? (
         <td className="px-4 py-4 text-right">
-          <div className="flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => onEditItem(item)}
-              className="inline-flex h-9 items-center gap-2 rounded-xl border border-slate-300 px-3 text-xs font-black text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
-            >
-              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-              Edit
-            </button>
-            <button
-              type="button"
-              onClick={() => onToggleRemoved(item)}
-              className={`inline-flex h-9 items-center gap-2 rounded-xl border px-3 text-xs font-black transition ${
-                isRemoved
-                  ? "border-emerald-200 text-emerald-700 hover:bg-emerald-50"
-                  : "border-red-200 text-red-600 hover:bg-red-50"
-              }`}
-            >
-              {isRemoved ? (
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              ) : (
-                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
-              {isRemoved ? "Restore" : "Remove"}
-            </button>
-          </div>
+          <InventoryActionMenu
+            item={item}
+            isRemoved={isRemoved}
+            onEditItem={onEditItem}
+            onToggleRemoved={onToggleRemoved}
+          />
         </td>
       ) : null}
     </tr>
@@ -447,34 +681,35 @@ function InventoryCard({
               {formatQuantity(item.pending, item.unit)}
             </p>
           </div>
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <p className="text-[10px] font-black uppercase tracking-[0.12em] text-slate-500">
+              Last purchase
+            </p>
+            <p className="mt-1 whitespace-nowrap font-black text-slate-900">
+              {formatPurchasePriceCompact(item)}
+            </p>
+            {getPerPiecePurchasePrice(item) !== null ? (
+              <p className="mt-1 whitespace-nowrap text-xs font-black text-indigo-700">
+                {formatPerPiecePurchasePrice(item)}
+              </p>
+            ) : null}
+          </div>
+          <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-3 text-indigo-900">
+            <p className="text-[10px] font-black uppercase tracking-[0.12em] text-indigo-700">
+              Current value
+            </p>
+            <p className="mt-1 font-black">{formatCurrency(getInventoryValue(item))}</p>
+          </div>
         </div>
       </div>
       {canManage ? (
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => onEditItem(item)}
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-300 text-sm font-black text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
-          >
-            <Pencil className="h-4 w-4" aria-hidden="true" />
-            Edit item
-          </button>
-          <button
-            type="button"
-            onClick={() => onToggleRemoved(item)}
-            className={`inline-flex h-10 items-center justify-center gap-2 rounded-xl border text-sm font-black transition ${
-              isRemoved
-                ? "border-emerald-200 text-emerald-700 hover:bg-emerald-50"
-                : "border-red-200 text-red-600 hover:bg-red-50"
-            }`}
-          >
-            {isRemoved ? (
-              <RotateCcw className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <Trash2 className="h-4 w-4" aria-hidden="true" />
-            )}
-            {isRemoved ? "Restore" : "Remove"}
-          </button>
+        <div className="mt-3 flex justify-end">
+          <InventoryActionMenu
+            item={item}
+            isRemoved={isRemoved}
+            onEditItem={onEditItem}
+            onToggleRemoved={onToggleRemoved}
+          />
         </div>
       ) : null}
     </article>
@@ -1009,6 +1244,8 @@ const EMPTY_INVENTORY_ITEM = {
   groupSection: "",
   onHand: "",
   unit: "pcs",
+  lastPurchasePrice: "",
+  lastPurchasePriceUnit: "each",
   nonStocked: false,
   imageUrl: "",
 };
@@ -1036,6 +1273,15 @@ function AddInventoryItemModal({
           defaultVendor: String(existingItem.defaultVendor || ""),
           groupSection: String(existingItem.groupSection || ""),
           unit: normalizeInventoryUnit(existingItem.unit),
+          lastPurchasePrice:
+            existingItem.lastPurchasePrice === null ||
+            existingItem.lastPurchasePrice === undefined ||
+            !Number.isFinite(Number(existingItem.lastPurchasePrice))
+              ? ""
+              : String(existingItem.lastPurchasePrice),
+          lastPurchasePriceUnit: normalizePurchasePriceUnit(
+            existingItem.lastPurchasePriceUnit,
+          ),
           onHand:
             existingItem.onHand === null ||
             existingItem.onHand === undefined ||
@@ -1069,6 +1315,13 @@ function AddInventoryItemModal({
   const [errorMessage, setErrorMessage] = useState("");
   const [countHistory, setCountHistory] = useState([]);
   const [isLoadingCountHistory, setIsLoadingCountHistory] = useState(false);
+  const [isPricingOpen, setIsPricingOpen] = useState(() =>
+    Boolean(
+      existingItem?.lastPurchasePrice !== null &&
+        existingItem?.lastPurchasePrice !== undefined &&
+        existingItem?.lastPurchasePrice !== "",
+    ),
+  );
 
   useEffect(() => {
     if (!isEditing || typeof onLoadInventoryCountHistory !== "function") {
@@ -1169,6 +1422,16 @@ function AddInventoryItemModal({
       return;
     }
 
+    const parsedLastPurchasePrice =
+      form.lastPurchasePrice === "" ? null : Number(form.lastPurchasePrice);
+    if (
+      parsedLastPurchasePrice !== null &&
+      (!Number.isFinite(parsedLastPurchasePrice) || parsedLastPurchasePrice < 0)
+    ) {
+      setErrorMessage("Enter a valid last purchase price or leave it blank.");
+      return;
+    }
+
     setIsSaving(true);
     try {
       const saveItem = isEditing ? onUpdate : onCreate;
@@ -1181,6 +1444,10 @@ function AddInventoryItemModal({
         groupSection: form.groupSection.trim() || "Uncategorized",
         onHand: form.nonStocked || form.onHand === "" ? null : Number(form.onHand),
         unit: normalizeInventoryUnit(form.unit),
+        lastPurchasePrice: form.nonStocked ? null : parsedLastPurchasePrice,
+        lastPurchasePriceUnit: normalizePurchasePriceUnit(
+          form.lastPurchasePriceUnit,
+        ),
         imageFile,
       });
       if (isEditing && hasGuideChanges && onSaveLocationGuide) {
@@ -1220,14 +1487,29 @@ function AddInventoryItemModal({
               {isEditing ? `Edit item ${existingItem.itemNumber}` : "Add inventory item"}
             </h2>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 text-slate-500 transition hover:bg-slate-100 hover:text-slate-950"
-            aria-label={`Close ${isEditing ? "edit" : "add"} inventory item`}
-          >
-            <X className="h-5 w-5" aria-hidden="true" />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setIsPricingOpen((current) => !current)}
+              aria-expanded={isPricingOpen}
+              className={`inline-flex h-10 items-center gap-1.5 rounded-xl border px-3 text-xs font-black transition sm:text-sm ${
+                isPricingOpen
+                  ? "border-indigo-200 bg-indigo-50 text-indigo-800"
+                  : "border-slate-200 bg-white text-slate-600 hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-800"
+              }`}
+            >
+              <DollarSign className="h-4 w-4" aria-hidden="true" />
+              Pricing
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 text-slate-500 transition hover:bg-slate-100 hover:text-slate-950"
+              aria-label={`Close ${isEditing ? "edit" : "add"} inventory item`}
+            >
+              <X className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </div>
         </header>
 
         <div className="grid gap-5 p-4 sm:gap-6 sm:p-7 lg:grid-cols-[1fr_280px]">
@@ -1354,6 +1636,96 @@ function AddInventoryItemModal({
                 </select>
               </label>
             </div>
+            {isPricingOpen ? (
+              <section className="rounded-2xl border border-indigo-200 bg-indigo-50/60 p-4 sm:col-span-2">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-black uppercase tracking-[0.12em] text-indigo-800">
+                      Last purchase price
+                    </p>
+                    <p className="mt-1 text-xs font-semibold leading-5 text-indigo-700">
+                      Enter the latest cost and what that price is based on. The
+                      total value uses the current on-hand quantity.
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-indigo-200 bg-white px-3 py-2 text-right">
+                    <p className="text-[10px] font-black uppercase tracking-[0.12em] text-indigo-500">
+                      Current item value
+                    </p>
+                    <p className="mt-1 text-lg font-black text-indigo-900">
+                      {formatCurrency(
+                        getInventoryValue({
+                          ...form,
+                          onHand:
+                            form.nonStocked || form.onHand === ""
+                              ? null
+                              : Number(form.onHand),
+                        }),
+                      )}
+                    </p>
+                    {getPerPiecePurchasePrice({
+                      ...form,
+                      onHand:
+                        form.nonStocked || form.onHand === ""
+                          ? null
+                          : Number(form.onHand),
+                    }) !== null ? (
+                      <p className="mt-1 text-xs font-black text-indigo-700">
+                        {formatPerPiecePurchasePrice({
+                          ...form,
+                          onHand:
+                            form.nonStocked || form.onHand === ""
+                              ? null
+                              : Number(form.onHand),
+                        })}
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+                <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_12rem]">
+                  <label className="text-xs font-black uppercase tracking-[0.12em] text-slate-600">
+                    Price in dollars
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      inputMode="decimal"
+                      disabled={form.nonStocked}
+                      value={form.lastPurchasePrice}
+                      onChange={(event) =>
+                        updateField("lastPurchasePrice", event.target.value)
+                      }
+                      placeholder={form.nonStocked ? "Not tracked" : "0.00"}
+                      className="mt-1.5 h-12 w-full rounded-xl border border-indigo-200 bg-white px-4 text-base font-black normal-case tracking-normal text-slate-950 outline-none disabled:bg-slate-100 disabled:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100"
+                    />
+                  </label>
+                  <label className="text-xs font-black uppercase tracking-[0.12em] text-slate-600">
+                    Price basis
+                    <select
+                      value={form.lastPurchasePriceUnit}
+                      onChange={(event) =>
+                        updateField("lastPurchasePriceUnit", event.target.value)
+                      }
+                      disabled={form.nonStocked}
+                      className="mt-1.5 h-12 w-full rounded-xl border border-indigo-200 bg-white px-3 text-sm font-black normal-case tracking-normal text-slate-950 outline-none disabled:bg-slate-100 disabled:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100"
+                    >
+                      {PURCHASE_PRICE_UNITS.map((priceUnit) => (
+                        <option key={priceUnit.value} value={priceUnit.value}>
+                          {priceUnit.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <p className="mt-2 text-[11px] font-semibold leading-4 text-indigo-700">
+                  MBFT is thousand board feet and MSF is thousand square feet.
+                  For common lumber and sheet-good descriptions, the app uses
+                  the listed dimensions to convert pieces into the right basis.
+                  If dimensions are missing, the total stays blank instead of
+                  guessing.
+                </p>
+              </section>
+            ) : null}
             <label className="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:col-span-2">
               <span>
                 <span className="block text-sm font-black text-slate-950">
@@ -1619,11 +1991,14 @@ function AddInventoryItemModal({
  *   deliveries?: Array<Record<string, any>>;
  *   inventoryCounts?: Record<string, Record<string, any>>;
  *   inventoryItemDetails?: Record<string, Record<string, any>>;
+ *   inventoryValuations?: Record<string, Record<string, any>>;
+ *   currentUser?: Record<string, any> | null;
  *   canManage?: boolean;
  *   canUpdateInventory?: boolean;
  *   onSaveRemovedItemNumbers?: (itemNumbers: string[]) => Promise<unknown>;
  *   onSaveCustomItems?: (items: Array<Record<string, any>>) => Promise<unknown>;
  *   onSaveInventoryCount?: (count: { itemNumber: string; description: string; onHand: number }) => Promise<unknown>;
+ *   onSaveInventoryValuation?: (valuation: { date: string; totalValue: number; itemCount: number; pricedItemCount: number; unpricedItemCount: number }) => Promise<unknown>;
  *   onLoadInventoryCountHistory?: (itemNumber: string) => Promise<Array<Record<string, any>>>;
  *   onSaveInventoryItemDetails?: (details: { itemNumber: string; locationDescription: string; locationNote: string; existingPhotos: Array<Record<string, any>>; photoFiles: File[] }) => Promise<unknown>;
  *   onPageChange?: (pageId: string) => void;
@@ -1635,6 +2010,8 @@ export default function InventoryPage({
   deliveries = [],
   inventoryCounts = {},
   inventoryItemDetails = {},
+  inventoryValuations = {},
+  currentUser = null,
   canManage = false,
   canUpdateInventory = false,
   onSaveRemovedItemNumbers,
@@ -1642,6 +2019,7 @@ export default function InventoryPage({
   onSaveInventoryCount,
   onLoadInventoryCountHistory = loadInventoryCountHistory,
   onSaveInventoryItemDetails,
+  onSaveInventoryValuation,
   onPageChange,
 }) {
   const [query, setQuery] = useState("");
@@ -1660,6 +2038,9 @@ export default function InventoryPage({
   const [bulkKeywords, setBulkKeywords] = useState("");
   const [isSavingBulkKeywords, setIsSavingBulkKeywords] = useState(false);
   const [isBulkTagPanelOpen, setIsBulkTagPanelOpen] = useState(false);
+  const todayDateKey = getLocalDateKey();
+  const [selectedValuationDate, setSelectedValuationDate] = useState(todayDateKey);
+  const savedValuationSignatureRef = useRef("");
   const [page, setPage] = useState(1);
   const baseInventoryItems = useMemo(() => {
     const itemMap = new Map(
@@ -1682,6 +2063,15 @@ export default function InventoryPage({
         alternateSkus: parseSearchAliases(item?.alternateSkus),
         defaultVendor: String(item?.defaultVendor || "").trim(),
         unit: normalizeInventoryUnit(item?.unit),
+        lastPurchasePrice:
+          item?.lastPurchasePrice === null ||
+          item?.lastPurchasePrice === undefined ||
+          item?.lastPurchasePrice === ""
+            ? null
+            : Number(item.lastPurchasePrice),
+        lastPurchasePriceUnit: normalizePurchasePriceUnit(
+          item?.lastPurchasePriceUnit,
+        ),
         groupSection:
           String(item?.groupSection || "Uncategorized").trim() ||
           "Uncategorized",
@@ -1760,6 +2150,67 @@ export default function InventoryPage({
           };
     });
   }, [baseInventoryItems, inventoryCounts, inventoryItemDetails, pendingQuantityByItem]);
+  const currentInventoryValuation = useMemo(() => {
+    const countableItems = allInventoryItems.filter((item) => !item.nonStocked);
+    const pricedItems = countableItems.filter((item) =>
+      Number.isFinite(getInventoryValue(item)),
+    );
+    return {
+      totalValue: pricedItems.reduce(
+        (total, item) => total + getInventoryValue(item),
+        0,
+      ),
+      itemCount: countableItems.length,
+      pricedItemCount: pricedItems.length,
+      unpricedItemCount: countableItems.length - pricedItems.length,
+    };
+  }, [allInventoryItems]);
+  const valuationDateOptions = useMemo(() => {
+    const dates = new Set([todayDateKey, ...Object.keys(inventoryValuations || {})]);
+    return Array.from(dates).sort((firstDate, secondDate) =>
+      secondDate.localeCompare(firstDate),
+    );
+  }, [inventoryValuations, todayDateKey]);
+  const selectedValuation =
+    selectedValuationDate === todayDateKey
+      ? currentInventoryValuation
+      : inventoryValuations?.[selectedValuationDate] || null;
+
+  useEffect(() => {
+    if (
+      typeof onSaveInventoryValuation !== "function" ||
+      !allInventoryItems.length
+    ) {
+      return undefined;
+    }
+
+    const signature = [
+      todayDateKey,
+      currentInventoryValuation.totalValue,
+      currentInventoryValuation.itemCount,
+      currentInventoryValuation.pricedItemCount,
+      currentInventoryValuation.unpricedItemCount,
+    ].join("|");
+    if (savedValuationSignatureRef.current === signature) return undefined;
+    savedValuationSignatureRef.current = signature;
+
+    onSaveInventoryValuation({
+      date: todayDateKey,
+      ...currentInventoryValuation,
+      currentUser,
+    }).catch(() => {
+      if (savedValuationSignatureRef.current === signature) {
+        savedValuationSignatureRef.current = "";
+      }
+    });
+    return undefined;
+  }, [
+    allInventoryItems.length,
+    currentInventoryValuation,
+    currentUser,
+    onSaveInventoryValuation,
+    todayDateKey,
+  ]);
   const removedItemNumberSet = useMemo(
     () => new Set(removedItemNumbers.map((itemNumber) => String(itemNumber))),
     [removedItemNumbers],
@@ -2146,6 +2597,13 @@ export default function InventoryPage({
         "Uncategorized",
       onHand: newItem.nonStocked ? null : newItem.onHand,
       unit: normalizeInventoryUnit(newItem.unit),
+      lastPurchasePrice:
+        newItem.nonStocked || newItem.lastPurchasePrice === ""
+          ? null
+          : Number(newItem.lastPurchasePrice),
+      lastPurchasePriceUnit: normalizePurchasePriceUnit(
+        newItem.lastPurchasePriceUnit,
+      ),
       nonStocked: Boolean(newItem.nonStocked),
       imageUrl,
       imagePath,
@@ -2236,6 +2694,13 @@ export default function InventoryPage({
         "Uncategorized",
       onHand: updatedItem.nonStocked ? null : updatedItem.onHand,
       unit: normalizeInventoryUnit(updatedItem.unit),
+      lastPurchasePrice:
+        updatedItem.nonStocked || updatedItem.lastPurchasePrice === ""
+          ? null
+          : Number(updatedItem.lastPurchasePrice),
+      lastPurchasePriceUnit: normalizePurchasePriceUnit(
+        updatedItem.lastPurchasePriceUnit,
+      ),
       nonStocked: Boolean(updatedItem.nonStocked),
       imageUrl,
       imagePath,
@@ -2304,6 +2769,52 @@ export default function InventoryPage({
               </div>
             ))}
           </div>
+        </div>
+      </section>
+
+      <section
+        className="mt-4 rounded-2xl border border-slate-200 bg-slate-50/80 px-4 py-3 shadow-sm"
+        title="Daily totals are saved from on-hand counts and last purchase prices."
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-indigo-100 bg-white text-indigo-600">
+              <DollarSign className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <p className="text-[10px] font-black uppercase tracking-[0.14em] text-slate-500">
+                  Inventory value
+                </p>
+                <p className="text-lg font-black text-slate-950">
+                  {selectedValuation
+                    ? formatCurrency(selectedValuation.totalValue)
+                    : "—"}
+                </p>
+              </div>
+              <p className="text-xs font-semibold text-slate-500">
+                {selectedValuation
+                  ? `${numberFormatter.format(selectedValuation.pricedItemCount)} priced · ${numberFormatter.format(selectedValuation.unpricedItemCount)} awaiting price`
+                  : "No saved valuation for this date yet."}
+              </p>
+            </div>
+          </div>
+          <label className="flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.12em] text-slate-500">
+            <span className="hidden sm:inline">View date</span>
+            <select
+              value={selectedValuationDate}
+              onChange={(event) => setSelectedValuationDate(event.target.value)}
+              className="h-9 min-w-40 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-black normal-case tracking-normal text-slate-950 outline-none focus:border-indigo-300 focus:ring-4 focus:ring-indigo-100"
+            >
+              {valuationDateOptions.map((dateKey) => (
+                <option key={dateKey} value={dateKey}>
+                  {dateKey === todayDateKey
+                    ? `Today · ${formatValuationDate(dateKey)}`
+                    : formatValuationDate(dateKey)}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
       </section>
 
@@ -2610,7 +3121,7 @@ export default function InventoryPage({
         <>
           <section className="mt-5 hidden overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm md:block">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[760px] border-collapse">
+              <table className="w-full min-w-[980px] border-collapse">
                 <thead className="bg-slate-50 text-left text-[10px] font-black uppercase tracking-[0.14em] text-slate-500">
                   <tr>
                     <th className="w-20 px-4 py-4">Photo</th>
@@ -2626,6 +3137,8 @@ export default function InventoryPage({
                         <Info className="h-3 w-3" aria-hidden="true" />
                       </span>
                     </th>
+                    <th className="px-4 py-4">Last purchase</th>
+                    <th className="px-4 py-4">Total value</th>
                     {canManage ? (
                       <th className="px-4 py-4 text-right">Action</th>
                     ) : null}
