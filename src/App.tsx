@@ -297,6 +297,9 @@ const SalesOrdersPage = lazy(() => import("./pages/SalesOrdersPage"));
 const SalesLeadsPage = lazy(
   () => import("./pages/SalesLeadsPage") as Promise<{ default: ComponentType<any> }>,
 );
+const SalesLeadDetailsPage = lazy(
+  () => import("./pages/SalesLeadDetailsPage") as Promise<{ default: ComponentType<any> }>,
+);
 const SalesReportPage = lazy(() => import("./pages/SalesReportPage"));
 const StockingHandbookPage = lazy(() => import("./pages/StockingHandbookPage"));
 const TrexPriceBookPage = lazy(() => import("./pages/TrexPriceBookPage"));
@@ -2230,6 +2233,7 @@ export default function App() {
         return "dashboard";
       }
     });
+  const [selectedSalesLeadId, setSelectedSalesLeadId] = useState("");
   const [shouldOpenTruckMapExpanded, setShouldOpenTruckMapExpanded] =
     useState(false);
   const [isProtectedOfficeUnlocked, setIsProtectedOfficeUnlocked] =
@@ -2271,6 +2275,12 @@ export default function App() {
         subtitle: string;
       }>;
     } | null>(null);
+
+  useEffect(() => {
+    if (currentPage !== "sales-leads") {
+      setSelectedSalesLeadId("");
+    }
+  }, [currentPage]);
 
   useEffect(() => {
     if (currentPage !== "check-in" && receivingCheckInInitialPoNumber) {
@@ -6792,6 +6802,10 @@ export default function App() {
       setEditingDeliveryId("");
     }
 
+    if (pageId === "sales-leads") {
+      setSelectedSalesLeadId("");
+    }
+
     if (pageId === "new-home") {
       setIsNewAppShellActive(true);
     }
@@ -10680,16 +10694,36 @@ export default function App() {
           />
         ) : null;
 
-      case "sales-leads":
-        return canReadSalesLeads ? (
+      case "sales-leads": {
+        const selectedSalesLead = selectedSalesLeadId
+          ? salesLeads.find((lead) => lead.id === selectedSalesLeadId)
+          : null;
+
+        if (!canReadSalesLeads) return null;
+        if (selectedSalesLead || selectedSalesLeadId === "__new__") {
+          return (
+            <SalesLeadDetailsPage
+              lead={selectedSalesLead}
+              users={users}
+              currentUser={currentUserCreator}
+              onSaveLead={handleSaveSalesLead}
+              onBack={() => setSelectedSalesLeadId("")}
+              isNew={selectedSalesLeadId === "__new__"}
+            />
+          );
+        }
+
+        return (
           <SalesLeadsPage
             leads={salesLeads}
             users={users}
             currentUser={currentUserCreator}
             onSaveLead={handleSaveSalesLead}
             onPageChange={navigateToPage}
+            onOpenLead={setSelectedSalesLeadId}
           />
-        ) : null;
+        );
+      }
 
       case "sales-converter":
         return (

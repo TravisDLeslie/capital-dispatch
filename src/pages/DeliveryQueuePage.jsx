@@ -723,47 +723,12 @@ function getDeliveryItemsLabel(items, scopeSummary) {
   return `${items.length} ${items.length === 1 ? "item" : "items"}`;
 }
 
-function normalizeDeliveryStopValue(value) {
-  return String(value || "")
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-}
-
-function normalizeDeliveryStopPhone(delivery) {
-  return String(
-    delivery?.contactPhone ||
-      delivery?.phoneNumber ||
-      delivery?.customerPhone ||
-      delivery?.phone ||
-      "",
-  ).replace(/\D/g, "");
-}
-
 function getDeliveryStopKey(delivery) {
-  const customerName = normalizeDeliveryStopValue(
-    delivery?.customerName || delivery?.businessName || delivery?.deliveryTitle,
-  );
-  const deliveryAddress = normalizeDeliveryStopValue(
-    delivery?.address || delivery?.deliveryAddress,
-  );
-  const contactPhone = normalizeDeliveryStopPhone(delivery);
-  const deliveryDate = normalizeDeliveryStopValue(delivery?.deliveryDate);
-  const driver = normalizeDeliveryStopValue(
-    delivery?.driver || delivery?.driverName,
-  );
-
-  if (
-    delivery?.deliveryCalendarGroupId &&
-    customerName &&
-    deliveryAddress &&
-    contactPhone &&
-    deliveryDate &&
-    driver
-  ) {
-    const matchingStop = `${deliveryDate}:${driver}:${customerName}:${deliveryAddress}:${contactPhone}`;
-    return `group:${delivery.deliveryCalendarGroupId}:${matchingStop}`;
+  if (delivery?.deliveryCalendarGroupId) {
+    // The calendar group is the dispatcher's explicit stop-level decision.
+    // Keep every order in that group together even if one record is missing a
+    // phone or address detail.
+    return `group:${delivery.deliveryCalendarGroupId}`;
   }
 
   return `delivery:${delivery?.id || ""}`;
@@ -2459,17 +2424,23 @@ export default function DeliveryQueuePage({
       let failedPhotoCount = 0;
       let firstPhotoError = null;
 
-      // Upload and attach each photo before starting the next one. This keeps
-      // mobile memory use predictable and preserves successful photos when a
-      // later file loses connection or cannot be decoded.
+      const groupUploadId =
+        proofTargetDeliveries.length > 1
+          ? `group-${delivery.deliveryCalendarGroupId || deliveryStopKey}`
+          : delivery.id;
+
+      // Upload one shared photo for a grouped stop, then attach that same
+      // Storage record to each order. This keeps the driver's proof set truly
+      // shared instead of creating duplicate uploads for every order.
       for (const file of filesToSave) {
-        for (const targetDelivery of proofTargetDeliveries) {
-          try {
-            const photo = await uploadDeliveryProofPhoto({
-              deliveryId: targetDelivery.id,
-              category,
-              file,
-            });
+        try {
+          const photo = await uploadDeliveryProofPhoto({
+            deliveryId: groupUploadId,
+            category,
+            file,
+          });
+
+          for (const targetDelivery of proofTargetDeliveries) {
             const currentPhotos = savedPhotosByDelivery.get(targetDelivery.id);
             const nextPhotos = [...currentPhotos, photo];
 
@@ -2484,14 +2455,11 @@ export default function DeliveryQueuePage({
             if (targetDelivery.id === delivery.id) {
               savedPhotoCount += 1;
             }
-          } catch (photoError) {
-            console.error("Unable to save delivery photo:", photoError);
-            firstPhotoError ||= photoError;
-
-            if (targetDelivery.id === delivery.id) {
-              failedPhotoCount += 1;
-            }
           }
+        } catch (photoError) {
+          console.error("Unable to save delivery photo:", photoError);
+          firstPhotoError ||= photoError;
+          failedPhotoCount += 1;
         }
       }
 

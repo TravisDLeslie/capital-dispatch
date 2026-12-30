@@ -416,6 +416,54 @@ function getPhotoList(delivery, photoField, photosField) {
   return [legacyPhoto, ...photos];
 }
 
+function getHistoryGroupKey(delivery) {
+  const groupId = String(delivery?.deliveryCalendarGroupId || "").trim();
+
+  return groupId ? `group:${groupId}` : `delivery:${delivery?.id || ""}`;
+}
+
+function getSharedHistoryPhotos(groupDeliveries, photoField, photosField) {
+  return groupDeliveries
+    .map((delivery) => getPhotoList(delivery, photoField, photosField))
+    .sort((firstPhotos, secondPhotos) => secondPhotos.length - firstPhotos.length)[0] || [];
+}
+
+function groupCompletedDeliveryHistory(deliveries) {
+  const groups = new Map();
+
+  deliveries.forEach((delivery) => {
+    const key = getHistoryGroupKey(delivery);
+    const currentGroup = groups.get(key) || [];
+    currentGroup.push(delivery);
+    groups.set(key, currentGroup);
+  });
+
+  return Array.from(groups.values()).map((groupDeliveries) => {
+    if (groupDeliveries.length < 2) {
+      return groupDeliveries[0];
+    }
+
+    const representative = groupDeliveries[0];
+    const deliveryPhotos = getSharedHistoryPhotos(groupDeliveries, "deliveryPhoto", "deliveryPhotos");
+    const hardwarePhotos = getSharedHistoryPhotos(groupDeliveries, "hardwarePhoto", "hardwarePhotos");
+    const tarpPhotos = getSharedHistoryPhotos(groupDeliveries, "tarpPhoto", "tarpPhotos");
+
+    return {
+      ...representative,
+      _historyGroupDeliveries: groupDeliveries,
+      _isHistoryGroup: true,
+      hasHardware: groupDeliveries.some((delivery) => Boolean(delivery.hasHardware)),
+      needsTarp: groupDeliveries.some((delivery) => Boolean(delivery.needsTarp)),
+      deliveryPhotos,
+      deliveryPhoto: deliveryPhotos[0] || null,
+      hardwarePhotos,
+      hardwarePhoto: hardwarePhotos[0] || null,
+      tarpPhotos,
+      tarpPhoto: tarpPhotos[0] || null,
+    };
+  });
+}
+
 function CompletedPhotoUpload({
   title,
   detail,
@@ -955,6 +1003,11 @@ export default function DeliveryHistoryPage({
     searchValue,
     selectedDate,
   ]);
+
+  const historyEntries = useMemo(
+    () => groupCompletedDeliveryHistory(matchingDeliveries),
+    [matchingDeliveries],
+  );
 
   const hasHistory = completedDeliveries.length > 0;
   const hasSearch = searchValue.trim().length > 0;
@@ -1540,8 +1593,8 @@ export default function DeliveryHistoryPage({
                     : formatDayHeading(selectedDate)}
               </p>
               <p className="mt-1 text-sm font-semibold text-slate-500">
-                {matchingDeliveries.length}{" "}
-                {matchingDeliveries.length === 1 ? "delivery" : "deliveries"}
+                {historyEntries.length}{" "}
+                {historyEntries.length === 1 ? "delivery" : "deliveries"}
               </p>
             </div>
           </div>
@@ -1581,8 +1634,14 @@ export default function DeliveryHistoryPage({
 
       {matchingDeliveries.length > 0 ? (
         <div className="space-y-4">
-          {matchingDeliveries.map((delivery) => {
+          {historyEntries.map((delivery) => {
             const deliveryJobNumber = getJobNumber(delivery);
+            const historyGroupDeliveries = Array.isArray(
+              delivery._historyGroupDeliveries,
+            )
+              ? delivery._historyGroupDeliveries
+              : [delivery];
+            const isHistoryGroup = historyGroupDeliveries.length > 1;
             const items = Array.isArray(delivery.items)
               ? delivery.items
               : [];
@@ -1640,8 +1699,15 @@ export default function DeliveryHistoryPage({
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="text-xs font-black uppercase tracking-[0.18em] text-[#FC2C38]">
-                        Order {delivery.orderNumber}
+                        {isHistoryGroup
+                          ? `Grouped stop · ${historyGroupDeliveries.length} orders`
+                          : `Order ${delivery.orderNumber}`}
                       </p>
+                      {isHistoryGroup ? (
+                        <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-emerald-700 ring-1 ring-emerald-200">
+                          Completed together
+                        </span>
+                      ) : null}
                       {deliveryJobNumber ? (
                         <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-blue-700">
                           Job # {deliveryJobNumber}
@@ -1656,6 +1722,26 @@ export default function DeliveryHistoryPage({
                     <p className="mt-1 text-sm font-bold text-slate-500">
                       Delivered {formatCompletedAt(delivery.deliveredAt)}
                     </p>
+                    {isHistoryGroup ? (
+                      <div className="mt-3 rounded-2xl border border-blue-100 bg-blue-50/60 p-3">
+                        <p className="text-[10px] font-black uppercase tracking-[0.14em] text-blue-700">
+                          Orders in this stop
+                        </p>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          {historyGroupDeliveries.map((groupDelivery) => (
+                            <span
+                              key={groupDelivery.id}
+                              className="rounded-lg bg-white px-2.5 py-1.5 text-xs font-black text-slate-700 ring-1 ring-blue-100"
+                            >
+                              {groupDelivery.orderNumber || "Delivery"}
+                            </span>
+                          ))}
+                        </div>
+                        <p className="mt-2 text-xs font-semibold text-blue-900">
+                          One shared photo set and one completion for this stop.
+                        </p>
+                      </div>
+                    ) : null}
                   </div>
 
                   <div className="col-span-2 flex min-w-0 flex-wrap items-center gap-2 lg:col-span-1">
