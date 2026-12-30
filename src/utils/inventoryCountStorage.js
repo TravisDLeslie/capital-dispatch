@@ -1,7 +1,11 @@
 import {
   collection,
   doc,
+  getDocs,
+  limit,
   onSnapshot,
+  orderBy,
+  query,
   serverTimestamp,
   writeBatch,
 } from "firebase/firestore";
@@ -109,6 +113,33 @@ export function subscribeToInventoryCounts(onCounts, onError) {
     },
     onError,
   );
+}
+
+export async function loadInventoryCountHistory(itemNumber) {
+  const itemKey = normalizeInventoryItemKey(itemNumber);
+  if (!itemKey) return [];
+
+  if (!db) {
+    const localCount = getLocalCounts()[itemKey];
+    return localCount ? [normalizeCount(localCount)].filter(Boolean) : [];
+  }
+
+  const historySnapshot = await getDocs(
+    query(
+      collection(db, INVENTORY_COUNTS_COLLECTION, itemKey, "history"),
+      orderBy("countedAt", "desc"),
+      limit(25),
+    ),
+  );
+
+  return historySnapshot.docs
+    .map((historyDocument) =>
+      normalizeCount({
+        ...historyDocument.data(),
+        itemKey,
+      }),
+    )
+    .filter(Boolean);
 }
 
 export async function saveInventoryCount({

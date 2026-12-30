@@ -24,6 +24,7 @@ import PageContainer from "../components/PageContainer";
 import SearchableSelect from "../components/SearchableSelect";
 import { inventoryCatalogItems } from "../data/inventoryCatalog";
 import { uploadInventoryImage } from "../utils/inventoryImageStorage";
+import { loadInventoryCountHistory } from "../utils/inventoryCountStorage";
 import { resolveInventoryLocationPhotos } from "../utils/inventoryItemDetailsStorage";
 
 const PAGE_SIZE = 50;
@@ -1015,6 +1016,7 @@ function AddInventoryItemModal({
   groups,
   existingItem = null,
   existingGuide = null,
+  onLoadInventoryCountHistory,
   onClose,
   onCreate,
   onUpdate,
@@ -1064,6 +1066,34 @@ function AddInventoryItemModal({
   const [hasGuideChanges, setHasGuideChanges] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [countHistory, setCountHistory] = useState([]);
+  const [isLoadingCountHistory, setIsLoadingCountHistory] = useState(false);
+
+  useEffect(() => {
+    if (!isEditing || typeof onLoadInventoryCountHistory !== "function") {
+      setCountHistory([]);
+      return undefined;
+    }
+
+    let cancelled = false;
+    setIsLoadingCountHistory(true);
+    onLoadInventoryCountHistory(existingItem.itemNumber)
+      .then((history) => {
+        if (!cancelled) {
+          setCountHistory(Array.isArray(history) ? history : []);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setCountHistory([]);
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingCountHistory(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [existingItem, isEditing, onLoadInventoryCountHistory]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1339,6 +1369,49 @@ function AddInventoryItemModal({
                 className="h-5 w-5 rounded border-slate-300 text-blue-600"
               />
             </label>
+            {isEditing ? (
+              <section className="rounded-2xl border border-blue-100 bg-blue-50/60 p-4 sm:col-span-2">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-black uppercase tracking-[0.12em] text-blue-800">
+                      Inventory count history
+                    </p>
+                    <p className="mt-1 text-xs font-semibold text-blue-700">
+                      Recent on-hand updates for this item.
+                    </p>
+                  </div>
+                  {isLoadingCountHistory ? (
+                    <LoaderCircle className="h-4 w-4 animate-spin text-blue-700" aria-label="Loading count history" />
+                  ) : null}
+                </div>
+                {countHistory.length ? (
+                  <div className="mt-3 divide-y divide-blue-100 overflow-hidden rounded-xl border border-blue-100 bg-white">
+                    {countHistory.map((historyEntry, index) => (
+                      <div
+                        key={`${historyEntry.countedAt || "count"}-${historyEntry.countedById || index}`}
+                        className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2.5"
+                      >
+                        <div>
+                          <p className="text-sm font-black text-slate-950">
+                            {formatQuantity(historyEntry.onHand, historyEntry.unit)}
+                          </p>
+                          <p className="text-[11px] font-semibold text-slate-500">
+                            {formatInventoryUpdate(historyEntry.countedAt) || "Date unavailable"}
+                          </p>
+                        </div>
+                        <p className="text-xs font-bold text-slate-600">
+                          {historyEntry.countedByName || historyEntry.countedByEmail || "Team member"}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                ) : isLoadingCountHistory ? null : (
+                  <p className="mt-3 rounded-xl border border-dashed border-blue-200 bg-white px-3 py-3 text-xs font-bold text-slate-500">
+                    No saved count history for this item yet.
+                  </p>
+                )}
+              </section>
+            ) : null}
           </div>
 
           <aside className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
@@ -1550,6 +1623,7 @@ function AddInventoryItemModal({
  *   onSaveRemovedItemNumbers?: (itemNumbers: string[]) => Promise<unknown>;
  *   onSaveCustomItems?: (items: Array<Record<string, any>>) => Promise<unknown>;
  *   onSaveInventoryCount?: (count: { itemNumber: string; description: string; onHand: number }) => Promise<unknown>;
+ *   onLoadInventoryCountHistory?: (itemNumber: string) => Promise<Array<Record<string, any>>>;
  *   onSaveInventoryItemDetails?: (details: { itemNumber: string; locationDescription: string; locationNote: string; existingPhotos: Array<Record<string, any>>; photoFiles: File[] }) => Promise<unknown>;
  *   onPageChange?: (pageId: string) => void;
  * }} props
@@ -1565,6 +1639,7 @@ export default function InventoryPage({
   onSaveRemovedItemNumbers,
   onSaveCustomItems,
   onSaveInventoryCount,
+  onLoadInventoryCountHistory = loadInventoryCountHistory,
   onSaveInventoryItemDetails,
   onPageChange,
 }) {
@@ -2619,6 +2694,7 @@ export default function InventoryPage({
           groups={groups}
           existingItem={editingItem}
           existingGuide={editingItem.inventoryGuide}
+          onLoadInventoryCountHistory={onLoadInventoryCountHistory}
           onClose={() => setEditingItem(null)}
           onCreate={createInventoryItem}
           onUpdate={updateInventoryItem}
