@@ -641,6 +641,7 @@ service cloud.firestore {
           "itemKey",
           "itemNumber",
           "description",
+          "unit",
           "onHand",
           "countedById",
           "countedByName",
@@ -654,6 +655,8 @@ service cloud.firestore {
         request.resource.data.itemNumber.size() <= 120 &&
         request.resource.data.description is string &&
         request.resource.data.description.size() <= 500 &&
+        request.resource.data.unit is string &&
+        request.resource.data.unit in ["pcs", "each", "lbs", "ft"] &&
         request.resource.data.onHand is number &&
         request.resource.data.onHand >= 0 &&
         request.resource.data.onHand <= 1000000000 &&
@@ -670,6 +673,7 @@ service cloud.firestore {
             "itemKey",
             "itemNumber",
             "description",
+            "unit",
             "onHand",
             "countedById",
             "countedByName",
@@ -683,6 +687,8 @@ service cloud.firestore {
           request.resource.data.itemNumber.size() <= 120 &&
           request.resource.data.description is string &&
           request.resource.data.description.size() <= 500 &&
+          request.resource.data.unit is string &&
+          request.resource.data.unit in ["pcs", "each", "lbs", "ft"] &&
           request.resource.data.onHand is number &&
           request.resource.data.onHand >= 0 &&
           request.resource.data.onHand <= 1000000000 &&
