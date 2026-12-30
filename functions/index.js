@@ -3862,6 +3862,90 @@ function getDeliveryPhotoEmailLinks(delivery) {
   return links;
 }
 
+function getDeliveryPhotoGalleryUrl(token) {
+  const projectId =
+    process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT || "capital-lumber-dispatch";
+  return `https://us-central1-${projectId}.cloudfunctions.net/deliveryPhotoGallery?token=${encodeURIComponent(token)}`;
+}
+
+function buildDeliveryPhotoGalleryHtml({ deliveries, photos }) {
+  const safeDeliveries = deliveries
+    .map((delivery) => ({
+      orderNumber: String(delivery.orderNumber || "Delivery").trim(),
+      customerName: String(delivery.customerName || "Customer").trim(),
+    }))
+    .filter((delivery) => delivery.orderNumber || delivery.customerName);
+  const safePhotos = photos.map((photo) => ({
+    label: String(photo.label || "Delivery photo").trim(),
+    url: String(photo.url || "").trim(),
+    orderNumber: String(photo.orderNumber || "").trim(),
+    customerName: String(photo.customerName || "").trim(),
+  }));
+  const firstPhoto = safePhotos[0] || {};
+  const photoJson = JSON.stringify(safePhotos).replaceAll("<", "\\u003c");
+  const deliveryMarkup = safeDeliveries
+    .map(
+      (delivery) =>
+        `<li><strong>${escapeHtml(delivery.orderNumber || "Delivery")}</strong>${
+          delivery.customerName
+            ? ` <span>· ${escapeHtml(delivery.customerName)}</span>`
+            : ""
+        }</li>`,
+    )
+    .join("");
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Capital Lumber delivery photos</title>
+  <style>
+    :root { color-scheme: light; font-family: Arial, Helvetica, sans-serif; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f8fafc; color: #0f172a; }
+    .shell { width: min(100%, 900px); margin: 0 auto; padding: 22px 14px 42px; }
+    .card { overflow: hidden; border: 1px solid #dbe4ef; border-radius: 24px; background: #fff; box-shadow: 0 18px 50px rgba(15,23,42,.10); }
+    .header { padding: 24px 24px 18px; border-bottom: 1px solid #e2e8f0; }
+    .eyebrow { margin: 0 0 8px; color: #1d4ed8; font-size: 11px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
+    h1 { margin: 0; font-size: clamp(24px, 5vw, 36px); line-height: 1.08; }
+    .sub { margin: 10px 0 0; color: #64748b; font-size: 15px; line-height: 1.55; }
+    .deliveries { margin: 18px 0 0; padding: 0 0 0 20px; color: #334155; font-size: 14px; line-height: 1.7; }
+    .viewer { padding: 18px; background: #f1f5f9; }
+    .stage { position: relative; display: flex; min-height: min(62vh, 560px); align-items: center; justify-content: center; overflow: hidden; border-radius: 18px; background: #0f172a; }
+    .stage img { display: block; width: 100%; height: min(62vh, 560px); object-fit: contain; }
+    .nav { position: absolute; top: 50%; display: flex; width: 44px; height: 44px; transform: translateY(-50%); align-items: center; justify-content: center; border: 0; border-radius: 999px; background: rgba(255,255,255,.94); color: #0f172a; font-size: 27px; line-height: 1; cursor: pointer; box-shadow: 0 5px 18px rgba(0,0,0,.2); }
+    .nav:disabled { display: none; }
+    .prev { left: 12px; } .next { right: 12px; }
+    .counter { position: absolute; right: 12px; bottom: 12px; border-radius: 999px; background: rgba(15,23,42,.78); color: #fff; padding: 7px 11px; font-size: 12px; font-weight: 700; }
+    .caption { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 2px 2px; color: #334155; font-size: 14px; font-weight: 700; }
+    .caption a { color: #1d4ed8; white-space: nowrap; }
+    .thumbs { display: flex; gap: 8px; overflow-x: auto; padding: 12px 0 2px; }
+    .thumb { flex: 0 0 72px; height: 58px; padding: 0; overflow: hidden; border: 2px solid transparent; border-radius: 10px; background: #cbd5e1; cursor: pointer; }
+    .thumb.active { border-color: #2563eb; } .thumb img { width: 100%; height: 100%; object-fit: cover; }
+    .empty { padding: 48px 22px; text-align: center; color: #64748b; }
+    @media (max-width: 560px) { .shell { padding: 0 0 26px; } .card { border: 0; border-radius: 0; } .header { padding: 22px 18px 16px; } .viewer { padding: 12px; } .stage, .stage img { height: 58vh; min-height: 320px; } .caption { align-items: flex-start; flex-direction: column; gap: 6px; } }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <section class="card">
+      <header class="header">
+        <p class="eyebrow">Capital Lumber · delivery proof</p>
+        <h1>Delivery photos</h1>
+        <p class="sub">Use the arrows or swipe through the complete photo set. You can also open the current photo to download it.</p>
+        ${safeDeliveries.length ? `<ul class="deliveries">${deliveryMarkup}</ul>` : ""}
+      </header>
+      <section class="viewer" aria-label="Delivery photo slideshow">
+        ${safePhotos.length ? `<div class="stage"><img id="photo-image" src="${escapeHtml(firstPhoto.url)}" alt="${escapeHtml(firstPhoto.label)}" /><button id="photo-prev" class="nav prev" type="button" aria-label="Previous photo">‹</button><button id="photo-next" class="nav next" type="button" aria-label="Next photo">›</button><span id="photo-counter" class="counter">1 of ${safePhotos.length}</span></div><div class="caption"><span id="photo-caption">${escapeHtml(firstPhoto.label)}${firstPhoto.orderNumber ? ` · Order ${escapeHtml(firstPhoto.orderNumber)}` : ""}</span><a id="photo-download" href="${escapeHtml(firstPhoto.url)}" target="_blank" rel="noreferrer">Open / download</a></div><div id="photo-thumbs" class="thumbs" aria-label="Photo thumbnails"></div>` : `<div class="empty">No delivery photos were found.</div>`}
+      </section>
+    </section>
+  </main>
+  ${safePhotos.length ? `<script>const photos=${photoJson};let index=0;let touchStartX=0;const image=document.getElementById("photo-image");const caption=document.getElementById("photo-caption");const counter=document.getElementById("photo-counter");const download=document.getElementById("photo-download");const thumbs=document.getElementById("photo-thumbs");function render(){const photo=photos[index];image.src=photo.url;image.alt=photo.label;caption.textContent=photo.label+(photo.orderNumber?" · Order "+photo.orderNumber:"");download.href=photo.url;counter.textContent=(index+1)+" of "+photos.length;Array.from(thumbs.children).forEach((button,buttonIndex)=>button.classList.toggle("active",buttonIndex===index));}photos.forEach((photo,photoIndex)=>{const button=document.createElement("button");button.type="button";button.className="thumb";button.setAttribute("aria-label","Show photo "+(photoIndex+1));button.innerHTML="<img src=\""+photo.url.replaceAll("&","&amp;").replaceAll("\"","&quot;")+"\" alt=\"\" />";button.addEventListener("click",()=>{index=photoIndex;render();});thumbs.appendChild(button);});document.getElementById("photo-prev").addEventListener("click",()=>{index=(index-1+photos.length)%photos.length;render();});document.getElementById("photo-next").addEventListener("click",()=>{index=(index+1)%photos.length;render();});document.addEventListener("keydown",(event)=>{if(event.key==="ArrowLeft"){index=(index-1+photos.length)%photos.length;render();}if(event.key==="ArrowRight"){index=(index+1)%photos.length;render();}});image.addEventListener("touchstart",(event)=>{touchStartX=event.changedTouches[0]?.screenX||0;},{passive:true});image.addEventListener("touchend",(event)=>{const touchEndX=event.changedTouches[0]?.screenX||0;const distance=touchEndX-touchStartX;if(Math.abs(distance)>45){index=(index+(distance<0?1:-1)+photos.length)%photos.length;render();}},{passive:true});render();</script>` : ""}
+</body>
+</html>`;
+}
+
 exports.sendDeliveryPhotoEmail = onCall(
   {
     region: "us-central1",
@@ -3931,6 +4015,21 @@ exports.sendDeliveryPhotoEmail = onCall(
 
     const orderNumbers = deliveries.map((delivery) => String(delivery.orderNumber || "").trim()).filter(Boolean);
     const subject = `Capital Lumber delivery photos${orderNumbers.length ? ` · ${orderNumbers.slice(0, 4).join(", ")}` : ""}`;
+    const logoUrl = `${appBaseUrl.value().replace(/\/+$/, "")}/pwa/favicon-32.png`;
+    const galleryToken = randomBytes(24).toString("base64url");
+    const galleryUrl = getDeliveryPhotoGalleryUrl(galleryToken);
+    const galleryExpiresAtMs = Date.now() + 30 * 24 * 60 * 60 * 1000;
+    await firestore.doc(`deliveryPhotoGalleryLinks/${galleryToken}`).set({
+      active: true,
+      createdAt: FieldValue.serverTimestamp(),
+      expiresAtMs: galleryExpiresAtMs,
+      deliveryIds: deliveries.map((delivery) => delivery.id),
+      deliveries: deliveries.map((delivery) => ({
+        orderNumber: String(delivery.orderNumber || "").trim(),
+        customerName: String(delivery.customerName || delivery.businessName || "").trim(),
+      })),
+      photos: photoLinks,
+    });
     const deliverySummary = deliveries.map((delivery) => {
       const orderNumber = escapeHtml(delivery.orderNumber || "Delivery");
       const customerName = escapeHtml(delivery.customerName || "Customer");
@@ -3938,7 +4037,7 @@ exports.sendDeliveryPhotoEmail = onCall(
     }).join("");
     const photoList = photoLinks.map((link, index) => `<li><a href="${escapeHtml(link.url)}">${escapeHtml(link.label)} ${index + 1}</a>${link.orderNumber ? ` · Order ${escapeHtml(link.orderNumber)}` : ""}</li>`).join("");
     const safeNote = note ? `<p style="margin:20px 0 0;white-space:pre-wrap;">${escapeHtml(note)}</p>` : "";
-    const html = `<!doctype html><html><body style="margin:0;background:#f8fafc;color:#0f172a;font-family:Arial,Helvetica,sans-serif;"><div style="max-width:680px;margin:0 auto;padding:28px 18px;"><div style="background:#fff;border:1px solid #e2e8f0;border-radius:18px;padding:28px;"><p style="margin:0 0 10px;color:#fc2c38;font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;">Capital Lumber delivery photos</p><h1 style="margin:0 0 18px;font-size:26px;">Delivery proof photos</h1><p style="font-size:15px;line-height:1.6;">Here are secure public links to the delivery photos. Open a link to view or download the image.</p><h2 style="font-size:16px;margin:24px 0 8px;">Deliveries</h2><ul style="padding-left:20px;line-height:1.7;">${deliverySummary}</ul><h2 style="font-size:16px;margin:24px 0 8px;">Photo links (${photoLinks.length})</h2><ul style="padding-left:20px;line-height:1.8;">${photoList}</ul>${safeNote}<p style="margin:24px 0 0;color:#64748b;font-size:12px;line-height:1.5;">These links point to Capital Lumber’s Firebase Storage photo files.</p></div></div></body></html>`;
+    const html = `<!doctype html><html><body style="margin:0;background:#f8fafc;color:#0f172a;font-family:Arial,Helvetica,sans-serif;"><div style="max-width:680px;margin:0 auto;padding:28px 18px;"><div style="background:#fff;border:1px solid #e2e8f0;border-radius:18px;padding:28px;"><div style="display:flex;align-items:center;gap:10px;margin:0 0 20px;"><img src="${escapeHtml(logoUrl)}" width="42" height="42" alt="Capital Lumber" style="display:block;width:42px;height:42px;" /><span style="color:#0f172a;font-size:15px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;">Capital Lumber</span></div><p style="margin:0 0 10px;color:#fc2c38;font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;">Delivery photos</p><h1 style="margin:0 0 18px;font-size:26px;">Delivery proof photos</h1><p style="font-size:15px;line-height:1.6;">All of the delivery, hardware, and tarp photos are together in one easy slideshow.</p><p style="margin:24px 0;"><a href="${escapeHtml(galleryUrl)}" style="display:inline-block;border-radius:10px;background:#1d4ed8;color:#fff;padding:14px 20px;font-size:16px;font-weight:700;text-decoration:none;">View photo slideshow</a></p><h2 style="font-size:16px;margin:24px 0 8px;">Deliveries</h2><ul style="padding-left:20px;line-height:1.7;">${deliverySummary}</ul><h2 style="font-size:16px;margin:24px 0 8px;">Individual photo links (${photoLinks.length})</h2><ul style="padding-left:20px;line-height:1.8;">${photoList}</ul>${safeNote}<p style="margin:24px 0 0;color:#64748b;font-size:12px;line-height:1.5;">The slideshow link is available for 30 days. Individual links remain available according to their photo storage settings.</p></div></div></body></html>`;
 
     let configuredResendApiKey = "";
     try {
@@ -3991,6 +4090,7 @@ exports.sendDeliveryPhotoEmail = onCall(
           deliveryIds: [...deliveryIds].sort(),
           deliveryCount: deliveries.length,
           photoCount: photoLinks.length,
+          galleryToken,
           sentAtMs,
           requestedById: caller.userId,
           requestedByEmail: caller.email,
@@ -4007,6 +4107,7 @@ exports.sendDeliveryPhotoEmail = onCall(
         sent: true,
         deliveryCount: deliveries.length,
         photoCount: photoLinks.length,
+        galleryUrl,
         providerId: data?.id || "",
         sentAtMs,
       };
@@ -4025,6 +4126,69 @@ exports.sendDeliveryPhotoEmail = onCall(
           : "The email provider rejected the message.",
       );
     }
+  },
+);
+
+exports.deliveryPhotoGallery = onRequest(
+  { region: "us-central1", invoker: "public" },
+  async (request, response) => {
+    if (!["GET", "HEAD"].includes(request.method)) {
+      response.set("Allow", "GET, HEAD");
+      response.status(405).send("Method not allowed");
+      return;
+    }
+
+    const token = String(request.query.token || "").trim();
+    if (!/^[A-Za-z0-9_-]{24,64}$/.test(token)) {
+      response.status(404).send("Delivery photo gallery not found");
+      return;
+    }
+
+    const gallerySnapshot = await getFirestore()
+      .doc(`deliveryPhotoGalleryLinks/${token}`)
+      .get();
+    const gallery = gallerySnapshot.data() || {};
+    const expiresAtMs = Number(gallery.expiresAtMs) || 0;
+
+    if (
+      !gallerySnapshot.exists ||
+      gallery.active !== true ||
+      !expiresAtMs ||
+      expiresAtMs < Date.now()
+    ) {
+      response.status(404).send("Delivery photo gallery not found or expired");
+      return;
+    }
+
+    const photos = Array.isArray(gallery.photos)
+      ? gallery.photos
+          .map((photo) => ({
+            label: String(photo?.label || "Delivery photo").trim(),
+            url: String(photo?.url || "").trim(),
+            orderNumber: String(photo?.orderNumber || "").trim(),
+            customerName: String(photo?.customerName || "").trim(),
+          }))
+          .filter((photo) => photo.url)
+      : [];
+    const deliveries = Array.isArray(gallery.deliveries)
+      ? gallery.deliveries
+          .map((delivery) => ({
+            orderNumber: String(delivery?.orderNumber || "").trim(),
+            customerName: String(delivery?.customerName || "").trim(),
+          }))
+          .filter((delivery) => delivery.orderNumber || delivery.customerName)
+      : [];
+
+    response.set("Cache-Control", "private, no-store, max-age=0");
+    response.set("Referrer-Policy", "no-referrer");
+    response.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+    response.type("html");
+    if (request.method === "HEAD") {
+      response.status(200).end();
+      return;
+    }
+
+    response.status(200).send(buildDeliveryPhotoGalleryHtml({ deliveries, photos }));
   },
 );
 

@@ -18,6 +18,7 @@ const catalogItem = ({
   groupSection,
   sourcePage,
   defaultVendor,
+  unit = "pcs",
 }) => ({
   itemNumber,
   description,
@@ -25,6 +26,7 @@ const catalogItem = ({
   groupSection,
   sourcePage,
   defaultVendor,
+  unit,
   onHand: null,
   nonStocked: true,
 });

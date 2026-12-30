@@ -5,8 +5,8 @@ import {
   ChevronRight,
   ClipboardCheck,
   Database,
+  Info,
   Image as ImageIcon,
-  MapPin,
   LoaderCircle,
   PackageCheck,
   Pencil,
@@ -24,6 +24,7 @@ import PageContainer from "../components/PageContainer";
 import SearchableSelect from "../components/SearchableSelect";
 import { inventoryCatalogItems } from "../data/inventoryCatalog";
 import { uploadInventoryImage } from "../utils/inventoryImageStorage";
+import { resolveInventoryLocationPhotos } from "../utils/inventoryItemDetailsStorage";
 
 const PAGE_SIZE = 50;
 
@@ -43,6 +44,7 @@ const groupFormatter = new Intl.Collator("en-US", {
 
 const DEFAULT_INVENTORY_LOCATION_NOTE =
   "Check all locations for stock — stocked location, street, Building C, and inner yard.";
+const INVENTORY_UNITS = ["pcs", "each", "lbs", "ft"];
 
 function parseSearchAliases(value) {
   const entries = Array.isArray(value)
@@ -64,6 +66,18 @@ function formatNumber(value) {
   return Number.isFinite(value) ? numberFormatter.format(value) : "—";
 }
 
+function normalizeInventoryUnit(value) {
+  const unit = String(value || "").trim().toLowerCase();
+  return INVENTORY_UNITS.includes(unit) ? unit : "pcs";
+}
+
+function formatQuantity(value, unit = "pcs") {
+  const formattedNumber = formatNumber(value);
+  return formattedNumber === "—"
+    ? formattedNumber
+    : `${formattedNumber} ${normalizeInventoryUnit(unit)}`;
+}
+
 function formatInventoryUpdate(value) {
   const date = new Date(value || 0);
   if (!Number.isFinite(date.getTime())) return "";
@@ -77,60 +91,50 @@ function formatInventoryUpdate(value) {
   }).format(date);
 }
 
-function InventoryLocationGuide({ item }) {
-  const guide = item.inventoryGuide;
-  const photos = Array.isArray(guide?.locationPhotos)
-    ? guide.locationPhotos.filter((photo) => photo?.url).slice(0, 2)
-    : [];
-  const hasGuide = Boolean(
-    guide?.locationDescription || guide?.locationNote || photos.length,
-  );
-
-  if (!hasGuide) return null;
+function isDeliveryComplete(delivery) {
+  const status = String(delivery?.status || "").trim().toLowerCase();
 
   return (
-    <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-950">
-      <div className="flex items-center justify-between gap-3">
-        <p className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.12em] text-amber-700">
-          <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
-          Internal location guide
-        </p>
-      </div>
-      {guide?.locationDescription ? (
-        <p className="mt-2 whitespace-pre-wrap text-xs font-bold leading-5 text-amber-950">
-          {guide.locationDescription}
-        </p>
-      ) : null}
-      {guide?.locationNote ? (
-        <p className="mt-2 whitespace-pre-wrap border-t border-amber-200 pt-2 text-xs font-semibold leading-5 text-amber-900">
-          <span className="font-black uppercase tracking-[0.08em] text-[10px] text-amber-700">
-            Notes: {" "}
-          </span>
-          {guide.locationNote}
-        </p>
-      ) : null}
-      {photos.length ? (
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          {photos.map((photo, index) => (
-            <a
-              key={`${photo.path || photo.url}-${index}`}
-              href={photo.url}
-              target="_blank"
-              rel="noreferrer"
-              className="block overflow-hidden rounded-lg border border-amber-200 bg-white"
-            >
-              <img
-                src={photo.url}
-                alt={`${item.itemNumber} location guide ${index + 1}`}
-                className="h-24 w-full object-cover"
-                loading="lazy"
-              />
-            </a>
-          ))}
-        </div>
-      ) : null}
-    </div>
+    status === "complete" ||
+    Boolean(delivery?.deliveredAt) ||
+    Boolean(delivery?.delivered)
   );
+}
+
+function isReturnDelivery(delivery) {
+  const deliveryType = String(delivery?.deliveryType || "").toLowerCase();
+  const deliveryScope = String(delivery?.deliveryScope || "").toLowerCase();
+  const routeStopType = String(delivery?.routeStopType || "").toLowerCase();
+
+  return (
+    delivery?.isReturn === true ||
+    delivery?.vendorReturn === true ||
+    deliveryType === "return" ||
+    deliveryType === "vendorreturn" ||
+    deliveryScope === "return" ||
+    deliveryScope === "vendorreturn" ||
+    routeStopType === "returnpickup" ||
+    routeStopType === "vendorreturn"
+  );
+}
+
+function parseDeliveryQuantity(value) {
+  const normalized = String(value ?? "").replace(/,/g, "").trim();
+  const match = normalized.match(/-?\d+(?:\.\d+)?/);
+  const quantity = match ? Number(match[0]) : NaN;
+
+  return Number.isFinite(quantity) && quantity > 0 ? quantity : 1;
+}
+
+function getDeliveryItemAliases(item) {
+  return [
+    item?.itemNumber,
+    item?.description,
+    item?.productName,
+    ...(Array.isArray(item?.alternateSkus) ? item.alternateSkus : []),
+  ]
+    .map(normalize)
+    .filter(Boolean);
 }
 
 function compareItemNumbers(leftItem, rightItem) {
@@ -189,8 +193,10 @@ function InventoryRow({
   rank,
   canManage,
   isRemoved,
+  isSelected,
   onEditItem,
   onToggleRemoved,
+  onToggleSelected,
 }) {
   const itemSource = item.nonStocked
     ? `${item.brand || "Catalog"} · Non-stocked`
@@ -200,12 +206,27 @@ function InventoryRow({
       : `Page ${item.sourcePage}`;
 
   return (
-    <tr className="border-t border-slate-100 align-top transition hover:bg-blue-50/40">
+    <tr
+      className={`border-t align-top transition hover:bg-blue-50/40 ${
+        isSelected
+          ? "border-blue-300 bg-blue-50/70"
+          : "border-slate-100"
+      }`}
+    >
       <td className="w-20 px-4 py-3">
         <ProductImage item={item} compact />
       </td>
       <td className="px-4 py-4">
         <div className="flex items-start gap-3">
+          {canManage ? (
+            <input
+              type="checkbox"
+              checked={isSelected}
+              onChange={() => onToggleSelected(item)}
+              aria-label={`Select item ${item.itemNumber}`}
+              className="mt-1 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+            />
+          ) : null}
           <span className="mt-0.5 hidden min-w-8 text-xs font-black text-slate-300 xl:inline">
             {rank}
           </span>
@@ -248,9 +269,6 @@ function InventoryRow({
             ) : null}
           </div>
         ) : null}
-        <InventoryLocationGuide
-          item={item}
-        />
       </td>
       <td className="px-4 py-4">
         <span
@@ -259,7 +277,7 @@ function InventoryRow({
             item.nonStocked,
           )}`}
         >
-          {item.nonStocked ? "Non-stocked" : formatNumber(item.onHand)}
+          {item.nonStocked ? "Non-stocked" : formatQuantity(item.onHand, item.unit)}
         </span>
         {item.inventoryCount?.countedAt ? (
           <p className="mt-2 max-w-40 text-[10px] font-bold leading-4 text-slate-500">
@@ -269,6 +287,15 @@ function InventoryRow({
               : ""}
           </p>
         ) : null}
+      </td>
+      <td className="px-4 py-4">
+        <span
+          title="Quantity on scheduled or TBD customer deliveries. It drops off when the delivery is completed."
+          className="inline-flex min-w-20 items-center justify-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-sm font-black text-amber-800"
+        >
+          {formatQuantity(item.pending, item.unit)}
+          <Info className="h-3.5 w-3.5" aria-hidden="true" />
+        </span>
       </td>
       {canManage ? (
         <td className="px-4 py-4 text-right">
@@ -309,15 +336,32 @@ function InventoryCard({
   rank,
   canManage,
   isRemoved,
+  isSelected,
   onEditItem,
   onToggleRemoved,
+  onToggleSelected,
 }) {
   return (
-    <article className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+    <article
+      className={`rounded-2xl border p-4 shadow-sm transition ${
+        isSelected
+          ? "border-blue-300 bg-blue-50/70"
+          : "border-slate-200 bg-white"
+      }`}
+    >
       <div className="flex items-start gap-3">
         <ProductImage item={item} />
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
+            {canManage ? (
+              <input
+                type="checkbox"
+                checked={isSelected}
+                onChange={() => onToggleSelected(item)}
+                aria-label={`Select item ${item.itemNumber}`}
+                className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+              />
+            ) : null}
             <span className="text-xs font-black uppercase tracking-[0.12em] text-blue-600">
               Item {item.itemNumber}
             </span>
@@ -364,32 +408,43 @@ function InventoryCard({
           ) : null}
           </div>
         ) : null}
-        <InventoryLocationGuide
-          item={item}
-        />
       </div>
       </div>
       <div className="mt-4 text-sm">
-        <div
-          className={`rounded-xl border p-3 ${stockTone(
-            item.onHand,
-            item.nonStocked,
-          )}`}
-        >
-          <p className="text-[10px] font-black uppercase tracking-[0.12em] opacity-70">
-            On hand
-          </p>
-          <p className="mt-1 font-black">
-            {item.nonStocked ? "Non-stocked" : formatNumber(item.onHand)}
-          </p>
-          {item.inventoryCount?.countedAt ? (
-            <p className="mt-2 text-[10px] font-bold leading-4 opacity-75">
-              Counted {formatInventoryUpdate(item.inventoryCount.countedAt)}
-              {item.inventoryCount.countedByName
-                ? ` · ${item.inventoryCount.countedByName}`
-                : ""}
+        <div className="grid grid-cols-2 gap-2">
+          <div
+            className={`rounded-xl border p-3 ${stockTone(
+              item.onHand,
+              item.nonStocked,
+            )}`}
+          >
+            <p className="text-[10px] font-black uppercase tracking-[0.12em] opacity-70">
+              On hand
             </p>
-          ) : null}
+            <p className="mt-1 font-black">
+              {item.nonStocked ? "Non-stocked" : formatQuantity(item.onHand, item.unit)}
+            </p>
+            {item.inventoryCount?.countedAt ? (
+              <p className="mt-2 text-[10px] font-bold leading-4 opacity-75">
+                Counted {formatInventoryUpdate(item.inventoryCount.countedAt)}
+                {item.inventoryCount.countedByName
+                  ? ` · ${item.inventoryCount.countedByName}`
+                  : ""}
+              </p>
+            ) : null}
+          </div>
+          <div
+            title="Quantity on scheduled or TBD customer deliveries. It drops off when the delivery is completed."
+            className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900"
+          >
+            <p className="flex items-center gap-1 text-[10px] font-black uppercase tracking-[0.12em] text-amber-700">
+              Pending
+              <Info className="h-3 w-3" aria-hidden="true" />
+            </p>
+            <p className="mt-1 font-black">
+              {formatQuantity(item.pending, item.unit)}
+            </p>
+          </div>
         </div>
       </div>
       {canManage ? (
@@ -442,6 +497,7 @@ function UpdateInventoryModal({
   );
   const [selectedOption, setSelectedOption] = useState("");
   const [count, setCount] = useState("");
+  const [unit, setUnit] = useState("pcs");
   const [errorMessage, setErrorMessage] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const itemOptions = useMemo(
@@ -462,7 +518,34 @@ function UpdateInventoryModal({
   const selectedGuide = selectedItem
     ? inventoryItemDetails?.[normalize(selectedItem.itemNumber)]
     : null;
+  const [selectedGuidePhotos, setSelectedGuidePhotos] = useState([]);
   const currentOnHand = selectedCount?.onHand ?? selectedItem?.onHand;
+
+  useEffect(() => {
+    let cancelled = false;
+    const guidePhotos = Array.isArray(selectedGuide?.locationPhotos)
+      ? selectedGuide.locationPhotos.slice(0, 2)
+      : [];
+
+    setSelectedGuidePhotos(guidePhotos);
+    if (!guidePhotos.length) {
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    resolveInventoryLocationPhotos(guidePhotos).then((resolvedPhotos) => {
+      if (!cancelled) {
+        setSelectedGuidePhotos(
+          resolvedPhotos.filter((photo) => photo?.url).slice(0, 2),
+        );
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedGuide]);
 
   function selectItem(nextOption) {
     setSelectedOption(nextOption);
@@ -477,6 +560,13 @@ function UpdateInventoryModal({
         nextItem.onHand
       : "";
     setCount(Number.isFinite(Number(nextCount)) ? String(nextCount) : "");
+    setUnit(
+      normalizeInventoryUnit(
+        nextItem
+          ? inventoryCounts?.[normalize(nextItem.itemNumber)]?.unit || nextItem.unit
+          : "pcs",
+      ),
+    );
   }
 
   async function submitCount(event) {
@@ -500,6 +590,7 @@ function UpdateInventoryModal({
         itemNumber: selectedItem.itemNumber,
         description: selectedItem.description,
         onHand: parsedCount,
+        unit,
       });
       onClose();
     } catch (error) {
@@ -552,19 +643,35 @@ function UpdateInventoryModal({
               accent="blue"
               className="mt-1.5"
               inputBackgroundClassName="bg-white"
+              renderOption={(option) => {
+                const [itemNumber, ...descriptionParts] = option.split(" · ");
+                return (
+                  <span className="flex items-center gap-2">
+                    <span className="rounded-lg bg-blue-100 px-2 py-1 text-sm font-black tracking-wide text-blue-800">
+                      {itemNumber}
+                    </span>
+                    <span className="font-bold text-slate-800">
+                      {descriptionParts.join(" · ")}
+                    </span>
+                  </span>
+                );
+              }}
             />
           </label>
 
           {selectedItem ? (
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-              <p className="text-xs font-black uppercase tracking-[0.12em] text-slate-500">
-                {selectedItem.itemNumber}
-              </p>
+              <span className="inline-flex rounded-lg bg-blue-100 px-2.5 py-1 text-sm font-black tracking-wide text-blue-800">
+                Item {selectedItem.itemNumber}
+              </span>
               <p className="mt-1 font-black text-slate-950">
                 {selectedItem.description || "No description provided"}
               </p>
               <p className="mt-2 text-sm font-semibold text-slate-500">
-                Current recorded on hand: {formatNumber(Number(currentOnHand))}
+                Current recorded on hand: {formatQuantity(
+                  Number(currentOnHand),
+                  selectedCount?.unit || selectedItem.unit,
+                )}
               </p>
               {selectedCount?.countedAt ? (
                 <p className="mt-1 text-xs font-semibold text-slate-500">
@@ -574,64 +681,82 @@ function UpdateInventoryModal({
                     : ""}
                 </p>
               ) : null}
-              <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-950">
-                <p className="text-[10px] font-black uppercase tracking-[0.12em] text-amber-700">
-                  Internal location guide
-                </p>
-                <p className="mt-1 whitespace-pre-wrap text-sm font-bold leading-5">
-                  {selectedGuide?.locationDescription ||
-                    DEFAULT_INVENTORY_LOCATION_NOTE}
-                </p>
-                {selectedGuide?.locationNote ? (
-                  <p className="mt-2 whitespace-pre-wrap border-t border-amber-200 pt-2 text-xs font-semibold leading-5 text-amber-900">
-                    <span className="font-black uppercase tracking-[0.08em] text-[10px] text-amber-700">
-                      Notes: {" "}
-                    </span>
-                    {selectedGuide.locationNote}
+              {selectedGuide &&
+              (selectedGuide.locationDescription ||
+                selectedGuide.locationNote ||
+                selectedGuidePhotos.length) ? (
+                <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50/70 p-3 text-slate-900">
+                  <p className="text-[10px] font-black uppercase tracking-[0.12em] text-blue-700">
+                    Location details
                   </p>
-                ) : null}
-                {Array.isArray(selectedGuide?.locationPhotos) &&
-                selectedGuide.locationPhotos.length ? (
-                  <div className="mt-3 grid grid-cols-2 gap-2">
-                    {selectedGuide.locationPhotos.slice(0, 2).map((photo, index) => (
-                      <a
-                        key={`${photo.path || photo.url}-${index}`}
-                        href={photo.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="overflow-hidden rounded-lg border border-amber-200 bg-white"
-                      >
-                        <img
-                          src={photo.url}
-                          alt={`${selectedItem.itemNumber} location ${index + 1}`}
-                          className="h-28 w-full object-cover"
-                        />
-                      </a>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="mt-2 text-xs font-semibold text-amber-800">
-                    No item-specific location photos have been added yet.
-                  </p>
-                )}
-              </div>
+                  {selectedGuide.locationDescription ? (
+                    <p className="mt-1 whitespace-pre-wrap text-sm font-bold leading-5 text-slate-900">
+                      {selectedGuide.locationDescription}
+                    </p>
+                  ) : null}
+                  {selectedGuide.locationNote ? (
+                    <p className="mt-2 whitespace-pre-wrap border-t border-blue-200 pt-2 text-xs font-semibold leading-5 text-slate-700">
+                      <span className="font-black uppercase tracking-[0.08em] text-[10px] text-blue-700">
+                        Notes: {" "}
+                      </span>
+                      {selectedGuide.locationNote}
+                    </p>
+                  ) : null}
+                  {selectedGuidePhotos.length ? (
+                    <div className="mt-3 grid grid-cols-2 gap-2">
+                      {selectedGuidePhotos.map((photo, index) => (
+                        <a
+                          key={`${photo.path || photo.url}-${index}`}
+                          href={photo.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="overflow-hidden rounded-lg border border-blue-200 bg-white"
+                        >
+                          <img
+                            src={photo.url}
+                            alt={`${selectedItem.itemNumber} location ${index + 1}`}
+                            className="h-28 w-full object-cover"
+                          />
+                        </a>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           ) : null}
 
-          <label className="block text-xs font-black uppercase tracking-[0.12em] text-slate-600">
-            Count on the ground
-            <input
-              type="number"
-              min="0"
-              step="any"
-              inputMode="decimal"
-              value={count}
-              onChange={(event) => setCount(event.target.value)}
-              placeholder="0"
-              disabled={!selectedItem}
-              className="mt-1.5 h-14 w-full rounded-xl border border-slate-300 px-4 text-2xl font-black normal-case tracking-normal text-slate-950 outline-none disabled:bg-slate-100 disabled:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
-            />
-          </label>
+          <div className="grid gap-3 sm:grid-cols-[1fr_10rem]">
+            <label className="block text-xs font-black uppercase tracking-[0.12em] text-slate-600">
+              Count on the ground
+              <input
+                type="number"
+                min="0"
+                step="any"
+                inputMode="decimal"
+                value={count}
+                onChange={(event) => setCount(event.target.value)}
+                placeholder="0"
+                disabled={!selectedItem}
+                className="mt-1.5 h-14 w-full rounded-xl border border-slate-300 px-4 text-2xl font-black normal-case tracking-normal text-slate-950 outline-none disabled:bg-slate-100 disabled:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+              />
+            </label>
+            <label className="block text-xs font-black uppercase tracking-[0.12em] text-slate-600">
+              Unit
+              <select
+                value={unit}
+                onChange={(event) => setUnit(event.target.value)}
+                disabled={!selectedItem}
+                className="mt-1.5 h-14 w-full rounded-xl border border-slate-300 bg-white px-3 text-base font-black normal-case tracking-normal text-slate-950 outline-none disabled:bg-slate-100 disabled:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+              >
+                {INVENTORY_UNITS.map((inventoryUnit) => (
+                  <option key={inventoryUnit} value={inventoryUnit}>
+                    {inventoryUnit}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
 
           {errorMessage ? (
             <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-700">
@@ -881,6 +1006,7 @@ const EMPTY_INVENTORY_ITEM = {
   defaultVendor: "",
   groupSection: "",
   onHand: "",
+  unit: "pcs",
   nonStocked: false,
   imageUrl: "",
 };
@@ -906,6 +1032,7 @@ function AddInventoryItemModal({
           alternateSkus: parseSearchAliases(existingItem.alternateSkus).join(", "),
           defaultVendor: String(existingItem.defaultVendor || ""),
           groupSection: String(existingItem.groupSection || ""),
+          unit: normalizeInventoryUnit(existingItem.unit),
           onHand:
             existingItem.onHand === null ||
             existingItem.onHand === undefined ||
@@ -929,7 +1056,7 @@ function AddInventoryItemModal({
   );
   const [existingLocationPhotos, setExistingLocationPhotos] = useState(() =>
     Array.isArray(existingGuide?.locationPhotos)
-      ? existingGuide.locationPhotos.filter((photo) => photo?.url).slice(0, 2)
+      ? existingGuide.locationPhotos.slice(0, 2)
       : [],
   );
   const [locationPhotoFiles, setLocationPhotoFiles] = useState([]);
@@ -937,6 +1064,32 @@ function AddInventoryItemModal({
   const [hasGuideChanges, setHasGuideChanges] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    const guidePhotos = Array.isArray(existingGuide?.locationPhotos)
+      ? existingGuide.locationPhotos.slice(0, 2)
+      : [];
+
+    setExistingLocationPhotos(guidePhotos);
+    if (!guidePhotos.length) {
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    resolveInventoryLocationPhotos(guidePhotos).then((resolvedPhotos) => {
+      if (!cancelled) {
+        setExistingLocationPhotos(
+          resolvedPhotos.filter((photo) => photo?.url).slice(0, 2),
+        );
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [existingGuide]);
 
   function updateField(field, value) {
     setForm((current) => ({ ...current, [field]: value }));
@@ -996,6 +1149,7 @@ function AddInventoryItemModal({
         alternateSkus: parseSearchAliases(form.alternateSkus),
         groupSection: form.groupSection.trim() || "Uncategorized",
         onHand: form.nonStocked || form.onHand === "" ? null : Number(form.onHand),
+        unit: normalizeInventoryUnit(form.unit),
         imageFile,
       });
       if (isEditing && hasGuideChanges && onSaveLocationGuide) {
@@ -1140,18 +1294,35 @@ function AddInventoryItemModal({
                 className="mt-1.5 h-12 w-full rounded-xl border border-slate-300 px-4 text-base font-bold normal-case tracking-normal text-slate-950 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
               />
             </label>
-            <label className="text-xs font-black uppercase tracking-[0.12em] text-slate-600">
-              On-hand quantity
-              <input
-                type="number"
-                step="any"
-                disabled={form.nonStocked}
-                value={form.onHand}
-                onChange={(event) => updateField("onHand", event.target.value)}
-                placeholder={form.nonStocked ? "Not tracked" : "0"}
-                className="mt-1.5 h-12 w-full rounded-xl border border-slate-300 px-4 text-base font-bold normal-case tracking-normal text-slate-950 outline-none disabled:bg-slate-100 disabled:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
-              />
-            </label>
+            <div className="grid gap-3 sm:grid-cols-[1fr_8rem] sm:col-span-2">
+              <label className="text-xs font-black uppercase tracking-[0.12em] text-slate-600">
+                On-hand quantity
+                <input
+                  type="number"
+                  step="any"
+                  disabled={form.nonStocked}
+                  value={form.onHand}
+                  onChange={(event) => updateField("onHand", event.target.value)}
+                  placeholder={form.nonStocked ? "Not tracked" : "0"}
+                  className="mt-1.5 h-12 w-full rounded-xl border border-slate-300 px-4 text-base font-bold normal-case tracking-normal text-slate-950 outline-none disabled:bg-slate-100 disabled:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+                />
+              </label>
+              <label className="text-xs font-black uppercase tracking-[0.12em] text-slate-600">
+                Unit
+                <select
+                  value={form.unit}
+                  onChange={(event) => updateField("unit", event.target.value)}
+                  disabled={form.nonStocked}
+                  className="mt-1.5 h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-black normal-case tracking-normal text-slate-950 outline-none disabled:bg-slate-100 disabled:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+                >
+                  {INVENTORY_UNITS.map((inventoryUnit) => (
+                    <option key={inventoryUnit} value={inventoryUnit}>
+                      {inventoryUnit}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
             <label className="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:col-span-2">
               <span>
                 <span className="block text-sm font-black text-slate-950">
@@ -1371,6 +1542,7 @@ function AddInventoryItemModal({
  * @param {{
  *   removedItemNumbers?: string[];
  *   customItems?: Array<Record<string, any>>;
+ *   deliveries?: Array<Record<string, any>>;
  *   inventoryCounts?: Record<string, Record<string, any>>;
  *   inventoryItemDetails?: Record<string, Record<string, any>>;
  *   canManage?: boolean;
@@ -1385,6 +1557,7 @@ function AddInventoryItemModal({
 export default function InventoryPage({
   removedItemNumbers = [],
   customItems = [],
+  deliveries = [],
   inventoryCounts = {},
   inventoryItemDetails = {},
   canManage = false,
@@ -1405,8 +1578,13 @@ export default function InventoryPage({
   const [isAddingItem, setIsAddingItem] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
   const [isUpdatingInventory, setIsUpdatingInventory] = useState(false);
+  const [selectedItemKeys, setSelectedItemKeys] = useState(() => new Set());
+  const [bulkItemNumbers, setBulkItemNumbers] = useState("");
+  const [isBulkItemDropdownOpen, setIsBulkItemDropdownOpen] = useState(false);
+  const [bulkKeywords, setBulkKeywords] = useState("");
+  const [isSavingBulkKeywords, setIsSavingBulkKeywords] = useState(false);
   const [page, setPage] = useState(1);
-  const allInventoryItems = useMemo(() => {
+  const baseInventoryItems = useMemo(() => {
     const itemMap = new Map(
       inventoryCatalogItems.map((item) => [normalize(item.itemNumber), item]),
     );
@@ -1426,6 +1604,7 @@ export default function InventoryPage({
         tags: parseSearchAliases(item?.tags),
         alternateSkus: parseSearchAliases(item?.alternateSkus),
         defaultVendor: String(item?.defaultVendor || "").trim(),
+        unit: normalizeInventoryUnit(item?.unit),
         groupSection:
           String(item?.groupSection || "Uncategorized").trim() ||
           "Uncategorized",
@@ -1440,21 +1619,70 @@ export default function InventoryPage({
       });
     });
 
-    return Array.from(itemMap.values()).map((item) => {
+    return Array.from(itemMap.values());
+  }, [customItems]);
+  const pendingQuantityByItem = useMemo(() => {
+    const aliasesToItemKey = new Map();
+
+    baseInventoryItems.forEach((item) => {
+      const itemKey = normalize(item.itemNumber);
+      if (!itemKey) return;
+
+      getDeliveryItemAliases(item).forEach((alias) => {
+        if (!aliasesToItemKey.has(alias)) {
+          aliasesToItemKey.set(alias, itemKey);
+        }
+      });
+    });
+
+    const pendingCounts = {};
+    (Array.isArray(deliveries) ? deliveries : [])
+      .filter(
+        (delivery) =>
+          delivery &&
+          !isDeliveryComplete(delivery) &&
+          !isReturnDelivery(delivery),
+      )
+      .forEach((delivery) => {
+        (Array.isArray(delivery.items) ? delivery.items : []).forEach(
+          (deliveryItem) => {
+            if (deliveryItem?.delivered) return;
+
+            const itemKey = getDeliveryItemAliases(deliveryItem)
+              .map((alias) => aliasesToItemKey.get(alias))
+              .find(Boolean);
+            if (!itemKey) return;
+
+            pendingCounts[itemKey] =
+              (pendingCounts[itemKey] || 0) +
+              parseDeliveryQuantity(deliveryItem.quantity);
+          },
+        );
+      });
+
+    return pendingCounts;
+  }, [baseInventoryItems, deliveries]);
+  const allInventoryItems = useMemo(() => {
+    return baseInventoryItems.map((item) => {
       const count = inventoryCounts?.[normalize(item.itemNumber)];
       const inventoryGuide = inventoryItemDetails?.[normalize(item.itemNumber)];
       return count
         ? {
             ...item,
             onHand: Number(count.onHand),
+            unit: normalizeInventoryUnit(count.unit || item.unit),
+            pending: pendingQuantityByItem[normalize(item.itemNumber)] || 0,
             inventoryCount: count,
             inventoryGuide,
           }
-        : inventoryGuide
-          ? { ...item, inventoryGuide }
-          : item;
+        : {
+            ...item,
+            pending: pendingQuantityByItem[normalize(item.itemNumber)] || 0,
+            unit: normalizeInventoryUnit(item.unit),
+            ...(inventoryGuide ? { inventoryGuide } : {}),
+          };
     });
-  }, [customItems, inventoryCounts, inventoryItemDetails]);
+  }, [baseInventoryItems, inventoryCounts, inventoryItemDetails, pendingQuantityByItem]);
   const removedItemNumberSet = useMemo(
     () => new Set(removedItemNumbers.map((itemNumber) => String(itemNumber))),
     [removedItemNumbers],
@@ -1531,6 +1759,11 @@ export default function InventoryPage({
     if (sortBy === "onHand") {
       return [...results].sort((a, b) => (b.onHand ?? -Infinity) - (a.onHand ?? -Infinity));
     }
+    if (sortBy === "pending") {
+      return [...results].sort(
+        (a, b) => (b.pending ?? 0) - (a.pending ?? 0),
+      );
+    }
     return results;
   }, [
     activeInventoryItems,
@@ -1550,6 +1783,30 @@ export default function InventoryPage({
   const safePage = Math.min(page, pageCount);
   const startIndex = (safePage - 1) * PAGE_SIZE;
   const visibleItems = filteredItems.slice(startIndex, startIndex + PAGE_SIZE);
+  const bulkItemSearchTerm = bulkItemNumbers.split(",").pop().trim();
+  const bulkItemSuggestions = useMemo(() => {
+    const searchTerm = normalize(bulkItemSearchTerm);
+    if (!searchTerm) return [];
+
+    return allInventoryItems
+      .filter((item) =>
+        normalize(
+          [item.itemNumber, item.description, item.productName].join(" "),
+        ).includes(searchTerm),
+      )
+      .slice(0, 12);
+  }, [allInventoryItems, bulkItemSearchTerm]);
+  const selectedInventoryItems = useMemo(
+    () =>
+      allInventoryItems.filter((item) =>
+        selectedItemKeys.has(normalize(item.itemNumber)),
+      ),
+    [allInventoryItems, selectedItemKeys],
+  );
+  const visibleItemKeys = visibleItems.map((item) => normalize(item.itemNumber));
+  const selectedVisibleCount = visibleItemKeys.filter((itemKey) =>
+    selectedItemKeys.has(itemKey),
+  ).length;
   const hasFilters =
     query ||
     stockFilter !== "all" ||
@@ -1562,6 +1819,148 @@ export default function InventoryPage({
     setGroupSection("all");
     setSortBy("item");
   };
+
+  function toggleSelectedItem(item) {
+    const itemKey = normalize(item.itemNumber);
+    setSelectedItemKeys((currentKeys) => {
+      const nextKeys = new Set(currentKeys);
+      if (nextKeys.has(itemKey)) {
+        nextKeys.delete(itemKey);
+      } else {
+        nextKeys.add(itemKey);
+      }
+      return nextKeys;
+    });
+  }
+
+  function toggleSelectVisibleItems() {
+    setSelectedItemKeys((currentKeys) => {
+      const nextKeys = new Set(currentKeys);
+      const shouldSelect = selectedVisibleCount !== visibleItemKeys.length;
+      visibleItemKeys.forEach((itemKey) => {
+        if (shouldSelect) {
+          nextKeys.add(itemKey);
+        } else {
+          nextKeys.delete(itemKey);
+        }
+      });
+      return nextKeys;
+    });
+  }
+
+  function selectItemsByNumber() {
+    const requestedNumbers = parseSearchAliases(bulkItemNumbers);
+    if (!requestedNumbers.length) return;
+
+    const requestedKeys = requestedNumbers.map(normalize);
+    const matchedItems = allInventoryItems.filter((item) =>
+      requestedKeys.includes(normalize(item.itemNumber)),
+    );
+    const matchedKeys = matchedItems.map((item) => normalize(item.itemNumber));
+    const missingNumbers = requestedNumbers.filter(
+      (itemNumber) => !matchedKeys.includes(normalize(itemNumber)),
+    );
+
+    setSelectedItemKeys((currentKeys) =>
+      new Set([...currentKeys, ...matchedKeys]),
+    );
+    setBulkItemNumbers("");
+    setActionMessage(
+      matchedItems.length
+        ? `Selected ${matchedItems.length} item${matchedItems.length === 1 ? "" : "s"}${
+            missingNumbers.length
+              ? `. Not found: ${missingNumbers.join(", ")}`
+              : "."
+          }`
+        : `No inventory items found for ${requestedNumbers.join(", ")}.`,
+    );
+  }
+
+  function chooseBulkItemSuggestion(item) {
+    setBulkItemNumbers("");
+    setSelectedItemKeys((currentKeys) =>
+      new Set([...currentKeys, normalize(item.itemNumber)]),
+    );
+    setIsBulkItemDropdownOpen(false);
+  }
+
+  function removeSelectedItem(item) {
+    const itemKey = normalize(item.itemNumber);
+    setSelectedItemKeys((currentKeys) => {
+      const nextKeys = new Set(currentKeys);
+      nextKeys.delete(itemKey);
+      return nextKeys;
+    });
+  }
+
+  async function applyBulkKeywords() {
+    if (
+      !canManage ||
+      !selectedItemKeys.size ||
+      !bulkKeywords.trim() ||
+      typeof onSaveCustomItems !== "function"
+    ) {
+      return;
+    }
+
+    const keywords = parseSearchAliases(bulkKeywords);
+    if (!keywords.length) return;
+
+    setIsSavingBulkKeywords(true);
+    try {
+      const now = new Date().toISOString();
+      const customItemsByKey = new Map(
+        customItems.map((item) => [normalize(item?.itemNumber), item]),
+      );
+      const nextCustomItemsByKey = new Map(customItemsByKey);
+
+      allInventoryItems
+        .filter((item) => selectedItemKeys.has(normalize(item.itemNumber)))
+        .forEach((item) => {
+          const itemKey = normalize(item.itemNumber);
+          const currentCustomItem = customItemsByKey.get(itemKey);
+          const existingKeywords = parseSearchAliases(
+            currentCustomItem?.tags || item.tags,
+          );
+          const mergedKeywords = parseSearchAliases([
+            ...existingKeywords,
+            ...keywords,
+          ]);
+
+          nextCustomItemsByKey.set(itemKey, {
+            ...item,
+            ...currentCustomItem,
+            id: String(
+              currentCustomItem?.id || item.id || `custom-${item.itemNumber}`,
+            ),
+            itemNumber: String(item.itemNumber),
+            description: String(item.description || "").trim(),
+            tags: mergedKeywords,
+            alternateSkus: parseSearchAliases(
+              currentCustomItem?.alternateSkus || item.alternateSkus,
+            ),
+            unit: normalizeInventoryUnit(currentCustomItem?.unit || item.unit),
+            sourcePage: "Custom",
+            custom: true,
+            createdAt: String(currentCustomItem?.createdAt || now),
+            updatedAt: now,
+          });
+        });
+
+      await onSaveCustomItems(Array.from(nextCustomItemsByKey.values()));
+      setSelectedItemKeys(new Set());
+      setBulkKeywords("");
+      setActionMessage(
+        `Added ${keywords.join(", ")} to ${selectedItemKeys.size} item${
+          selectedItemKeys.size === 1 ? "" : "s"
+        }.`,
+      );
+    } catch (error) {
+      setActionMessage(error?.message || "Unable to add keywords to items.");
+    } finally {
+      setIsSavingBulkKeywords(false);
+    }
+  }
 
   async function toggleRemovedItem(item) {
     if (
@@ -1666,6 +2065,7 @@ export default function InventoryPage({
         String(newItem.groupSection || "Uncategorized").trim() ||
         "Uncategorized",
       onHand: newItem.nonStocked ? null : newItem.onHand,
+      unit: normalizeInventoryUnit(newItem.unit),
       nonStocked: Boolean(newItem.nonStocked),
       imageUrl,
       imagePath,
@@ -1755,6 +2155,7 @@ export default function InventoryPage({
         String(updatedItem.groupSection || "Uncategorized").trim() ||
         "Uncategorized",
       onHand: updatedItem.nonStocked ? null : updatedItem.onHand,
+      unit: normalizeInventoryUnit(updatedItem.unit),
       nonStocked: Boolean(updatedItem.nonStocked),
       imageUrl,
       imagePath,
@@ -1902,6 +2303,133 @@ export default function InventoryPage({
           ) : null}
         </div>
 
+        {canManage ? (
+          <div className="mt-3 rounded-2xl border border-blue-100 bg-blue-50/70 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={toggleSelectVisibleItems}
+                disabled={!visibleItems.length}
+                className="inline-flex h-10 items-center rounded-xl border border-blue-200 bg-white px-3 text-xs font-black text-blue-800 transition hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {selectedVisibleCount === visibleItems.length && visibleItems.length
+                  ? "Clear visible selection"
+                  : "Select visible items"}
+              </button>
+              <span className="text-xs font-bold text-blue-800">
+                {selectedItemKeys.size} item{selectedItemKeys.size === 1 ? "" : "s"} selected
+              </span>
+            </div>
+            <div className="relative mt-3 flex flex-col gap-2 sm:flex-row">
+              <input
+                value={bulkItemNumbers}
+                onChange={(event) => {
+                  setBulkItemNumbers(event.target.value);
+                  setIsBulkItemDropdownOpen(true);
+                }}
+                onFocus={() => setIsBulkItemDropdownOpen(true)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    selectItemsByNumber();
+                  }
+                }}
+                aria-label="Select inventory items by item number"
+                placeholder="Type item number(s), comma-separated"
+                className="h-11 min-w-0 flex-1 rounded-xl border border-blue-200 bg-white px-3 text-sm font-bold text-slate-900 outline-none placeholder:font-semibold placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+              />
+              {isBulkItemDropdownOpen && bulkItemSearchTerm ? (
+                <div className="absolute left-0 right-0 top-12 z-40 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl sm:right-[12rem]">
+                  <div className="max-h-72 overflow-y-auto p-2">
+                    {bulkItemSuggestions.length ? (
+                      bulkItemSuggestions.map((item) => (
+                        <button
+                          key={item.itemNumber}
+                          type="button"
+                          onPointerDown={(event) => {
+                            event.preventDefault();
+                            chooseBulkItemSuggestion(item);
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter" || event.key === " ") {
+                              event.preventDefault();
+                              chooseBulkItemSuggestion(item);
+                            }
+                          }}
+                          className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition hover:bg-blue-50"
+                        >
+                          <span className="rounded-lg bg-blue-100 px-2 py-1 text-xs font-black tracking-wide text-blue-800">
+                            {item.itemNumber}
+                          </span>
+                          <span className="min-w-0 truncate text-sm font-bold text-slate-800">
+                            {item.description || "No description"}
+                          </span>
+                        </button>
+                      ))
+                    ) : (
+                      <p className="px-3 py-3 text-sm font-bold text-slate-500">
+                        No matching item numbers.
+                      </p>
+                    )}
+                  </div>
+                </div>
+              ) : null}
+              <button
+                type="button"
+                onClick={selectItemsByNumber}
+                disabled={!bulkItemNumbers.trim()}
+                className="inline-flex h-11 items-center justify-center rounded-xl border border-blue-200 bg-white px-4 text-sm font-black text-blue-800 transition hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Select by item number
+              </button>
+            </div>
+            {selectedInventoryItems.length ? (
+              <div className="mt-3 flex flex-wrap gap-2" aria-label="Selected inventory items">
+                {selectedInventoryItems.map((item) => (
+                  <span
+                    key={item.itemNumber}
+                    className="inline-flex max-w-full items-center gap-2 rounded-xl border border-blue-200 bg-blue-100 px-2.5 py-1.5 text-xs font-black text-blue-900"
+                  >
+                    <span className="rounded-md bg-white/80 px-1.5 py-0.5 tracking-wide text-blue-800">
+                      {item.itemNumber}
+                    </span>
+                    <span className="max-w-48 truncate font-bold text-blue-900">
+                      {item.description || item.productName || "Selected item"}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => removeSelectedItem(item)}
+                      className="rounded-full p-0.5 text-blue-700 transition hover:bg-blue-200 hover:text-blue-950"
+                      aria-label={`Remove ${item.itemNumber} from selected items`}
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            ) : null}
+            {selectedItemKeys.size ? (
+              <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                <input
+                  value={bulkKeywords}
+                  onChange={(event) => setBulkKeywords(event.target.value)}
+                  aria-label="Add keywords or tags to selected items"
+                  placeholder="Add keywords or tags (comma-separated)"
+                  className="h-11 min-w-0 flex-1 rounded-xl border border-blue-200 bg-white px-3 text-sm font-bold text-slate-900 outline-none placeholder:font-semibold placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+                />
+                <button
+                  type="button"
+                  onClick={applyBulkKeywords}
+                  disabled={isSavingBulkKeywords || !bulkKeywords.trim()}
+                  className="inline-flex h-11 items-center justify-center rounded-xl bg-blue-600 px-4 text-sm font-black text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+                >
+                  {isSavingBulkKeywords ? "Saving…" : "Apply keywords / tags"}
+                </button>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
         <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <label className="text-xs font-black uppercase tracking-[0.12em] text-slate-500">
             Stock status
@@ -1943,6 +2471,7 @@ export default function InventoryPage({
               <option value="rank">Report order</option>
               <option value="description">Description</option>
               <option value="onHand">On hand</option>
+              <option value="pending">Pending (highest first)</option>
             </select>
           </label>
         </div>
@@ -1979,6 +2508,15 @@ export default function InventoryPage({
                     <th className="px-4 py-4">Item #</th>
                     <th className="px-4 py-4">Name / description</th>
                     <th className="px-4 py-4">On hand</th>
+                    <th className="px-4 py-4">
+                      <span
+                        title="Quantity on scheduled or TBD customer deliveries. It drops off when the delivery is completed."
+                        className="inline-flex items-center gap-1"
+                      >
+                        Pending
+                        <Info className="h-3 w-3" aria-hidden="true" />
+                      </span>
+                    </th>
                     {canManage ? (
                       <th className="px-4 py-4 text-right">Action</th>
                     ) : null}
@@ -1992,8 +2530,10 @@ export default function InventoryPage({
                       rank={startIndex + index + 1}
                       canManage={canManage}
                       isRemoved={inventoryView === "removed"}
+                      isSelected={selectedItemKeys.has(normalize(item.itemNumber))}
                       onEditItem={setEditingItem}
                       onToggleRemoved={toggleRemovedItem}
+                      onToggleSelected={toggleSelectedItem}
                     />
                   ))}
                 </tbody>
@@ -2009,8 +2549,10 @@ export default function InventoryPage({
                 rank={startIndex + index + 1}
                 canManage={canManage}
                 isRemoved={inventoryView === "removed"}
+                isSelected={selectedItemKeys.has(normalize(item.itemNumber))}
                 onEditItem={setEditingItem}
                 onToggleRemoved={toggleRemovedItem}
+                onToggleSelected={toggleSelectedItem}
               />
             ))}
           </section>

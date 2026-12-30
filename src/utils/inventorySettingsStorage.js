@@ -4,6 +4,12 @@ import { db } from "./firebase";
 const STORAGE_KEY = "dispatch-cl-inventory-settings";
 const SETTINGS_COLLECTION = "appSettings";
 const INVENTORY_SETTINGS_DOC = "inventorySettings";
+const INVENTORY_UNITS = new Set(["pcs", "each", "lbs", "ft"]);
+
+function normalizeUnit(value) {
+  const unit = String(value || "").trim().toLowerCase();
+  return INVENTORY_UNITS.has(unit) ? unit : "pcs";
+}
 
 export const defaultInventorySettings = {
   id: INVENTORY_SETTINGS_DOC,
@@ -38,6 +44,7 @@ function normalizeCustomInventoryItem(item) {
     id: String(item?.id || `custom-${itemNumber}`).trim(),
     itemNumber,
     description: String(item?.description || "").trim(),
+    unit: normalizeUnit(item?.unit),
     productName: String(item?.productName || "").trim(),
     brand: String(item?.brand || "").trim(),
     tags: normalizeStringList(item?.tags),

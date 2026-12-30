@@ -16,6 +16,7 @@ export default function SearchableSelect({
   accent = "emerald",
   className = "",
   inputBackgroundClassName = "bg-white",
+  renderOption,
 }) {
   const safeOptions = Array.isArray(options) ? options : [];
   const [isOpen, setIsOpen] = useState(false);
@@ -118,7 +119,7 @@ export default function SearchableSelect({
                     }}
                     className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-3 text-left text-base font-bold text-slate-800 transition hover:bg-slate-50 focus:bg-slate-50 focus:outline-none"
                   >
-                    <span>{option}</span>
+                    <span>{renderOption ? renderOption(option) : option}</span>
                     {isSelected ? (
                       <Check
                         aria-hidden="true"

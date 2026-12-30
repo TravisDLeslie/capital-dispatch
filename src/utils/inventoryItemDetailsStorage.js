@@ -6,7 +6,7 @@ import {
   serverTimestamp,
   setDoc,
 } from "firebase/firestore";
-import { deleteObject, ref } from "firebase/storage";
+import { deleteObject, getDownloadURL, ref } from "firebase/storage";
 import { db, storage } from "./firebase";
 import { uploadInventoryLocationPhoto } from "./inventoryImageStorage";
 
@@ -24,7 +24,31 @@ export function normalizeInventoryItemDetailsKey(value) {
 function normalizePhoto(photo) {
   const url = cleanText(photo?.url || photo?.imageUrl);
   const path = cleanText(photo?.path || photo?.imagePath);
-  return url ? { url, path } : null;
+  return url || path ? { url, path } : null;
+}
+
+export async function resolveInventoryLocationPhotos(photos) {
+  const normalizedPhotos = (Array.isArray(photos) ? photos : [])
+    .map(normalizePhoto)
+    .filter(Boolean)
+    .slice(0, 2);
+
+  if (!storage) return normalizedPhotos;
+
+  return Promise.all(
+    normalizedPhotos.map(async (photo) => {
+      if (!photo.path) return photo;
+      try {
+        return {
+          ...photo,
+          url: await getDownloadURL(ref(storage, photo.path)),
+        };
+      } catch (error) {
+        console.warn("Unable to refresh inventory location photo URL:", error);
+        return photo;
+      }
+    }),
+  );
 }
 
 function normalizeDetails(details) {

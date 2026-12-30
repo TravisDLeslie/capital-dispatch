@@ -5542,6 +5542,7 @@ export default function App() {
       itemNumber: string;
       description: string;
       onHand: number;
+      unit?: string;
     },
   ) {
     const savedCount = await saveInventoryCount({
@@ -10987,6 +10988,7 @@ export default function App() {
           <InventoryPage
             removedItemNumbers={inventorySettings.removedItemNumbers}
             customItems={inventorySettings.customItems || []}
+            deliveries={deliveries}
             inventoryCounts={inventoryCounts}
             inventoryItemDetails={inventoryItemDetails}
             canManage={["superAdmin", "admin"].includes(effectiveUserRole)}

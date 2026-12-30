@@ -14,6 +14,13 @@ function cleanText(value) {
   return String(value || "").trim();
 }
 
+const INVENTORY_UNITS = new Set(["pcs", "each", "lbs", "ft"]);
+
+function normalizeUnit(value) {
+  const unit = cleanText(value).toLowerCase();
+  return INVENTORY_UNITS.has(unit) ? unit : "pcs";
+}
+
 export function normalizeInventoryItemKey(value) {
   return cleanText(value).toLowerCase().replace(/[^a-z0-9]/g, "");
 }
@@ -40,6 +47,7 @@ function normalizeCount(item) {
     itemKey,
     itemNumber,
     description: cleanText(item?.description),
+    unit: normalizeUnit(item?.unit),
     onHand: parsedOnHand,
     countedAt: toIsoString(item?.countedAt),
     countedById: cleanText(item?.countedById),
@@ -107,6 +115,7 @@ export async function saveInventoryCount({
   itemNumber,
   description,
   onHand,
+  unit = "pcs",
   currentUser,
 }) {
   const cleanItemNumber = cleanText(itemNumber);
@@ -133,6 +142,7 @@ export async function saveInventoryCount({
     itemKey,
     itemNumber: cleanItemNumber,
     description: cleanText(description),
+    unit: normalizeUnit(unit),
     onHand: parsedOnHand,
     countedById,
     countedByName,
